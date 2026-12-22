@@ -4,15 +4,22 @@
 --  在哪里执行：Supabase Dashboard → SQL Editor → New query → 粘贴全文 → Run
 --
 --  它会创建：
---    · 6 张业务表：posts（日常）/ comments（评论）/ notes（留言便签）/
---      reactions（喜欢）/ site_profile（站长资料）/ letters（私密来信）
+--    · 8 张业务表：posts（日常）/ comments（评论）/ notes（留言便签）/
+--      reactions（喜欢）/ site_profile（站长资料）/ letters（私密来信）/
+--      whispers（碎碎念便签墙）/ gallery（最近相册）
 --    · 1 张权限表：admins（站长名单，只允许通过 is_owner() 间接查询）
 --    · 行级安全策略 RLS：
 --        所有人（含未登录访客）可读；
 --        访客（anon）可评论、贴便签、点喜欢，但只能写不能改删；
---        只有站长（admins 里的账号）能发布/删除日常、删除评论和便签、改资料；
---    · Realtime 发布：上述 5 张表加入 supabase_realtime，前端才能实时收到新内容；
---    · Storage bucket「photos」：公开读、上限 5MB、仅站长可上传/覆盖/删除。
+--        只有站长（admins 里的账号）能发布/删除日常、删除评论和便签、改资料、
+--        贴/撕碎碎念、往相册里放/移走照片视频；
+--    · Realtime 发布：上述 7 张可读业务表加入 supabase_realtime，前端才能实时收到新内容；
+--    · Storage bucket「photos」：公开读、上限 50MB、支持照片 / 动图 / 视频 / 音频，仅站长可上传/覆盖/删除。
+--
+--  老库升级（已执行过旧版 schema.sql）：直接再执行一次本文件即可 ——
+--    posts 会用 add column if not exists 补上 media / music 两列；
+--    whispers / gallery 两表用 create table if not exists 新建；
+--    photos 桶的 MIME 与大小上限用 on conflict do update 自动放宽。
 --
 --  执行完还要做两件事（见本文末尾注释）：
 --    1) 在 Authentication → Users 里创建站长账号（邮箱 + 密码）；
@@ -64,6 +71,12 @@ create table if not exists public.posts (
 );
 create index if not exists posts_date_idx on public.posts (date desc);
 
+-- 1.1b 日常的多媒体与配乐（老库补列，重复执行安全）
+--     media：照片 / 动图 / 视频混排数组，每项 { url, type: image|gif|video, poster, name }
+--     music：这一则「此刻在听」的歌 { title, artist, url, cover }
+alter table public.posts add column if not exists media jsonb not null default '[]'::jsonb;
+alter table public.posts add column if not exists music jsonb not null default '{}'::jsonb;
+
 -- 1.2 评论（post_id 故意不设外键：示例日常只存在于前端，也要允许被评论）
 --     visitor：本机随机访客标识（v-xxxx，不带个人信息），用于识别「同一个人」，
 --     方便评论时询问是否沿用上次的名字、将来问卷防重复。
@@ -110,6 +123,28 @@ create table if not exists public.reactions (
 );
 create index if not exists reactions_post_idx on public.reactions (post_id);
 
+-- 1.4b 碎碎念便签墙（一句话便签，所有人可读；只有站长能贴 / 撕）
+--      tone：0 奶油黄·平静 / 1 蜜桃粉·开心 / 2 薄荷绿·松弛 / 3 雾霾蓝·想事 / 4 米白·发呆
+create table if not exists public.whispers (
+  id         uuid primary key default gen_random_uuid(),
+  text       text not null check (char_length(btrim(text)) between 1 and 140),
+  tone       smallint not null default 0 check (tone between 0 and 4),
+  mood       text not null default '' check (char_length(mood) <= 12),
+  created_at timestamptz not null default now()
+);
+create index if not exists whispers_created_idx on public.whispers (created_at desc);
+
+-- 1.4c 最近相册（照片 / 动图 / 视频；文件本体在 Storage 的 photos 桶）
+create table if not exists public.gallery (
+  id         uuid primary key default gen_random_uuid(),
+  url        text not null check (char_length(url) <= 600),
+  type       text not null default 'image' check (type in ('image', 'gif', 'video')),
+  poster     text not null default '',
+  caption    text not null default '' check (char_length(caption) <= 80),
+  created_at timestamptz not null default now()
+);
+create index if not exists gallery_created_idx on public.gallery (created_at desc);
+
 -- 1.5 站长资料（永远只有 id = 1 这一行）
 create table if not exists public.site_profile (
   id         integer primary key default 1 check (id = 1),
@@ -145,6 +180,8 @@ alter table public.comments     enable row level security;
 alter table public.notes        enable row level security;
 alter table public.reactions    enable row level security;
 alter table public.site_profile enable row level security;
+alter table public.whispers     enable row level security;
+alter table public.gallery      enable row level security;
 
 -- 2.1 posts：所有人可读，只有站长可写 / 改 / 删
 drop policy if exists "posts: public read" on public.posts;
@@ -215,6 +252,40 @@ drop policy if exists "profile: owner update" on public.site_profile;
 create policy "profile: owner update" on public.site_profile
   for update to authenticated using (public.is_owner()) with check (public.is_owner());
 
+-- 2.6 whispers：所有人可读，只有站长能贴 / 改 / 撕
+drop policy if exists "whispers: public read" on public.whispers;
+create policy "whispers: public read" on public.whispers
+  for select using (true);
+
+drop policy if exists "whispers: owner insert" on public.whispers;
+create policy "whispers: owner insert" on public.whispers
+  for insert to authenticated with check (public.is_owner());
+
+drop policy if exists "whispers: owner update" on public.whispers;
+create policy "whispers: owner update" on public.whispers
+  for update to authenticated using (public.is_owner()) with check (public.is_owner());
+
+drop policy if exists "whispers: owner delete" on public.whispers;
+create policy "whispers: owner delete" on public.whispers
+  for delete to authenticated using (public.is_owner());
+
+-- 2.7 gallery：所有人可读，只有站长能往相册里放 / 改说明 / 移走
+drop policy if exists "gallery: public read" on public.gallery;
+create policy "gallery: public read" on public.gallery
+  for select using (true);
+
+drop policy if exists "gallery: owner insert" on public.gallery;
+create policy "gallery: owner insert" on public.gallery
+  for insert to authenticated with check (public.is_owner());
+
+drop policy if exists "gallery: owner update" on public.gallery;
+create policy "gallery: owner update" on public.gallery
+  for update to authenticated using (public.is_owner()) with check (public.is_owner());
+
+drop policy if exists "gallery: owner delete" on public.gallery;
+create policy "gallery: owner delete" on public.gallery
+  for delete to authenticated using (public.is_owner());
+
 -- ---------------------------------------------------------------------------
 -- 3. 表级权限（在 RLS 之外再加一层最小权限）
 -- ---------------------------------------------------------------------------
@@ -222,16 +293,18 @@ grant usage on schema public to anon, authenticated;
 
 revoke all on public.admins from anon, authenticated;
 
-grant select on public.posts, public.comments, public.notes, public.reactions, public.site_profile
+grant select on public.posts, public.comments, public.notes, public.reactions, public.site_profile,
+  public.whispers, public.gallery
   to anon, authenticated;
 
 grant insert, update, delete on public.posts to authenticated;
 grant insert on public.comments, public.notes, public.reactions to anon, authenticated;
 grant delete on public.comments, public.notes, public.reactions to authenticated;
 grant insert, update on public.site_profile to authenticated;
+grant insert, update, delete on public.whispers, public.gallery to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 4. Realtime：把 5 张表加入 supabase_realtime 发布
+-- 4. Realtime：把 7 张表加入 supabase_realtime 发布
 -- ---------------------------------------------------------------------------
 do $$
 declare
@@ -240,7 +313,7 @@ begin
   if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
     create publication supabase_realtime;
   end if;
-  foreach t in array array['posts', 'comments', 'notes', 'reactions', 'site_profile'] loop
+  foreach t in array array['posts', 'comments', 'notes', 'reactions', 'site_profile', 'whispers', 'gallery'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
@@ -253,9 +326,21 @@ $$;
 
 -- ---------------------------------------------------------------------------
 -- 5. Storage：照片桶「photos」
+--    同时收纳：动态里的照片 / 动图 / 视频（posts/…）、配乐音频（music/…）、
+--    相册文件（gallery/…）、站点头像（avatar/owner.jpg）。
+--    上限 50MB；MIME 放开常见图片 / 动图 / 视频 / 音频。
+--    注意：Supabase 免费的 Storage 单文件硬上限与套餐有关，超过时上传会返回错误，
+--    前端会提示「这个文件太大了」。
 -- ---------------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('photos', 'photos', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+values (
+  'photos', 'photos', true, 52428800,
+  array[
+    'image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'image/avif',
+    'video/mp4', 'video/webm', 'video/quicktime', 'video/ogg',
+    'audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/wav', 'audio/x-wav', 'audio/webm'
+  ]
+)
 on conflict (id) do update
   set public             = excluded.public,
       file_size_limit    = excluded.file_size_limit,
