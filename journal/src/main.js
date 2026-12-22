@@ -1071,6 +1071,29 @@ function wireWhispersEvents() {
 
 /* 相册：上传（照片 / 动图 / 视频）→ 云端 gallery 表 + Storage；本地模式用 objectURL（刷新失效，仅演示） */
 function galleryBusyToast() { toast('相册正在整理上一批，稍等一下下'); }
+function compressGalleryPhoto(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const max = 1400;
+        const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.max(1, Math.round(img.naturalWidth * scale)), h = Math.max(1, Math.round(img.naturalHeight * scale));
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high';
+        ctx.fillStyle = '#f2ede3'; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        let data = c.toDataURL('image/jpeg', 0.82);
+        if (data.length > 900000) data = c.toDataURL('image/jpeg', 0.68);
+        resolve(data);
+      } catch (e) { resolve(null); }
+      finally { URL.revokeObjectURL(url); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+    img.src = url;
+  });
+}
 async function handleGalleryFiles(fileList) {
   const files = [...(fileList || [])];
   if (!files.length) return;
@@ -1091,8 +1114,13 @@ async function handleGalleryFiles(fileList) {
       if (isVid && file.size > MAX_VIDEO_MB * 1024 * 1024) { toast(`视频「${file.name}」超过 ${MAX_VIDEO_MB}MB 了`); continue; }
       if (isGif && file.size > MAX_GIF_MB * 1024 * 1024) { toast(`动图「${file.name}」超过 ${MAX_GIF_MB}MB 了`); continue; }
       if (btn) btn.textContent = files.length > 1 ? `正在放进相册 ${i + 1}/${files.length}…` : '正在放进相册…';
+      let payload = file;
+      if (isImg && !isGif && !isVid && cloudEnabled && galleryRemote) {
+        payload = await compressGalleryPhoto(file);
+        if (!payload) { toast(`「${file.name || '这张照片'}」处理失败了，换一张试试`); continue; }
+      }
       if (cloudEnabled && galleryRemote) {
-        const url = await uploadMedia(file, `gallery/${Date.now().toString(36)}-${i}`);
+        const url = await uploadMedia(payload, `gallery/${Date.now().toString(36)}-${i}`);
         const item = await addGalleryItem({ url, type: isVid ? 'video' : (isGif ? 'gif' : 'image'), poster: '', caption: '' });
         if (!cloudGallery.some((x) => x.id === item.id)) cloudGallery.unshift(item);
         okCount++;
@@ -1119,10 +1147,87 @@ async function handleGalleryFiles(fileList) {
     if (btn) { btn.disabled = false; btn.innerHTML = '<span class="wa-plus" aria-hidden="true">＋</span>\n              <span>放进相册</span>'; }
   }
 }
+let galleryUrlPreviewSeq = 0;
+let galleryUrlTimer = null;
+function parseGalleryUrl(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return null;
+  let u;
+  try { u = new URL(text); } catch (e) { return null; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+  return { url: u.href, type: galleryTypeOf({ url: u.href }) };
+}
+function previewGalleryUrl() {
+  const input = $('#galleryUrlInput'), box = $('#galleryUrlPreview'), save = $('#galleryUrlSaveBtn');
+  if (!input || !box || !save) return;
+  const parsed = parseGalleryUrl(input.value);
+  const seq = ++galleryUrlPreviewSeq;
+  save.disabled = true;
+  box.classList.remove('is-bad');
+  if (!parsed) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = '';
+  const el = document.createElement(parsed.type === 'video' ? 'video' : 'img');
+  if (parsed.type === 'video') { el.muted = true; el.playsInline = true; el.preload = 'metadata'; }
+  else el.alt = '';
+  const ok = () => { if (seq === galleryUrlPreviewSeq) { box.classList.remove('is-bad'); save.disabled = false; } };
+  const bad = () => {
+    if (seq !== galleryUrlPreviewSeq) return;
+    save.disabled = true;
+    box.classList.add('is-bad');
+    box.textContent = '这条链接不能直接显示图片 / 视频，请换成图片直链（如 .jpg / .png / .gif / .mp4）。';
+  };
+  el.onload = ok;
+  el.onloadedmetadata = ok;
+  el.onerror = bad;
+  el.src = parsed.url;
+  box.appendChild(el);
+}
+async function handleGalleryUrlSubmit(e) {
+  e.preventDefault();
+  const input = $('#galleryUrlInput'), cap = $('#galleryUrlCaption'), saveBtn = $('#galleryUrlSaveBtn');
+  const parsed = parseGalleryUrl(input && input.value);
+  if (!parsed) { toast('请填一条 http/https 开头的图片直链'); return; }
+  if (saveBtn) saveBtn.disabled = true;
+  try {
+    const caption = String(cap && cap.value || '').trim().slice(0, 80);
+    let item;
+    if (cloudEnabled && galleryRemote && isAdmin) {
+      item = await addGalleryItem({ url: parsed.url, type: parsed.type, poster: '', caption });
+      if (!cloudGallery.some((x) => x.id === item.id)) cloudGallery.unshift(item);
+    } else {
+      if (cloudEnabled) toast('云端相册表还没建好，先放进本机演示（执行 schema.sql 后即可云端同步）');
+      item = { id: `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`, url: parsed.url, type: parsed.type, poster: '', caption, createdAt: new Date().toISOString(), local: true };
+      localGallery.unshift(item);
+      try { save(LS.gallery, localGallery); } catch (err) { /* ignore */ }
+    }
+    renderGallery(); renderFileFold();
+    closeModal('galleryUrlModal');
+    if (input) input.value = '';
+    if (cap) cap.value = '';
+    const box = $('#galleryUrlPreview'); if (box) { box.hidden = true; box.innerHTML = ''; box.classList.remove('is-bad'); }
+    toast('已放进相册 · 直接显示，点开可放大');
+    const first = $('#galleryWall .gal-item');
+    if (first) first.animate([{ transform: 'translateY(-14px) scale(1.05)', opacity: 0 }, { opacity: 1 }], { duration: 460, easing: 'cubic-bezier(0.22,1,0.36,1)' });
+  } catch (err) {
+    toast(err && err.message ? err.message : '放进相册失败，稍后再试');
+    previewGalleryUrl();
+  }
+}
 function wireGalleryEvents() {
   const gi = $('#galleryInput');
   $('#galleryAddBtn')?.addEventListener('click', () => { if (!canManage()) return; gi?.click(); });
   gi?.addEventListener('change', async () => { const fs = [...(gi.files || [])]; gi.value = ''; await handleGalleryFiles(fs); });
+  $('#galleryUrlBtn')?.addEventListener('click', () => {
+    if (!canManage()) return;
+    openModal('galleryUrlModal');
+    setTimeout(() => { $('#galleryUrlInput')?.focus(); }, 320);
+  });
+  $('#galleryUrlInput')?.addEventListener('input', () => {
+    clearTimeout(galleryUrlTimer);
+    galleryUrlTimer = setTimeout(previewGalleryUrl, 260);
+  });
+  $('#galleryUrlForm')?.addEventListener('submit', handleGalleryUrlSubmit);
   $('#galleryWall')?.addEventListener('click', async (e) => {
     const del = e.target.closest('[data-del-gallery]');
     if (del) {
