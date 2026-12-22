@@ -6,8 +6,8 @@
   <title>OneDoi's Vivid Circle</title>
   <meta name="description" content="OneDoi's Vivid Circle — design engineering and AI exploration, with a personal journal." />
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/style.css?v=15" />
-  <link rel="stylesheet" href="css/effects.css?v=15" />
+  <link rel="stylesheet" href="css/style.css?v=17" />
+  <link rel="stylesheet" href="css/effects.css?v=17" />
 </head>
 <body data-zone="hero" class="loading">
 
@@ -126,7 +126,7 @@
         <p class="jl-quip" id="jlQuip">正在把日子一页页翻开…</p>
         <p class="jl-wait" id="jlWait" hidden>啊久等了，似乎网速有点慢，让我们再等等吧，千万别离开！！！</p>
       </div>
-      <iframe class="journal-frame" id="journalFrame" title="OneDoi的日长 SOLARLOG — 个人博客" data-src="journal/index.html?v=16"></iframe>
+      <iframe class="journal-frame" id="journalFrame" title="OneDoi的日长 SOLARLOG — 个人博客" data-src="journal/index.html?v=17"></iframe>
     </div>
   </div>
 
@@ -551,6 +551,25 @@
     </div>
   </div>
 
-  <script src="js/bundle.js?v=15"></script>
+  <script>
+  (function () {
+    var done = function () {
+      if (document.body.classList.contains('loaded')) return;
+      document.body.classList.remove('loading');
+      document.body.classList.add('loaded');
+    };
+    setTimeout(function () {
+      if (document.body.classList.contains('loaded')) return;
+      var w = document.getElementById('loaderWait');
+      if (w) w.hidden = false;
+    }, 5000);
+    setTimeout(done, 12000);
+    window.addEventListener('error', function (e) {
+      var t = e && e.target;
+      if (t && t.tagName === 'SCRIPT') done();
+    }, true);
+  })();
+  </script>
+  <script src="js/bundle.js?v=17"></script>
 </body>
 </html>

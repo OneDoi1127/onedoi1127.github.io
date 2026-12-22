@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { helloGltf, cntGltf, cursorGlbBase64 } from './modelData.js';
 
 /* ==========================================================================
  *  HAOQI.DESIGN study recreation — WebGL stage (v2)
@@ -245,12 +244,11 @@ const GLASS_FRAG = /* glsl */ `
   }
 `;
 
-function decodeBase64(b64) {
-  const bin = atob(b64);
-  const len = bin.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes.buffer;
+function fetchModel(url) {
+  return fetch(url, { cache: 'force-cache' }).then((r) => {
+    if (!r.ok) throw new Error('model fetch failed: ' + url + ' (' + r.status + ')');
+    return r.arrayBuffer();
+  });
 }
 
 function extractGeometry(root) {
@@ -288,8 +286,8 @@ function extractGeometry(root) {
 
 function parseGLTF(loader, data, isBinary) {
   return new Promise((resolve, reject) => {
-    if (isBinary) loader.parse(decodeBase64(data), '', resolve, reject);
-    else loader.parse(data, '', resolve, reject);
+    const payload = isBinary ? data : new TextDecoder('utf-8').decode(data);
+    loader.parse(payload, '', resolve, reject);
   });
 }
 
@@ -450,10 +448,11 @@ export function createStage(canvas) {
   let cntMesh = null;
 
   const loader = new GLTFLoader();
+  const modelBase = (window.__HAOQI_MODEL_BASE || 'assets/models/').replace(/\/+$/, '/');
   const loadAll = Promise.all([
-    parseGLTF(loader, helloGltf, false),
-    parseGLTF(loader, cntGltf, false),
-    parseGLTF(loader, cursorGlbBase64, true),
+    fetchModel(modelBase + 'hello.gltf').then((buf) => parseGLTF(loader, buf, false)),
+    fetchModel(modelBase + 'cnt.gltf').then((buf) => parseGLTF(loader, buf, false)),
+    fetchModel(modelBase + 'cursor.glb').then((buf) => parseGLTF(loader, buf, true)),
   ]).then(([helloScene, cntScene, cursorScene]) => {
     const helloGeo = extractGeometry(helloScene.scene);
     helloGeo.computeBoundingBox();
