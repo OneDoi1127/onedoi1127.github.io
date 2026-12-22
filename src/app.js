@@ -177,8 +177,13 @@ function updateClock() {
     const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
     const d = $('#timeDesktop');
     const m = $('#timeMobile');
-    if (d) d.textContent = `GMT+8 CN ${parts} 2°C`;
-    if (m) m.textContent = parts;
+    let temp = '';
+    try {
+      const w = window.__wx && window.__wx.wx ? window.__wx.wx : (loadWx()?.wx || null);
+      if (w && w.temp != null) temp = ` ${fmtTemp(w.temp)}`;
+    } catch (e) { /* ignore */ }
+    if (d) d.textContent = `GMT+8 CN ${parts}${temp || ' 2°C'}`;
+    if (m) m.textContent = parts + temp;
   } catch (e) { /* ignore */ }
 }
 
@@ -474,10 +479,203 @@ function initEmailSuffix() {
 }
 
 /* ------------------- loader: weather & time-of-day scene ------------------- */
+/* 访客所在地的实时天气：
+   1) 已授权定位 → 精确坐标（避开精度太差、跳过权限询问）
+   2) 否则 → get.geojs.io 按 IP 粗定位（国内仅城市级，够用且无需授权）
+   3) 都失败 → 按浏览器时区猜城市，再不行用杭州
+   天气取 open-meteo（当前温度/体感/天气码/今日最高最低，past_days=1 用来判断降温），
+   再用 BigDataCloud 逆地理成中文城市名，整体缓存 15 分钟（地理信息 24 小时）。 */
+const WX_KEY = 'onedoi:wx:v2';
+const WX_TTL = 15 * 60 * 1000;
+const GEO_KEY = 'onedoi:geo:v1';
+const GEO_TTL = 24 * 3600 * 1000;
+const WX_PLACES = [
+  { tz: 'Asia/Shanghai', city: '杭州', lat: 30.27, lon: 120.15 },
+  { tz: 'Asia/Shanghai', city: '北京', lat: 39.90, lon: 116.40 },
+  { tz: 'Asia/Tokyo', city: '东京', lat: 35.68, lon: 139.69 },
+  { tz: 'Asia/Singapore', city: '新加坡', lat: 1.35, lon: 103.82 },
+  { tz: 'Asia/Hong_Kong', city: '香港', lat: 22.32, lon: 114.17 },
+  { tz: 'Asia/Taipei', city: '台北', lat: 25.03, lon: 121.56 },
+  { tz: 'Europe/London', city: '伦敦', lat: 51.51, lon: -0.13 },
+  { tz: 'Europe/Paris', city: '巴黎', lat: 48.86, lon: 2.35 },
+  { tz: 'Europe/Berlin', city: '柏林', lat: 52.52, lon: 13.40 },
+  { tz: 'America/New_York', city: '纽约', lat: 40.71, lon: -74.01 },
+  { tz: 'America/Los_Angeles', city: '洛杉矶', lat: 34.05, lon: -118.24 },
+  { tz: 'America/Chicago', city: '芝加哥', lat: 41.88, lon: -87.63 },
+  { tz: 'Australia/Sydney', city: '悉尼', lat: -33.87, lon: 151.21 },
+];
+const WMO_LABEL = {
+  0: '晴', 1: '大致晴朗', 2: '多云', 3: '阴', 45: '雾', 48: '雾凇',
+  51: '毛毛雨', 53: '毛毛雨', 55: '毛毛雨', 56: '冻毛毛雨', 57: '冻毛毛雨',
+  61: '小雨', 63: '中雨', 65: '大雨', 66: '冻雨', 67: '冻雨',
+  71: '小雪', 73: '中雪', 75: '大雪', 77: '米雪',
+  80: '阵雨', 81: '阵雨', 82: '强阵雨', 85: '阵雪', 86: '阵雪',
+  95: '雷雨', 96: '雷雨冰雹', 99: '雷雨冰雹',
+};
+const WMO_ICON = (code) => {
+  const c = Number(code);
+  if (c === 0) return '☀';
+  if (c <= 2) return '⛅';
+  if (c === 3) return '☁';
+  if (c === 45 || c === 48) return '🌫';
+  if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95) return '☔';
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return '❄';
+  return '☀';
+};
+const wmoScene = (code) => {
+  const c = Number(code);
+  if (code == null || Number.isNaN(c)) return 'clear';
+  if (c === 0) return 'clear';
+  if (c <= 2) return 'cloudy';
+  if (c === 3) return 'overcast';
+  if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95) return 'rain';
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 'snow';
+  return 'clear';
+};
+const fmtTemp = (n) => `${Math.round(Number(n))}°`;
+const loadWx = () => { try { const v = JSON.parse(localStorage.getItem(WX_KEY) || 'null'); return v && v.ts ? v : null; } catch (e) { return null; } };
+const saveWx = (v) => { try { localStorage.setItem(WX_KEY, JSON.stringify(v)); } catch (e) { /* ignore */ } };
+const loadGeo = () => { try { const v = JSON.parse(localStorage.getItem(GEO_KEY) || 'null'); return v && v.ts ? v : null; } catch (e) { return null; } };
+const saveGeo = (v) => { try { localStorage.setItem(GEO_KEY, JSON.stringify(v)); } catch (e) { /* ignore */ } };
+
+function guessCity() {
+  let tz = '';
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* ignore */ }
+  const hit = WX_PLACES.find((p) => p.tz === tz);
+  if (hit) return { city: hit.city, lat: hit.lat, lon: hit.lon, tz, src: 'tz' };
+  return { city: '杭州', lat: 30.27, lon: 120.15, tz: tz || 'Asia/Shanghai', src: 'default' };
+}
+
+async function reverseCity(lat, lon) {
+  try {
+    const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=zh`, { cache: 'no-store' });
+    if (!r.ok) return '';
+    const j = await r.json();
+    return j.city || j.locality || j.principalSubdivision || j.countryName || '';
+  } catch (e) { return ''; }
+}
+
+async function resolveGeo() {
+  const cached = loadGeo();
+  if (cached && Date.now() - cached.ts < GEO_TTL && cached.city) return cached;
+  const fallback = guessCity();
+  // 1) 已授权定位：用精确坐标（反查城市名失败也能用）
+  try {
+    if (navigator.permissions && navigator.geolocation) {
+      const perm = await navigator.permissions.query({ name: 'geolocation' });
+      if (perm && perm.state === 'granted') {
+        const pos = await new Promise((res, rej) => {
+          const t = setTimeout(() => rej(new Error('timeout')), 4000);
+          navigator.geolocation.getCurrentPosition(
+            (p) => { clearTimeout(t); res(p); },
+            (e) => { clearTimeout(t); rej(e); },
+            { enableHighAccuracy: false, timeout: 4000, maximumAge: 10 * 60 * 1000 }
+          );
+        });
+        const lat = Number(pos.coords.latitude.toFixed(3));
+        const lon = Number(pos.coords.longitude.toFixed(3));
+        const city = (await reverseCity(lat, lon)) || fallback.city;
+        const out = { city, lat, lon, tz: fallback.tz, src: 'gps', ts: Date.now() };
+        saveGeo(out);
+        return out;
+      }
+    }
+  } catch (e) { /* 定位不可用，继续 IP */ }
+  // 2) IP 粗定位（无需授权，国内精确到城市）
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 4500);
+    const r = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal: ctrl.signal, cache: 'no-store' });
+    clearTimeout(t);
+    if (r.ok) {
+      const j = await r.json();
+      const lat = Number(j.latitude), lon = Number(j.longitude);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        let city = j.city || '';
+        if (!city || !/[\u4e00-\u9fff]/.test(city)) {
+          const cn = await reverseCity(lat, lon);
+          if (cn && /[\u4e00-\u9fff]/.test(cn)) city = cn;
+        }
+        if (!city) city = fallback.city;
+        const out = { city, lat: Number(lat.toFixed(3)), lon: Number(lon.toFixed(3)), tz: j.timezone || fallback.tz, src: 'ip', ts: Date.now() };
+        saveGeo(out);
+        return out;
+      }
+    }
+  } catch (e) { /* IP 定位失败，用默认 */ }
+  return fallback;
+}
+
+async function fetchWeatherAt(lat, lon) {
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&past_days=1&forecast_days=1&timezone=auto`, { cache: 'no-store' });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const cur = j && j.current, d = j && j.daily;
+    if (!cur || cur.temperature_2m == null) return null;
+    const todayIdx = Array.isArray(d?.time) ? d.time.length - 1 : 0;
+    const yestIdx = todayIdx > 0 ? todayIdx - 1 : 0;
+    return {
+      temp: Math.round(cur.temperature_2m),
+      feels: cur.apparent_temperature != null ? Math.round(cur.apparent_temperature) : null,
+      code: cur.weather_code,
+      isDay: cur.is_day === 1,
+      max: d?.temperature_2m_max ? Math.round(d.temperature_2m_max[todayIdx]) : null,
+      min: d?.temperature_2m_min ? Math.round(d.temperature_2m_min[todayIdx]) : null,
+      prevMax: d?.temperature_2m_max && todayIdx > 0 ? Math.round(d.temperature_2m_max[yestIdx]) : null,
+    };
+  } catch (e) { return null; }
+}
+
+/* 贴心提醒：按天气码 + 体感/温差/高温/低温给一句 */
+function buildWeatherAdvice(wx) {
+  if (!wx) return { text: '', tag: '' };
+  const scene = wmoScene(wx.code);
+  const code = Number(wx.code);
+  const t = wx.feels != null ? wx.feels : wx.temp;
+  if (scene === 'rain' || code >= 95) {
+    return { text: code >= 95 ? '外面在打雷下雨，雨具收好，非必要先别站在树下。' : '外面在下雨，出门记得带伞，路滑慢一点走。', tag: '雨天提醒' };
+  }
+  if (scene === 'snow') return { text: '下雪了，出门注意地滑，多穿一件别着凉。', tag: '雪天提醒' };
+  const parts = [];
+  if (wx.max != null && wx.min != null && wx.max - wx.min >= 10) parts.push('早晚温差大，随手带件薄外套');
+  if (wx.prevMax != null && wx.max != null && wx.max - wx.prevMax >= 5) parts.push('今天降温了，注意保暖，别着凉感冒');
+  if (t != null && t <= 5) parts.push('外面挺冷的，注意保暖，别着凉感冒');
+  else if (t != null && t <= 12) parts.push('有点凉，多穿一件，别着凉');
+  if (t != null && t >= 32) parts.push('天气热，多喝水，保持水分充足，身体更健康');
+  else if (t != null && t >= 28 && !parts.length) parts.push('有点热，多喝水，保持水分充足');
+  if (parts.length) return { text: parts.join('；') + '。', tag: '温度提醒' };
+  if (scene === 'overcast') return { text: '今天是阴天，光线暗暗的——阴天也要保持好心情。', tag: '阴天提醒' };
+  if (scene === 'cloudy') return { text: '云有点多，但风还不错，出门走两步心情会好一点。', tag: '多云提醒' };
+  return { text: '今天晴得很好，多出去走走吧，晒晒太阳。', tag: '晴天提醒' };
+}
+
+function paintWeather(wx, place) {
+  const wxChip = $('#loaderWx');
+  const adv = $('#loaderAdvice');
+  if (!wx) return;
+  const scene = wmoScene(wx.code);
+  const cond = WMO_LABEL[Number(wx.code)] || '天气';
+  if (wxChip) {
+    if ($('#lwxPlace')) $('#lwxPlace').textContent = place || '本地';
+    if ($('#lwxTemp')) $('#lwxTemp').textContent = fmtTemp(wx.temp);
+    if ($('#lwxCond')) $('#lwxCond').textContent = `${WMO_ICON(wx.code)} ${cond}`;
+    if ($('#lwxRange')) $('#lwxRange').textContent = wx.max != null && wx.min != null ? `${wx.max}° / ${wx.min}°` : '';
+    wxChip.hidden = false;
+  }
+  const a = buildWeatherAdvice(wx);
+  if (adv && a.text) {
+    adv.innerHTML = `<span><b>${a.tag}</b> · ${a.text}</span>`;
+    adv.hidden = false;
+  }
+  // 顶部时钟栏的天气数字也跟着换成本地温度
+  updateClock();
+  void scene;
+}
+
 function initLoaderScene() {
   const el = $('#loader');
   if (!el) return;
-  // 生成雨丝 / 雪花粒子（数量随视口宽度收敛，避免手机上过重）
   const buildParticles = () => {
     const rain = el.querySelector('.ls-rain');
     const snow = el.querySelector('.ls-snow');
@@ -506,32 +704,27 @@ function initLoaderScene() {
     }
   };
   buildParticles();
-  // 1) 时段（按访客本地时间）
-  const h = new Date().getHours();
-  let time = 'day';
-  if (h >= 5 && h < 7) time = 'sunrise';
-  else if (h >= 7 && h < 17) time = 'day';
-  else if (h >= 17 && h < 19) time = 'sunset';
-  else time = 'night';
 
-  // 2) 天气：优先用已缓存的实时天气（open-meteo，6 小时有效），没有就退回「晴」
-  //    WMO weather code → clear / cloudy / overcast / rain / snow
-  const fromCode = (code) => {
-    if (code == null) return 'clear';
-    if (code === 0) return 'clear';
-    if (code <= 2) return 'cloudy';
-    if (code === 3) return 'overcast';
-    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) return 'rain';
-    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
-    return 'clear';
+  // 时段：优先用当地 is_day（天气拿到后），其次本地时钟
+  const timeOfDay = () => {
+    const h = new Date().getHours();
+    if (h >= 5 && h < 7) return 'sunrise';
+    if (h >= 7 && h < 17) return 'day';
+    if (h >= 17 && h < 19) return 'sunset';
+    return 'night';
   };
-  const apply = (scene) => {
+  let time = timeOfDay();
+
+  let userQuipTouched = false;
+  const apply = (scene, isDay) => {
+    if (isDay === 0) time = 'night';
+    else if (isDay === 1 && time === 'night') time = timeOfDay();
     el.dataset.time = time;
     el.dataset.scene = scene;
+    const h = new Date().getHours();
     el.classList.toggle('is-flying', scene === 'clear' && (time === 'day' || time === 'sunrise') && h >= 6 && h < 18);
-    // 场景化文案：先给一句对应的开场白，随后由通用 quip 轮播接管
     const quip = $('#loaderQuip');
-    if (quip) {
+    if (quip && !window.__loaderQuipRotated) {
       const lines = {
         clear: time === 'sunrise' ? '正在把日出装进浏览器…' : (time === 'sunset' ? '正在把晚霞铺开，稍等…' : '正在给小飞机让出航线…'),
         cloudy: '正在把云一朵朵摆好…',
@@ -539,58 +732,44 @@ function initLoaderScene() {
         rain: '外面在下雨，正在把页面撑起来…',
         snow: '下雪了，正在接住每一片…',
       };
-      const nightLines = { clear: '正在把星星一颗颗点亮…', rain: '夜里也下雨，正在听雨…', snow: '夜里的雪，正在慢慢落下…' };
+      const nightLines = { clear: '正在把星星一颗颗点亮…', rain: '夜里也下雨，正在听雨…', snow: '夜里的雪，正在慢慢落下…', overcast: '夜色有点沉，正在点一盏灯…', cloudy: '云在夜里，正在慢慢走…' };
       quip.textContent = (time === 'night' && nightLines[scene]) ? nightLines[scene] : (lines[scene] || lines.clear);
+      if (window.__loaderQuipRotated) { quipIdx = 0; }
     }
   };
 
-  // 尝试从缓存读取天气；同时用 Intl 猜一个城市（不弹权限、不阻塞）
-  let scene = 'clear';
-  try {
-    const cache = JSON.parse(localStorage.getItem('onedoi:wx:v1') || 'null');
-    if (cache && cache.ts && Date.now() - cache.ts < 6 * 3600 * 1000 && cache.code != null) scene = fromCode(cache.code);
-  } catch (e) { /* ignore */ }
-  apply(scene);
+  // 先用缓存（若新鲜），保证第一帧就是对的天气
+  const cached = loadWx();
+  const fresh = !!(cached && Date.now() - cached.ts < WX_TTL && cached.wx);
+  if (fresh) {
+    apply(wmoScene(cached.wx.code), cached.wx.isDay);
+    paintWeather(cached.wx, cached.geo?.city);
+  } else {
+    apply('clear');
+  }
 
-  // 夜间默认：星星和月亮已经由 CSS 显示；雨雪天夜间仍有雨雪
-  try {
-    const c = cacheStillFresh();
-    if (!c) fetchWeatherScene(fromCode, apply);
-  } catch (e) { /* ignore */ }
-}
-function cacheStillFresh() {
-  try {
-    const cache = JSON.parse(localStorage.getItem('onedoi:wx:v1') || 'null');
-    return !!(cache && cache.ts && Date.now() - cache.ts < 6 * 3600 * 1000);
-  } catch (e) { return false; }
-}
-function fetchWeatherScene(fromCode, apply) {
-  if (!navigator.geolocation) return;
-  const run = (lat, lon) => {
-    fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=weather_code`, { cache: 'no-store' })
-      .then((r) => r.ok ? r.json() : null)
-      .then((j) => {
-        const code = j && j.current ? j.current.weather_code : null;
-        if (code == null) return;
-        try { localStorage.setItem('onedoi:wx:v1', JSON.stringify({ ts: Date.now(), code })); } catch (e) { /* ignore */ }
-        const scene = fromCode(code);
-        if (scene !== $('#loader')?.dataset.scene) apply(scene);
-      })
-      .catch(() => {});
-  };
-  // 不主动弹定位权限：只有已经授权过才取精确坐标，否则按北京时间默认杭州
-  try {
-    navigator.permissions?.query({ name: 'geolocation' }).then((p) => {
-      if (p.state === 'granted') {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => run(pos.coords.latitude, pos.coords.longitude),
-          () => run(30.27, 120.15)
-        );
-      } else {
-        run(30.27, 120.15);
-      }
-    }).catch(() => run(30.27, 120.15));
-  } catch (e) { run(30.27, 120.15); }
+  // 实时解析：地理 → 天气
+  (async () => {
+    const geo = await resolveGeo();
+    // 若已有同坐标的更新缓存，直接用
+    let wx = null;
+    if (fresh && cached.geo && Math.abs(cached.geo.lat - geo.lat) < 0.05 && Math.abs(cached.geo.lon - geo.lon) < 0.05) {
+      wx = cached.wx;
+      paintWeather(wx, geo.city || cached.geo.city);
+      return;
+    }
+    wx = await fetchWeatherAt(geo.lat, geo.lon);
+    if (!wx) {
+      // 网络失败：回退到缓存里的旧天气，总比没有好
+      if (cached && cached.wx) { paintWeather(cached.wx, cached.geo?.city); apply(wmoScene(cached.wx.code), cached.wx.isDay); }
+      return;
+    }
+    saveWx({ ts: Date.now(), wx, geo: { lat: geo.lat, lon: geo.lon, city: geo.city } });
+    window.__wx = { wx, geo };
+    apply(wmoScene(wx.code), wx.isDay);
+    paintWeather(wx, geo.city);
+  })();
+  window.__wxDebug = { buildWeatherAdvice, wmoScene, WMO_LABEL };
 }
 
 /* ------------------------- nested journal layer -------------------------- */
@@ -716,6 +895,31 @@ function initJournal() {
 }
 
 /* ------------------- site copy (own words, synced) ------------------------ */
+const PORTAL_STYLES = { a: '深色车票', b: '天气唱片', c: '竖排书签' };
+function portalStyle() {
+  let v = '';
+  try { v = new URLSearchParams(location.search).get('portal') || ''; } catch (e) { /* ignore */ }
+  if (!PORTAL_STYLES[v]) { try { v = localStorage.getItem('onedoi:portal:style') || ''; } catch (e) { v = ''; } }
+  return PORTAL_STYLES[v] ? v : 'a';
+}
+function applyPortalStyle(v) {
+  const p = $('#journalPortal');
+  if (!p || !PORTAL_STYLES[v]) return;
+  p.setAttribute('data-style', v);
+  // 唱片外圈文字跟随入口文案
+  const rim = $('#jpRimText');
+  if (rim) {
+    const c = activeSiteCopy || mergeCopy(loadLocalCopy());
+    let base = `${c.portalTitle1 || "OneDoi's"} · ${c.portalTitle2 || 'Vivid Circle'} · 日长 SOLARLOG · `;
+    while (base.length < 96) base += base;
+    rim.textContent = base;
+  }
+}
+function setPortalStyle(v) {
+  if (!PORTAL_STYLES[v]) return;
+  try { localStorage.setItem('onedoi:portal:style', v); } catch (e) { /* ignore */ }
+  applyPortalStyle(v);
+}
 let activeSiteCopy = null;
 function applyCopyAll(rawCopy) {
   activeSiteCopy = mergeCopy(rawCopy);
@@ -756,6 +960,7 @@ function applyCopyAll(rawCopy) {
       }
     },
   });
+  applyPortalStyle(portalStyle());
   measure();
 }
 
@@ -837,7 +1042,9 @@ function renderOwnerPanel() {
   if (!ownerState.draft) ownerState.draft = { ...(activeSiteCopy || mergeCopy(loadLocalCopy())) };
   const copy = ownerState.draft;
   const wide = group.fields.some((f) => f.type === 'textarea') || group.key === 'work';
-  host.innerHTML = `<div class="owner-grid${wide ? '' : ''}">${group.fields.map((f) => {
+  const cur = portalStyle();
+  const stylePicker = group.key === 'portal' ? `<div class="owner-styles"><p class="owner-styles-t">入口样式（只影响这台设备，保存文案不受影响）</p><div class="owner-style-row">${Object.keys(PORTAL_STYLES).map((k) => `<button type="button" class="owner-style${k === cur ? ' is-on' : ''}" data-portal-style="${k}"><b>${k.toUpperCase()}</b>${PORTAL_STYLES[k]}</button>`).join('')}</div></div>` : '';
+  host.innerHTML = stylePicker + `<div class="owner-grid${wide ? '' : ''}">${group.fields.map((f) => {
     const val = copy[f.key] !== undefined && copy[f.key] !== null ? copy[f.key] : defaultForKey(f.key);
     const full = f.type === 'textarea' || group.key === 'work' ? ' full' : '';
     const hint = f.hint ? `<p class="owner-hint">${escapeHtml(f.hint)}</p>` : '';
@@ -943,6 +1150,14 @@ function initOwnerEdit() {
     if (!tab) return;
     ownerState.tab = tab.getAttribute('data-owner-tab');
     renderOwnerPanel();
+  });
+  // 入口样式切换（本机预览）
+  $('#ownerPanel')?.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-portal-style]');
+    if (!b) return;
+    setPortalStyle(b.getAttribute('data-portal-style'));
+    $$('[data-portal-style]', $('#ownerPanel')).forEach((el) => el.classList.toggle('is-on', el === b));
+    ownerToast('入口样式已切换为「' + PORTAL_STYLES[b.getAttribute('data-portal-style')] + '」', 'ok');
   });
   // live edit → 写进草稿（切 tab / 关掉再开都不丢）
   const onInput = (e) => {
@@ -1084,21 +1299,40 @@ function boot() {
   const pctEl = $('#loaderPct');
   const quip = $('#loaderQuip');
   const QUIPS = [
-    '正在把太阳装进浏览器…',
-    '正在给贴纸排队，别插队哦',
     '马上就好，天空还在调色',
+    '正在给贴纸排队，别插队哦',
     '正在唤醒 Hello，它有点起床气',
     '好东西值得等两秒，比如这个网站',
+    '正在把太阳装进浏览器…',
   ];
   let quipIdx = 0;
+  // 轮播时第一句用当前天气场景的开场白，之后接通用 quip
+  const sceneQuip = () => {
+    const el = $('#loader');
+    const scene = el?.dataset.scene || 'clear';
+    const time = el?.dataset.time || 'day';
+    const map = {
+      clear: time === 'sunrise' ? '正在把日出装进浏览器…' : (time === 'sunset' ? '正在把晚霞铺开，稍等…' : (time === 'night' ? '正在把星星一颗颗点亮…' : '正在给小飞机让出航线…')),
+      cloudy: '正在把云一朵朵摆好…',
+      overcast: time === 'night' ? '夜色有点沉，正在点一盏灯…' : '天色有点阴，正在开灯…',
+      rain: time === 'night' ? '夜里也下雨，正在听雨…' : '外面在下雨，正在把页面撑起来…',
+      snow: time === 'night' ? '夜里的雪，正在慢慢落下…' : '下雪了，正在接住每一片…',
+    };
+    return map[scene] || map.clear;
+  };
+  const quipList = () => [sceneQuip(), ...QUIPS];
+  let quipRotated = false;
   const quipTimer = quip ? setInterval(() => {
+    quipRotated = true;
+    window.__loaderQuipRotated = true;
     quip.style.opacity = '0';
     setTimeout(() => {
-      quipIdx = (quipIdx + 1) % QUIPS.length;
-      quip.textContent = QUIPS[quipIdx];
+      const list = quipList();
+      quipIdx = (quipIdx + 1) % list.length;
+      quip.textContent = list[quipIdx];
       quip.style.opacity = '1';
     }, 220);
-  }, 700) : 0;
+  }, 1300) : 0;
   const stopQuips = () => { if (quipTimer) clearInterval(quipTimer); };
   // 5 秒还没进站 → 显示耐心提示（长时间加载时给用户一个交代）
   const waitTimer = setTimeout(() => {

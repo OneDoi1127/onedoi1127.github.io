@@ -621,6 +621,435 @@ html.dark .journal-portal:hover .jp-go { box-shadow: 0 0 0 6px rgba(10, 10, 10, 
 html.low-power .jp-stamp svg { animation-duration: 40s; }
 
 /* ==========================================================================
+   日长入口备选风格（#journalPortal[data-style]）
+   a = 深色车票（默认）· b = 天气唱片 · c = 竖排书签
+   ========================================================================== */
+.journal-portal .jp-vinyl,
+.journal-portal .jp-under,
+.journal-portal .jp-book,
+.journal-portal .jp-book-tabs { display: none; }
+
+.journal-portal[data-style="b"],
+.journal-portal[data-style="c"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: auto;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-mask: none;
+  mask: none;
+  overflow: visible;
+}
+.journal-portal[data-style="b"]::before,
+.journal-portal[data-style="b"]::after,
+.journal-portal[data-style="c"]::before,
+.journal-portal[data-style="c"]::after { display: none; }
+.journal-portal[data-style="b"] .jp-stamp,
+.journal-portal[data-style="b"] .jp-body,
+.journal-portal[data-style="c"] .jp-stamp,
+.journal-portal[data-style="c"] .jp-body,
+.journal-portal[data-style="c"] .jp-go { display: none; }
+.journal-portal[data-style="b"] .jp-vinyl,
+.journal-portal[data-style="b"] .jp-under { display: flex; }
+.journal-portal[data-style="c"] .jp-book { display: flex; }
+.journal-portal[data-style="c"] .jp-book-tabs { display: flex; }
+
+/* ------------------------------ B · 天气唱片 ------------------------------ */
+.journal-portal[data-style="b"] {
+  right: var(--pad);
+  bottom: 118px;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  transform: translateY(22px) perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+}
+body.loaded .journal-portal[data-style="b"] {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+}
+.journal-portal[data-style="b"] .jp-glow {
+  inset: -6% -4% 8%;
+  background: radial-gradient(closest-side, rgba(192, 254, 4, 0.38), rgba(255, 255, 255, 0.18) 55%, transparent 74%);
+  opacity: 0.6;
+}
+.journal-portal[data-style="b"] .jp-vinyl {
+  position: relative;
+  width: 236px;
+  height: 236px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 5px),
+    radial-gradient(circle at 34% 26%, #32372f 0%, #141614 42%, #050505 100%);
+  box-shadow:
+    0 30px 52px -22px rgba(0, 0, 0, 0.62),
+    0 0 0 1px rgba(255, 255, 255, 0.1) inset,
+    0 0 0 7px rgba(10, 10, 10, 0.9) inset,
+    0 0 0 9px rgba(192, 254, 4, 0.85) inset;
+  animation: jp-spin 26s linear infinite;
+  transition: box-shadow 0.4s ease;
+  will-change: transform;
+}
+.journal-portal[data-style="b"]:hover .jp-vinyl {
+  box-shadow:
+    0 34px 60px -22px rgba(0, 0, 0, 0.7),
+    0 0 0 1px rgba(255, 255, 255, 0.16) inset,
+    0 0 0 7px rgba(10, 10, 10, 0.92) inset,
+    0 0 0 9px #c0fe04 inset,
+    0 0 58px rgba(192, 254, 4, 0.45);
+}
+.jp-grooves {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    conic-gradient(from 20deg, transparent 0 8%, rgba(255, 255, 255, 0.09) 10%, transparent 13% 46%, rgba(255, 255, 255, 0.06) 49%, transparent 52% 100%);
+  pointer-events: none;
+}
+.jp-rim {
+  position: absolute;
+  inset: 14px;
+  width: calc(100% - 28px);
+  height: calc(100% - 28px);
+  overflow: visible;
+  pointer-events: none;
+}
+.jp-rim text {
+  fill: rgba(244, 242, 234, 0.72);
+  font-family: var(--font-mono2);
+  font-size: 11px;
+  letter-spacing: 2.4px;
+}
+.jp-orbit {
+  position: absolute;
+  inset: -18px;
+  border-radius: 50%;
+  animation: jp-orbit 18s linear infinite;
+  pointer-events: none;
+}
+.jp-orbit i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  margin: -5.5px 0 0 -5.5px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 12px var(--c), 0 0 0 2px rgba(251, 250, 244, 0.55);
+  transform: rotate(var(--a)) translateY(-136px);
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+}
+.journal-portal[data-style="b"]:hover .jp-orbit i {
+  transform: rotate(var(--a)) translateY(-142px) scale(1.22);
+  box-shadow: 0 0 18px var(--c), 0 0 0 2px rgba(251, 250, 244, 0.85);
+}
+@keyframes jp-orbit { to { transform: rotate(-360deg); } }
+.jp-label {
+  position: relative;
+  z-index: 1;
+  width: 98px;
+  height: 98px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  color: #0a0a0a;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(10, 10, 10, 0.85) 0 3px, transparent 3.5px),
+    radial-gradient(circle at 34% 28%, #e6ff7a 0%, #c0fe04 46%, #a6e300 100%);
+  box-shadow: 0 0 0 3px rgba(10, 10, 10, 0.85), 0 6px 14px rgba(0, 0, 0, 0.45);
+  animation: jp-spin-rev 26s linear infinite;
+}
+@keyframes jp-spin-rev { to { transform: rotate(-360deg); } }
+.jp-label-cn {
+  font-family: var(--font-cn, var(--font-sans));
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  padding-top: 10px;
+}
+.jp-label-en {
+  font-family: var(--font-mono2);
+  font-size: 8.5px;
+  letter-spacing: 0.18em;
+  opacity: 0.72;
+}
+.journal-portal[data-style="b"] .jp-under {
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  max-width: 280px;
+}
+.jp-under-title {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 23px;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  color: var(--label-1);
+  white-space: nowrap;
+}
+.jp-under-title .jp-t2 {
+  color: var(--label-1);
+  background: linear-gradient(transparent 58%, rgba(192, 254, 4, 0.92) 0);
+  padding: 0 0.06em;
+}
+.journal-portal[data-style="b"] .jp-caption {
+  color: var(--label-2);
+  max-width: 100%;
+}
+html.dark .journal-portal[data-style="b"] .jp-under-title { color: #f4f2ea; }
+html.dark .journal-portal[data-style="b"] .jp-under-title .jp-t2 { color: #f4f2ea; }
+
+/* ------------------------------ C · 竖排书签 ------------------------------ */
+.journal-portal[data-style="c"] {
+  left: var(--pad);
+  right: auto;
+  top: 218px;
+  bottom: auto;
+  transform: translateY(-22px) perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+}
+body.loaded .journal-portal[data-style="c"] {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+}
+.journal-portal[data-style="c"] .jp-glow {
+  inset: -8% -40%;
+  background: radial-gradient(closest-side, rgba(192, 254, 4, 0.42), transparent 72%);
+}
+.journal-portal[data-style="c"] .jp-book {
+  position: relative;
+  width: 92px;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 34px 10px 16px;
+  color: #0a0a0a;
+  background: linear-gradient(180deg, #d9ff52 0%, #c0fe04 34%, #aeea00 100%);
+  border-radius: 4px 4px 2px 2px;
+  filter: drop-shadow(0 18px 16px rgba(0, 0, 0, 0.32));
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 93.75% 96.4%, 87.5% 100%, 81.25% 96.4%, 75% 100%, 68.75% 96.4%, 62.5% 100%, 56.25% 96.4%, 50% 100%, 43.75% 96.4%, 37.5% 100%, 31.25% 96.4%, 25% 100%, 18.75% 96.4%, 12.5% 100%, 6.25% 96.4%, 0 100%);
+  animation: jp-sway 6.5s ease-in-out infinite;
+  transform-origin: 50% 0%;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), filter 0.5s ease;
+  will-change: transform, rotate;
+}
+@keyframes jp-sway {
+  0%, 100% { rotate: -1.1deg; }
+  50% { rotate: 1.3deg; }
+}
+.journal-portal[data-style="c"]:hover .jp-book {
+  transform: translateY(-12px);
+  filter: drop-shadow(0 0 26px rgba(192, 254, 4, 0.55));
+  animation-play-state: paused;
+}
+.jp-book-tabs {
+  position: absolute;
+  left: -13px;
+  top: 74px;
+  flex-direction: column;
+  gap: 9px;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+.jp-book-tabs i {
+  width: 15px;
+  height: 22px;
+  border-radius: 5px 0 0 5px;
+  background: var(--c);
+  transform: translateX(6px);
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--k) * 0.04s);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
+}
+.journal-portal[data-style="c"]:hover .jp-book-tabs i {
+  transform: translateX(calc(-4px - var(--k) * 1.6px));
+}
+.jp-book-hole {
+  position: absolute;
+  top: 13px;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: rgba(10, 10, 10, 0.22);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.jp-book-kicker { display: none; }
+.jp-book-en {
+  writing-mode: vertical-rl;
+  font-family: var(--font-mono2);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.72;
+  white-space: nowrap;
+}
+.jp-book-en em { font-style: normal; opacity: 0.5; margin: 4px 0; display: inline-block; }
+.jp-book-cn {
+  writing-mode: vertical-rl;
+  margin: 12px 0 10px;
+  font-family: var(--font-cn, var(--font-sans));
+  font-weight: 700;
+  font-size: 40px;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.jp-book-caption {
+  writing-mode: vertical-rl;
+  font-size: 10.5px;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  opacity: 0.66;
+  margin-bottom: 12px;
+  max-height: 128px;
+  overflow: hidden;
+  display: none;
+}
+.jp-book-tear {
+  width: 100%;
+  margin-top: 6px;
+  padding-top: 11px;
+  border-top: 1.5px dashed rgba(10, 10, 10, 0.36);
+  display: flex;
+  justify-content: center;
+}
+.jp-book-go {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--font-mono2);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+.jp-book-go svg { width: 13px; height: 13px; animation: jp-bob 1.6s ease-in-out infinite; }
+@keyframes jp-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
+
+/* 深色主题 */
+html.dark .journal-portal[data-style="b"] .jp-caption,
+html.dark .journal-portal[data-style="c"] .jp-book-caption { color: rgba(244, 242, 234, 0.7); }
+
+/* 移动端：B / C 也收成一条紧凑入口 */
+@media (max-width: 1023px) {
+  .journal-portal[data-style="b"] {
+    left: 16px;
+    right: 16px;
+    bottom: 148px;
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 56px 12px 12px;
+    border-radius: 16px;
+    background: rgba(10, 10, 10, 0.9);
+    box-shadow: 0 20px 36px -20px rgba(0, 0, 0, 0.55), 0 2px 0 rgba(192, 254, 4, 0.7) inset;
+    transform: translateY(22px);
+  }
+  body.loaded .journal-portal[data-style="b"] { transform: none; }
+  .journal-portal[data-style="b"] .jp-vinyl {
+    width: 84px;
+    height: 84px;
+    flex: 0 0 auto;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1) inset, 0 0 0 3px rgba(10, 10, 10, 0.9) inset, 0 0 0 4px rgba(192, 254, 4, 0.9) inset;
+  }
+  .journal-portal[data-style="b"] .jp-rim,
+  .journal-portal[data-style="b"] .jp-orbit { display: none; }
+  .journal-portal[data-style="b"] .jp-label { width: 38px; height: 38px; }
+  .journal-portal[data-style="b"] .jp-label-cn { font-size: 11px; padding-top: 3px; letter-spacing: 0.04em; }
+  .journal-portal[data-style="b"] .jp-label-en { display: none; }
+  .journal-portal[data-style="b"] .jp-under { align-items: flex-start; text-align: left; gap: 3px; min-width: 0; }
+  .journal-portal[data-style="b"] .jp-under-title { font-size: 18px; color: #f4f2ea; white-space: normal; }
+  .journal-portal[data-style="b"] .jp-under-title .jp-t2 { color: #c0fe04; background: none; padding: 0; }
+  .journal-portal[data-style="b"] .jp-caption { display: block; font-size: 11px; color: rgba(244, 242, 234, 0.62); white-space: normal; }
+  .journal-portal[data-style="b"] .jp-go { background: #c0fe04; color: #0a0a0a; }
+  .journal-portal[data-style="b"] .jp-glow { display: none; }
+
+  .journal-portal[data-style="c"] {
+    left: 16px;
+    right: 16px;
+    top: auto;
+    bottom: 148px;
+    transform: translateY(22px);
+  }
+  body.loaded .journal-portal[data-style="c"] { transform: none; }
+  .journal-portal[data-style="c"] .jp-book {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 78px;
+    padding: 14px 18px 14px 22px;
+    border-radius: 16px;
+    clip-path: none;
+    animation: none;
+  }
+  .journal-portal[data-style="c"] .jp-book::before {
+    content: "";
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 6px;
+    background: repeating-linear-gradient(180deg, rgba(10, 10, 10, 0.22) 0 5px, transparent 5px 10px);
+    border-radius: 16px 0 0 16px;
+  }
+  .journal-portal[data-style="c"] .jp-book-tabs,
+  .journal-portal[data-style="c"] .jp-book-hole { display: none; }
+  .journal-portal[data-style="c"] .jp-book-en {
+    writing-mode: horizontal-tb;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+    opacity: 0.7;
+    order: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .journal-portal[data-style="c"] .jp-book-en em { margin: 0 3px; }
+  .journal-portal[data-style="c"] .jp-book-cn {
+    writing-mode: horizontal-tb;
+    margin: 0 0 0 auto;
+    font-size: 24px;
+    letter-spacing: 0.06em;
+    flex: 0 0 auto;
+    order: 1;
+  }
+  .journal-portal[data-style="c"] .jp-book-tear {
+    width: auto;
+    margin: 0;
+    padding: 4px 0 4px 14px;
+    border-top: 0;
+    border-left: 1.5px dashed rgba(10, 10, 10, 0.36);
+    flex: 0 0 auto;
+    order: 2;
+  }
+  .journal-portal[data-style="c"] .jp-book-go { flex-direction: column; gap: 1px; font-size: 11px; }
+  .journal-portal[data-style="c"] .jp-book-go svg { display: block; width: 12px; height: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .journal-portal[data-style="b"] .jp-vinyl,
+  .journal-portal[data-style="b"] .jp-label,
+  .journal-portal[data-style="b"] .jp-orbit,
+  .journal-portal[data-style="c"] .jp-book,
+  .jp-book-go svg { animation: none !important; }
+}
+html.low-power .journal-portal[data-style="b"] .jp-vinyl { animation-duration: 60s; }
+html.low-power .journal-portal[data-style="b"] .jp-orbit { animation-duration: 50s; }
+html.low-power .journal-portal[data-style="c"] .jp-book { animation: none; }
+
+
+/* ==========================================================================
    OWNER EDIT · 站长在线编辑（改文字 → 存云端 __haoqi → 所有访客同步）
    ========================================================================== */
 .owner-edit-btn {
@@ -932,3 +1361,40 @@ html.dark .owner-status.bad { color: #ff8aa0; }
 }
 html.owner-locked,
 html.owner-locked body { overflow: hidden; }
+
+/* 站长编辑面板：入口样式切换 */
+.owner-styles {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.04);
+}
+.owner-styles-t {
+  margin: 0 0 9px;
+  font-family: var(--font-mono2);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: rgba(0, 0, 0, 0.55);
+}
+.owner-style-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.owner-style {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  font-size: 12.5px;
+  color: #0a0a0a;
+  background: #fff;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+.owner-style b { font-family: var(--font-mono2); font-size: 11px; }
+.owner-style:hover { border-color: #0a0a0a; }
+.owner-style.is-on { background: #c0fe04; border-color: #c0fe04; font-weight: 600; }
+html.dark .owner-styles { background: rgba(255, 255, 255, 0.06); }
+html.dark .owner-styles-t { color: rgba(244, 242, 234, 0.62); }
+html.dark .owner-style { background: #1c1f1f; color: #f4f2ea; border-color: rgba(255, 255, 255, 0.18); }
+html.dark .owner-style.is-on { background: #c0fe04; color: #0a0a0a; border-color: #c0fe04; }

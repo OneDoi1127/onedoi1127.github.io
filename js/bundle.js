@@ -25178,8 +25178,14 @@
       const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit", hour12: false }).format(/* @__PURE__ */ new Date());
       const d = $("#timeDesktop");
       const m = $("#timeMobile");
-      if (d) d.textContent = `GMT+8 CN ${parts} 2\xB0C`;
-      if (m) m.textContent = parts;
+      let temp = "";
+      try {
+        const w = window.__wx && window.__wx.wx ? window.__wx.wx : loadWx()?.wx || null;
+        if (w && w.temp != null) temp = ` ${fmtTemp(w.temp)}`;
+      } catch (e) {
+      }
+      if (d) d.textContent = `GMT+8 CN ${parts}${temp || " 2\xB0C"}`;
+      if (m) m.textContent = parts + temp;
     } catch (e) {
     }
   }
@@ -25476,6 +25482,244 @@
       el.textContent = seq[i];
     }, 2400);
   }
+  var WX_KEY = "onedoi:wx:v2";
+  var WX_TTL = 15 * 60 * 1e3;
+  var GEO_KEY = "onedoi:geo:v1";
+  var GEO_TTL = 24 * 3600 * 1e3;
+  var WX_PLACES = [
+    { tz: "Asia/Shanghai", city: "\u676D\u5DDE", lat: 30.27, lon: 120.15 },
+    { tz: "Asia/Shanghai", city: "\u5317\u4EAC", lat: 39.9, lon: 116.4 },
+    { tz: "Asia/Tokyo", city: "\u4E1C\u4EAC", lat: 35.68, lon: 139.69 },
+    { tz: "Asia/Singapore", city: "\u65B0\u52A0\u5761", lat: 1.35, lon: 103.82 },
+    { tz: "Asia/Hong_Kong", city: "\u9999\u6E2F", lat: 22.32, lon: 114.17 },
+    { tz: "Asia/Taipei", city: "\u53F0\u5317", lat: 25.03, lon: 121.56 },
+    { tz: "Europe/London", city: "\u4F26\u6566", lat: 51.51, lon: -0.13 },
+    { tz: "Europe/Paris", city: "\u5DF4\u9ECE", lat: 48.86, lon: 2.35 },
+    { tz: "Europe/Berlin", city: "\u67CF\u6797", lat: 52.52, lon: 13.4 },
+    { tz: "America/New_York", city: "\u7EBD\u7EA6", lat: 40.71, lon: -74.01 },
+    { tz: "America/Los_Angeles", city: "\u6D1B\u6749\u77F6", lat: 34.05, lon: -118.24 },
+    { tz: "America/Chicago", city: "\u829D\u52A0\u54E5", lat: 41.88, lon: -87.63 },
+    { tz: "Australia/Sydney", city: "\u6089\u5C3C", lat: -33.87, lon: 151.21 }
+  ];
+  var WMO_LABEL = {
+    0: "\u6674",
+    1: "\u5927\u81F4\u6674\u6717",
+    2: "\u591A\u4E91",
+    3: "\u9634",
+    45: "\u96FE",
+    48: "\u96FE\u51C7",
+    51: "\u6BDB\u6BDB\u96E8",
+    53: "\u6BDB\u6BDB\u96E8",
+    55: "\u6BDB\u6BDB\u96E8",
+    56: "\u51BB\u6BDB\u6BDB\u96E8",
+    57: "\u51BB\u6BDB\u6BDB\u96E8",
+    61: "\u5C0F\u96E8",
+    63: "\u4E2D\u96E8",
+    65: "\u5927\u96E8",
+    66: "\u51BB\u96E8",
+    67: "\u51BB\u96E8",
+    71: "\u5C0F\u96EA",
+    73: "\u4E2D\u96EA",
+    75: "\u5927\u96EA",
+    77: "\u7C73\u96EA",
+    80: "\u9635\u96E8",
+    81: "\u9635\u96E8",
+    82: "\u5F3A\u9635\u96E8",
+    85: "\u9635\u96EA",
+    86: "\u9635\u96EA",
+    95: "\u96F7\u96E8",
+    96: "\u96F7\u96E8\u51B0\u96F9",
+    99: "\u96F7\u96E8\u51B0\u96F9"
+  };
+  var WMO_ICON = (code) => {
+    const c = Number(code);
+    if (c === 0) return "\u2600";
+    if (c <= 2) return "\u26C5";
+    if (c === 3) return "\u2601";
+    if (c === 45 || c === 48) return "\u{1F32B}";
+    if (c >= 51 && c <= 67 || c >= 80 && c <= 82 || c >= 95) return "\u2614";
+    if (c >= 71 && c <= 77 || c === 85 || c === 86) return "\u2744";
+    return "\u2600";
+  };
+  var wmoScene = (code) => {
+    const c = Number(code);
+    if (code == null || Number.isNaN(c)) return "clear";
+    if (c === 0) return "clear";
+    if (c <= 2) return "cloudy";
+    if (c === 3) return "overcast";
+    if (c >= 51 && c <= 67 || c >= 80 && c <= 82 || c >= 95) return "rain";
+    if (c >= 71 && c <= 77 || c === 85 || c === 86) return "snow";
+    return "clear";
+  };
+  var fmtTemp = (n) => `${Math.round(Number(n))}\xB0`;
+  var loadWx = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem(WX_KEY) || "null");
+      return v && v.ts ? v : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  var saveWx = (v) => {
+    try {
+      localStorage.setItem(WX_KEY, JSON.stringify(v));
+    } catch (e) {
+    }
+  };
+  var loadGeo = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem(GEO_KEY) || "null");
+      return v && v.ts ? v : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  var saveGeo = (v) => {
+    try {
+      localStorage.setItem(GEO_KEY, JSON.stringify(v));
+    } catch (e) {
+    }
+  };
+  function guessCity() {
+    let tz = "";
+    try {
+      tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    } catch (e) {
+    }
+    const hit = WX_PLACES.find((p) => p.tz === tz);
+    if (hit) return { city: hit.city, lat: hit.lat, lon: hit.lon, tz, src: "tz" };
+    return { city: "\u676D\u5DDE", lat: 30.27, lon: 120.15, tz: tz || "Asia/Shanghai", src: "default" };
+  }
+  async function reverseCity(lat, lon) {
+    try {
+      const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=zh`, { cache: "no-store" });
+      if (!r.ok) return "";
+      const j = await r.json();
+      return j.city || j.locality || j.principalSubdivision || j.countryName || "";
+    } catch (e) {
+      return "";
+    }
+  }
+  async function resolveGeo() {
+    const cached = loadGeo();
+    if (cached && Date.now() - cached.ts < GEO_TTL && cached.city) return cached;
+    const fallback = guessCity();
+    try {
+      if (navigator.permissions && navigator.geolocation) {
+        const perm = await navigator.permissions.query({ name: "geolocation" });
+        if (perm && perm.state === "granted") {
+          const pos = await new Promise((res, rej) => {
+            const t = setTimeout(() => rej(new Error("timeout")), 4e3);
+            navigator.geolocation.getCurrentPosition(
+              (p) => {
+                clearTimeout(t);
+                res(p);
+              },
+              (e) => {
+                clearTimeout(t);
+                rej(e);
+              },
+              { enableHighAccuracy: false, timeout: 4e3, maximumAge: 10 * 60 * 1e3 }
+            );
+          });
+          const lat = Number(pos.coords.latitude.toFixed(3));
+          const lon = Number(pos.coords.longitude.toFixed(3));
+          const city = await reverseCity(lat, lon) || fallback.city;
+          const out = { city, lat, lon, tz: fallback.tz, src: "gps", ts: Date.now() };
+          saveGeo(out);
+          return out;
+        }
+      }
+    } catch (e) {
+    }
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 4500);
+      const r = await fetch("https://get.geojs.io/v1/ip/geo.json", { signal: ctrl.signal, cache: "no-store" });
+      clearTimeout(t);
+      if (r.ok) {
+        const j = await r.json();
+        const lat = Number(j.latitude), lon = Number(j.longitude);
+        if (Number.isFinite(lat) && Number.isFinite(lon)) {
+          let city = j.city || "";
+          if (!city || !/[\u4e00-\u9fff]/.test(city)) {
+            const cn = await reverseCity(lat, lon);
+            if (cn && /[\u4e00-\u9fff]/.test(cn)) city = cn;
+          }
+          if (!city) city = fallback.city;
+          const out = { city, lat: Number(lat.toFixed(3)), lon: Number(lon.toFixed(3)), tz: j.timezone || fallback.tz, src: "ip", ts: Date.now() };
+          saveGeo(out);
+          return out;
+        }
+      }
+    } catch (e) {
+    }
+    return fallback;
+  }
+  async function fetchWeatherAt(lat, lon) {
+    try {
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&past_days=1&forecast_days=1&timezone=auto`, { cache: "no-store" });
+      if (!r.ok) return null;
+      const j = await r.json();
+      const cur = j && j.current, d = j && j.daily;
+      if (!cur || cur.temperature_2m == null) return null;
+      const todayIdx = Array.isArray(d?.time) ? d.time.length - 1 : 0;
+      const yestIdx = todayIdx > 0 ? todayIdx - 1 : 0;
+      return {
+        temp: Math.round(cur.temperature_2m),
+        feels: cur.apparent_temperature != null ? Math.round(cur.apparent_temperature) : null,
+        code: cur.weather_code,
+        isDay: cur.is_day === 1,
+        max: d?.temperature_2m_max ? Math.round(d.temperature_2m_max[todayIdx]) : null,
+        min: d?.temperature_2m_min ? Math.round(d.temperature_2m_min[todayIdx]) : null,
+        prevMax: d?.temperature_2m_max && todayIdx > 0 ? Math.round(d.temperature_2m_max[yestIdx]) : null
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+  function buildWeatherAdvice(wx) {
+    if (!wx) return { text: "", tag: "" };
+    const scene = wmoScene(wx.code);
+    const code = Number(wx.code);
+    const t = wx.feels != null ? wx.feels : wx.temp;
+    if (scene === "rain" || code >= 95) {
+      return { text: code >= 95 ? "\u5916\u9762\u5728\u6253\u96F7\u4E0B\u96E8\uFF0C\u96E8\u5177\u6536\u597D\uFF0C\u975E\u5FC5\u8981\u5148\u522B\u7AD9\u5728\u6811\u4E0B\u3002" : "\u5916\u9762\u5728\u4E0B\u96E8\uFF0C\u51FA\u95E8\u8BB0\u5F97\u5E26\u4F1E\uFF0C\u8DEF\u6ED1\u6162\u4E00\u70B9\u8D70\u3002", tag: "\u96E8\u5929\u63D0\u9192" };
+    }
+    if (scene === "snow") return { text: "\u4E0B\u96EA\u4E86\uFF0C\u51FA\u95E8\u6CE8\u610F\u5730\u6ED1\uFF0C\u591A\u7A7F\u4E00\u4EF6\u522B\u7740\u51C9\u3002", tag: "\u96EA\u5929\u63D0\u9192" };
+    const parts = [];
+    if (wx.max != null && wx.min != null && wx.max - wx.min >= 10) parts.push("\u65E9\u665A\u6E29\u5DEE\u5927\uFF0C\u968F\u624B\u5E26\u4EF6\u8584\u5916\u5957");
+    if (wx.prevMax != null && wx.max != null && wx.max - wx.prevMax >= 5) parts.push("\u4ECA\u5929\u964D\u6E29\u4E86\uFF0C\u6CE8\u610F\u4FDD\u6696\uFF0C\u522B\u7740\u51C9\u611F\u5192");
+    if (t != null && t <= 5) parts.push("\u5916\u9762\u633A\u51B7\u7684\uFF0C\u6CE8\u610F\u4FDD\u6696\uFF0C\u522B\u7740\u51C9\u611F\u5192");
+    else if (t != null && t <= 12) parts.push("\u6709\u70B9\u51C9\uFF0C\u591A\u7A7F\u4E00\u4EF6\uFF0C\u522B\u7740\u51C9");
+    if (t != null && t >= 32) parts.push("\u5929\u6C14\u70ED\uFF0C\u591A\u559D\u6C34\uFF0C\u4FDD\u6301\u6C34\u5206\u5145\u8DB3\uFF0C\u8EAB\u4F53\u66F4\u5065\u5EB7");
+    else if (t != null && t >= 28 && !parts.length) parts.push("\u6709\u70B9\u70ED\uFF0C\u591A\u559D\u6C34\uFF0C\u4FDD\u6301\u6C34\u5206\u5145\u8DB3");
+    if (parts.length) return { text: parts.join("\uFF1B") + "\u3002", tag: "\u6E29\u5EA6\u63D0\u9192" };
+    if (scene === "overcast") return { text: "\u4ECA\u5929\u662F\u9634\u5929\uFF0C\u5149\u7EBF\u6697\u6697\u7684\u2014\u2014\u9634\u5929\u4E5F\u8981\u4FDD\u6301\u597D\u5FC3\u60C5\u3002", tag: "\u9634\u5929\u63D0\u9192" };
+    if (scene === "cloudy") return { text: "\u4E91\u6709\u70B9\u591A\uFF0C\u4F46\u98CE\u8FD8\u4E0D\u9519\uFF0C\u51FA\u95E8\u8D70\u4E24\u6B65\u5FC3\u60C5\u4F1A\u597D\u4E00\u70B9\u3002", tag: "\u591A\u4E91\u63D0\u9192" };
+    return { text: "\u4ECA\u5929\u6674\u5F97\u5F88\u597D\uFF0C\u591A\u51FA\u53BB\u8D70\u8D70\u5427\uFF0C\u6652\u6652\u592A\u9633\u3002", tag: "\u6674\u5929\u63D0\u9192" };
+  }
+  function paintWeather(wx, place) {
+    const wxChip = $("#loaderWx");
+    const adv = $("#loaderAdvice");
+    if (!wx) return;
+    const scene = wmoScene(wx.code);
+    const cond = WMO_LABEL[Number(wx.code)] || "\u5929\u6C14";
+    if (wxChip) {
+      if ($("#lwxPlace")) $("#lwxPlace").textContent = place || "\u672C\u5730";
+      if ($("#lwxTemp")) $("#lwxTemp").textContent = fmtTemp(wx.temp);
+      if ($("#lwxCond")) $("#lwxCond").textContent = `${WMO_ICON(wx.code)} ${cond}`;
+      if ($("#lwxRange")) $("#lwxRange").textContent = wx.max != null && wx.min != null ? `${wx.max}\xB0 / ${wx.min}\xB0` : "";
+      wxChip.hidden = false;
+    }
+    const a = buildWeatherAdvice(wx);
+    if (adv && a.text) {
+      adv.innerHTML = `<span><b>${a.tag}</b> \xB7 ${a.text}</span>`;
+      adv.hidden = false;
+    }
+    updateClock();
+    void scene;
+  }
   function initLoaderScene() {
     const el = $("#loader");
     if (!el) return;
@@ -25507,27 +25751,24 @@
       }
     };
     buildParticles();
-    const h = (/* @__PURE__ */ new Date()).getHours();
-    let time = "day";
-    if (h >= 5 && h < 7) time = "sunrise";
-    else if (h >= 7 && h < 17) time = "day";
-    else if (h >= 17 && h < 19) time = "sunset";
-    else time = "night";
-    const fromCode = (code) => {
-      if (code == null) return "clear";
-      if (code === 0) return "clear";
-      if (code <= 2) return "cloudy";
-      if (code === 3) return "overcast";
-      if (code >= 51 && code <= 67 || code >= 80 && code <= 82 || code >= 95) return "rain";
-      if (code >= 71 && code <= 77 || code === 85 || code === 86) return "snow";
-      return "clear";
+    const timeOfDay = () => {
+      const h = (/* @__PURE__ */ new Date()).getHours();
+      if (h >= 5 && h < 7) return "sunrise";
+      if (h >= 7 && h < 17) return "day";
+      if (h >= 17 && h < 19) return "sunset";
+      return "night";
     };
-    const apply = (scene2) => {
+    let time = timeOfDay();
+    let userQuipTouched = false;
+    const apply = (scene, isDay) => {
+      if (isDay === 0) time = "night";
+      else if (isDay === 1 && time === "night") time = timeOfDay();
       el.dataset.time = time;
-      el.dataset.scene = scene2;
-      el.classList.toggle("is-flying", scene2 === "clear" && (time === "day" || time === "sunrise") && h >= 6 && h < 18);
+      el.dataset.scene = scene;
+      const h = (/* @__PURE__ */ new Date()).getHours();
+      el.classList.toggle("is-flying", scene === "clear" && (time === "day" || time === "sunrise") && h >= 6 && h < 18);
       const quip = $("#loaderQuip");
-      if (quip) {
+      if (quip && !window.__loaderQuipRotated) {
         const lines = {
           clear: time === "sunrise" ? "\u6B63\u5728\u628A\u65E5\u51FA\u88C5\u8FDB\u6D4F\u89C8\u5668\u2026" : time === "sunset" ? "\u6B63\u5728\u628A\u665A\u971E\u94FA\u5F00\uFF0C\u7A0D\u7B49\u2026" : "\u6B63\u5728\u7ED9\u5C0F\u98DE\u673A\u8BA9\u51FA\u822A\u7EBF\u2026",
           cloudy: "\u6B63\u5728\u628A\u4E91\u4E00\u6735\u6735\u6446\u597D\u2026",
@@ -25535,60 +25776,43 @@
           rain: "\u5916\u9762\u5728\u4E0B\u96E8\uFF0C\u6B63\u5728\u628A\u9875\u9762\u6491\u8D77\u6765\u2026",
           snow: "\u4E0B\u96EA\u4E86\uFF0C\u6B63\u5728\u63A5\u4F4F\u6BCF\u4E00\u7247\u2026"
         };
-        const nightLines = { clear: "\u6B63\u5728\u628A\u661F\u661F\u4E00\u9897\u9897\u70B9\u4EAE\u2026", rain: "\u591C\u91CC\u4E5F\u4E0B\u96E8\uFF0C\u6B63\u5728\u542C\u96E8\u2026", snow: "\u591C\u91CC\u7684\u96EA\uFF0C\u6B63\u5728\u6162\u6162\u843D\u4E0B\u2026" };
-        quip.textContent = time === "night" && nightLines[scene2] ? nightLines[scene2] : lines[scene2] || lines.clear;
+        const nightLines = { clear: "\u6B63\u5728\u628A\u661F\u661F\u4E00\u9897\u9897\u70B9\u4EAE\u2026", rain: "\u591C\u91CC\u4E5F\u4E0B\u96E8\uFF0C\u6B63\u5728\u542C\u96E8\u2026", snow: "\u591C\u91CC\u7684\u96EA\uFF0C\u6B63\u5728\u6162\u6162\u843D\u4E0B\u2026", overcast: "\u591C\u8272\u6709\u70B9\u6C89\uFF0C\u6B63\u5728\u70B9\u4E00\u76CF\u706F\u2026", cloudy: "\u4E91\u5728\u591C\u91CC\uFF0C\u6B63\u5728\u6162\u6162\u8D70\u2026" };
+        quip.textContent = time === "night" && nightLines[scene] ? nightLines[scene] : lines[scene] || lines.clear;
+        if (window.__loaderQuipRotated) {
+          quipIdx = 0;
+        }
       }
     };
-    let scene = "clear";
-    try {
-      const cache = JSON.parse(localStorage.getItem("onedoi:wx:v1") || "null");
-      if (cache && cache.ts && Date.now() - cache.ts < 6 * 3600 * 1e3 && cache.code != null) scene = fromCode(cache.code);
-    } catch (e) {
+    const cached = loadWx();
+    const fresh = !!(cached && Date.now() - cached.ts < WX_TTL && cached.wx);
+    if (fresh) {
+      apply(wmoScene(cached.wx.code), cached.wx.isDay);
+      paintWeather(cached.wx, cached.geo?.city);
+    } else {
+      apply("clear");
     }
-    apply(scene);
-    try {
-      const c = cacheStillFresh();
-      if (!c) fetchWeatherScene(fromCode, apply);
-    } catch (e) {
-    }
-  }
-  function cacheStillFresh() {
-    try {
-      const cache = JSON.parse(localStorage.getItem("onedoi:wx:v1") || "null");
-      return !!(cache && cache.ts && Date.now() - cache.ts < 6 * 3600 * 1e3);
-    } catch (e) {
-      return false;
-    }
-  }
-  function fetchWeatherScene(fromCode, apply) {
-    if (!navigator.geolocation) return;
-    const run = (lat, lon) => {
-      fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=weather_code`, { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((j) => {
-        const code = j && j.current ? j.current.weather_code : null;
-        if (code == null) return;
-        try {
-          localStorage.setItem("onedoi:wx:v1", JSON.stringify({ ts: Date.now(), code }));
-        } catch (e) {
+    (async () => {
+      const geo = await resolveGeo();
+      let wx = null;
+      if (fresh && cached.geo && Math.abs(cached.geo.lat - geo.lat) < 0.05 && Math.abs(cached.geo.lon - geo.lon) < 0.05) {
+        wx = cached.wx;
+        paintWeather(wx, geo.city || cached.geo.city);
+        return;
+      }
+      wx = await fetchWeatherAt(geo.lat, geo.lon);
+      if (!wx) {
+        if (cached && cached.wx) {
+          paintWeather(cached.wx, cached.geo?.city);
+          apply(wmoScene(cached.wx.code), cached.wx.isDay);
         }
-        const scene = fromCode(code);
-        if (scene !== $("#loader")?.dataset.scene) apply(scene);
-      }).catch(() => {
-      });
-    };
-    try {
-      navigator.permissions?.query({ name: "geolocation" }).then((p) => {
-        if (p.state === "granted") {
-          navigator.geolocation.getCurrentPosition(
-            (pos) => run(pos.coords.latitude, pos.coords.longitude),
-            () => run(30.27, 120.15)
-          );
-        } else {
-          run(30.27, 120.15);
-        }
-      }).catch(() => run(30.27, 120.15));
-    } catch (e) {
-      run(30.27, 120.15);
-    }
+        return;
+      }
+      saveWx({ ts: Date.now(), wx, geo: { lat: geo.lat, lon: geo.lon, city: geo.city } });
+      window.__wx = { wx, geo };
+      apply(wmoScene(wx.code), wx.isDay);
+      paintWeather(wx, geo.city);
+    })();
+    window.__wxDebug = { buildWeatherAdvice, wmoScene, WMO_LABEL };
   }
   function initJournal() {
     const layer = $("#journalLayer");
@@ -25717,6 +25941,42 @@
     window.__journal = { open: () => setJournal(true), close: () => setJournal(false), isOpen: () => open };
     return { isOpen: () => open };
   }
+  var PORTAL_STYLES = { a: "\u6DF1\u8272\u8F66\u7968", b: "\u5929\u6C14\u5531\u7247", c: "\u7AD6\u6392\u4E66\u7B7E" };
+  function portalStyle() {
+    let v = "";
+    try {
+      v = new URLSearchParams(location.search).get("portal") || "";
+    } catch (e) {
+    }
+    if (!PORTAL_STYLES[v]) {
+      try {
+        v = localStorage.getItem("onedoi:portal:style") || "";
+      } catch (e) {
+        v = "";
+      }
+    }
+    return PORTAL_STYLES[v] ? v : "a";
+  }
+  function applyPortalStyle(v) {
+    const p = $("#journalPortal");
+    if (!p || !PORTAL_STYLES[v]) return;
+    p.setAttribute("data-style", v);
+    const rim = $("#jpRimText");
+    if (rim) {
+      const c = activeSiteCopy || mergeCopy(loadLocalCopy());
+      let base = `${c.portalTitle1 || "OneDoi's"} \xB7 ${c.portalTitle2 || "Vivid Circle"} \xB7 \u65E5\u957F SOLARLOG \xB7 `;
+      while (base.length < 96) base += base;
+      rim.textContent = base;
+    }
+  }
+  function setPortalStyle(v) {
+    if (!PORTAL_STYLES[v]) return;
+    try {
+      localStorage.setItem("onedoi:portal:style", v);
+    } catch (e) {
+    }
+    applyPortalStyle(v);
+  }
   var activeSiteCopy = null;
   function applyCopyAll(rawCopy) {
     activeSiteCopy = mergeCopy(rawCopy);
@@ -25756,6 +26016,7 @@
         }
       }
     });
+    applyPortalStyle(portalStyle());
     measure();
   }
   function initSiteCopy() {
@@ -25849,7 +26110,9 @@
     if (!ownerState.draft) ownerState.draft = { ...activeSiteCopy || mergeCopy(loadLocalCopy()) };
     const copy = ownerState.draft;
     const wide = group.fields.some((f) => f.type === "textarea") || group.key === "work";
-    host.innerHTML = `<div class="owner-grid${wide ? "" : ""}">${group.fields.map((f) => {
+    const cur = portalStyle();
+    const stylePicker = group.key === "portal" ? `<div class="owner-styles"><p class="owner-styles-t">\u5165\u53E3\u6837\u5F0F\uFF08\u53EA\u5F71\u54CD\u8FD9\u53F0\u8BBE\u5907\uFF0C\u4FDD\u5B58\u6587\u6848\u4E0D\u53D7\u5F71\u54CD\uFF09</p><div class="owner-style-row">${Object.keys(PORTAL_STYLES).map((k) => `<button type="button" class="owner-style${k === cur ? " is-on" : ""}" data-portal-style="${k}"><b>${k.toUpperCase()}</b>${PORTAL_STYLES[k]}</button>`).join("")}</div></div>` : "";
+    host.innerHTML = stylePicker + `<div class="owner-grid${wide ? "" : ""}">${group.fields.map((f) => {
       const val = copy[f.key] !== void 0 && copy[f.key] !== null ? copy[f.key] : defaultForKey(f.key);
       const full = f.type === "textarea" || group.key === "work" ? " full" : "";
       const hint = f.hint ? `<p class="owner-hint">${escapeHtml(f.hint)}</p>` : "";
@@ -25966,6 +26229,13 @@
       if (!tab) return;
       ownerState.tab = tab.getAttribute("data-owner-tab");
       renderOwnerPanel();
+    });
+    $("#ownerPanel")?.addEventListener("click", (e) => {
+      const b = e.target.closest && e.target.closest("[data-portal-style]");
+      if (!b) return;
+      setPortalStyle(b.getAttribute("data-portal-style"));
+      $$("[data-portal-style]", $("#ownerPanel")).forEach((el) => el.classList.toggle("is-on", el === b));
+      ownerToast("\u5165\u53E3\u6837\u5F0F\u5DF2\u5207\u6362\u4E3A\u300C" + PORTAL_STYLES[b.getAttribute("data-portal-style")] + "\u300D", "ok");
     });
     const onInput = (e) => {
       const el = e.target;
@@ -26108,21 +26378,39 @@
     const pctEl = $("#loaderPct");
     const quip = $("#loaderQuip");
     const QUIPS = [
-      "\u6B63\u5728\u628A\u592A\u9633\u88C5\u8FDB\u6D4F\u89C8\u5668\u2026",
-      "\u6B63\u5728\u7ED9\u8D34\u7EB8\u6392\u961F\uFF0C\u522B\u63D2\u961F\u54E6",
       "\u9A6C\u4E0A\u5C31\u597D\uFF0C\u5929\u7A7A\u8FD8\u5728\u8C03\u8272",
+      "\u6B63\u5728\u7ED9\u8D34\u7EB8\u6392\u961F\uFF0C\u522B\u63D2\u961F\u54E6",
       "\u6B63\u5728\u5524\u9192 Hello\uFF0C\u5B83\u6709\u70B9\u8D77\u5E8A\u6C14",
-      "\u597D\u4E1C\u897F\u503C\u5F97\u7B49\u4E24\u79D2\uFF0C\u6BD4\u5982\u8FD9\u4E2A\u7F51\u7AD9"
+      "\u597D\u4E1C\u897F\u503C\u5F97\u7B49\u4E24\u79D2\uFF0C\u6BD4\u5982\u8FD9\u4E2A\u7F51\u7AD9",
+      "\u6B63\u5728\u628A\u592A\u9633\u88C5\u8FDB\u6D4F\u89C8\u5668\u2026"
     ];
-    let quipIdx = 0;
+    let quipIdx2 = 0;
+    const sceneQuip = () => {
+      const el = $("#loader");
+      const scene = el?.dataset.scene || "clear";
+      const time = el?.dataset.time || "day";
+      const map = {
+        clear: time === "sunrise" ? "\u6B63\u5728\u628A\u65E5\u51FA\u88C5\u8FDB\u6D4F\u89C8\u5668\u2026" : time === "sunset" ? "\u6B63\u5728\u628A\u665A\u971E\u94FA\u5F00\uFF0C\u7A0D\u7B49\u2026" : time === "night" ? "\u6B63\u5728\u628A\u661F\u661F\u4E00\u9897\u9897\u70B9\u4EAE\u2026" : "\u6B63\u5728\u7ED9\u5C0F\u98DE\u673A\u8BA9\u51FA\u822A\u7EBF\u2026",
+        cloudy: "\u6B63\u5728\u628A\u4E91\u4E00\u6735\u6735\u6446\u597D\u2026",
+        overcast: time === "night" ? "\u591C\u8272\u6709\u70B9\u6C89\uFF0C\u6B63\u5728\u70B9\u4E00\u76CF\u706F\u2026" : "\u5929\u8272\u6709\u70B9\u9634\uFF0C\u6B63\u5728\u5F00\u706F\u2026",
+        rain: time === "night" ? "\u591C\u91CC\u4E5F\u4E0B\u96E8\uFF0C\u6B63\u5728\u542C\u96E8\u2026" : "\u5916\u9762\u5728\u4E0B\u96E8\uFF0C\u6B63\u5728\u628A\u9875\u9762\u6491\u8D77\u6765\u2026",
+        snow: time === "night" ? "\u591C\u91CC\u7684\u96EA\uFF0C\u6B63\u5728\u6162\u6162\u843D\u4E0B\u2026" : "\u4E0B\u96EA\u4E86\uFF0C\u6B63\u5728\u63A5\u4F4F\u6BCF\u4E00\u7247\u2026"
+      };
+      return map[scene] || map.clear;
+    };
+    const quipList = () => [sceneQuip(), ...QUIPS];
+    let quipRotated = false;
     const quipTimer = quip ? setInterval(() => {
+      quipRotated = true;
+      window.__loaderQuipRotated = true;
       quip.style.opacity = "0";
       setTimeout(() => {
-        quipIdx = (quipIdx + 1) % QUIPS.length;
-        quip.textContent = QUIPS[quipIdx];
+        const list = quipList();
+        quipIdx2 = (quipIdx2 + 1) % list.length;
+        quip.textContent = list[quipIdx2];
         quip.style.opacity = "1";
       }, 220);
-    }, 700) : 0;
+    }, 1300) : 0;
     const stopQuips = () => {
       if (quipTimer) clearInterval(quipTimer);
     };

@@ -6,8 +6,8 @@
   <title>OneDoi's Vivid Circle</title>
   <meta name="description" content="OneDoi's Vivid Circle — design engineering and AI exploration, with a personal journal." />
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/style.css?v=11" />
-  <link rel="stylesheet" href="css/effects.css?v=11" />
+  <link rel="stylesheet" href="css/style.css?v=12" />
+  <link rel="stylesheet" href="css/effects.css?v=12" />
 </head>
 <body data-zone="hero" class="loading">
 
@@ -34,11 +34,20 @@
       <span class="ls-hill"></span>
     </div>
     <div class="loader-sky" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="loader-wx" id="loaderWx" hidden>
+      <span class="lwx-pin" aria-hidden="true">◉</span>
+      <span class="lwx-place" id="lwxPlace">杭州</span>
+      <span class="lwx-dot" aria-hidden="true">·</span>
+      <span class="lwx-temp" id="lwxTemp">--°</span>
+      <span class="lwx-cond" id="lwxCond">天气</span>
+      <span class="lwx-range" id="lwxRange"></span>
+    </div>
     <div class="loader-hello">Hello<span class="loader-dot">.</span></div>
     <div class="loader-wordmark" aria-hidden="true">
       <span>ONEDOI</span><span class="lw-sep">/</span><span class="lw-lime">VIVID CIRCLE</span><span class="lw-year">(C)2026</span>
     </div>
     <p class="loader-quip" id="loaderQuip">正在把太阳装进浏览器…</p>
+    <p class="loader-advice" id="loaderAdvice" hidden></p>
     <p class="loader-wait" id="loaderWait" hidden>啊久等了，似乎网速有点慢，让我们再等等吧，千万别离开！！！</p>
     <div class="loader-bottom">
       <div class="loader-bar"><div class="loader-fill" id="loaderFill"></div></div>
@@ -169,9 +178,11 @@
         </h1>
       </div>
 
-      <!-- 显眼的日长入口：天气传送门 / 车票 -->
-      <a class="journal-portal" id="journalPortal" href="#" role="button" aria-haspopup="dialog" aria-label="打开 OneDoi's Vivid Circle · 日长博客">
+      <!-- 显眼的日长入口：A 车票（默认）· B 天气唱片 · C 竖排书签（样式由站长编辑面板或多 ?portal=b/c 切换） -->
+      <a class="journal-portal" id="journalPortal" data-style="a" href="#" role="button" aria-haspopup="dialog" aria-label="打开 OneDoi's Vivid Circle · 日长博客">
         <span class="jp-glow" aria-hidden="true"></span>
+
+        <!-- ===== A · 深色车票（默认） ===== -->
         <span class="jp-stamp" aria-hidden="true">
           <svg viewBox="0 0 120 120" fill="none">
             <defs><path id="jpOrbit" d="M60,60 m-46,0 a46,46 0 1,1 92,0 a46,46 0 1,1 -92,0"/></defs>
@@ -193,6 +204,39 @@
             <span class="jp-caption" data-site="portalCaption">日长 · 把日子过成一种天气 · 点我进去</span>
           </span>
         </span>
+
+        <!-- ===== B · 天气唱片 ===== -->
+        <span class="jp-vinyl" aria-hidden="true">
+          <span class="jp-grooves"></span>
+          <svg class="jp-rim" viewBox="0 0 248 248" fill="none">
+            <defs><path id="jpRimPath" d="M124,124 m-100,0 a100,100 0 1,1 200,0 a100,100 0 1,1 -200,0"/></defs>
+            <text><textPath href="#jpRimPath" id="jpRimText" startOffset="0">ONEDOI'S VIVID CIRCLE · 日长 SOLARLOG ·</textPath></text>
+          </svg>
+          <span class="jp-orbit">
+            <i style="--c:#EF6A2E;--a:0deg"></i><i style="--c:#7E9089;--a:60deg"></i><i style="--c:#4F7392;--a:120deg"></i>
+            <i style="--c:#6F8F5E;--a:180deg"></i><i style="--c:#B4597E;--a:240deg"></i><i style="--c:#5A63B8;--a:300deg"></i>
+          </span>
+          <span class="jp-label"><span class="jp-label-cn">日长</span><span class="jp-label-en">SOLARLOG</span></span>
+        </span>
+        <span class="jp-under">
+          <span class="jp-under-title"><span data-site="portalTitle1">OneDoi's</span> <span class="jp-t2" data-site="portalTitle2">Vivid Circle</span></span>
+          <span class="jp-caption" data-site="portalCaption">日长 · 把日子过成一种天气 · 点我进去</span>
+        </span>
+
+        <!-- ===== C · 竖排书签 ===== -->
+        <span class="jp-book" aria-hidden="true">
+          <span class="jp-book-hole"></span>
+          <span class="jp-book-kicker" data-site="portalKicker">ONEDOI'S VIVID CIRCLE · ENTER</span>
+          <span class="jp-book-en"><span data-site="portalTitle1">OneDoi's</span><em>·</em><span class="jp-t2" data-site="portalTitle2">Vivid Circle</span></span>
+          <span class="jp-book-cn">日长</span>
+          <span class="jp-book-caption" data-site="portalCaption">日长 · 把日子过成一种天气 · 点我进去</span>
+          <span class="jp-book-tear"><span class="jp-book-go">翻开 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span></span>
+        </span>
+
+        <!-- ===== C 的六色索引贴（贴在书签左外侧） ===== -->
+        <span class="jp-book-tabs" aria-hidden="true"><i style="--c:#EF6A2E;--k:0"></i><i style="--c:#7E9089;--k:1"></i><i style="--c:#4F7392;--k:2"></i><i style="--c:#6F8F5E;--k:3"></i><i style="--c:#B4597E;--k:4"></i><i style="--c:#5A63B8;--k:5"></i></span>
+
+        <!-- ===== 共通：圆形箭头（A / B 显示） ===== -->
         <span class="jp-go" aria-hidden="true">
           <span class="jp-go-label">翻开</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
@@ -471,6 +515,6 @@
     </div>
   </div>
 
-  <script src="js/bundle.js?v=11"></script>
+  <script src="js/bundle.js?v=12"></script>
 </body>
 </html>
