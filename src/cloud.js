@@ -62,10 +62,10 @@ export function mapPost(row) {
   };
 }
 export function mapComment(row) {
-  return { id: row.id, postId: row.post_id, name: row.name, body: row.body, createdAt: row.created_at };
+  return { id: row.id, postId: row.post_id, name: row.name, body: row.body, visitor: row.visitor || '', createdAt: row.created_at };
 }
 export function mapNote(row) {
-  return { id: row.id, name: row.name, text: row.text, createdAt: row.created_at };
+  return { id: row.id, name: row.name, text: row.text, visitor: row.visitor || '', createdAt: row.created_at };
 }
 export function mapReaction(row) {
   return { id: row.id, postId: row.post_id, visitor: row.visitor };
@@ -81,14 +81,21 @@ function mapProfile(row) {
 /* -------------------------------- reads -------------------------------- */
 export async function fetchAll() {
   const sb = getClient();
-  const [posts, comments, notes, reactions, profile] = await Promise.all([
+  const [posts, reactions, profile] = await Promise.all([
     sb.from('posts').select('id,title,body,mood,place,date,img,colors,size,sample').order('date', { ascending: false }),
-    sb.from('comments').select('id,post_id,name,body,created_at').order('created_at', { ascending: true }),
-    sb.from('notes').select('id,name,text,created_at').order('created_at', { ascending: false }).limit(150),
     sb.from('reactions').select('id,post_id,visitor'),
     sb.from('site_profile').select('*').eq('id', 1).maybeSingle(),
   ]);
+  let comments = await sb.from('comments').select('id,post_id,name,body,visitor,created_at').order('created_at', { ascending: true });
+  let notes = await sb.from('notes').select('id,name,text,visitor,created_at').order('created_at', { ascending: false }).limit(150);
   if (posts.error) fail('读取动态失败', posts.error);
+  // 老库还没加 visitor 列：退回旧查询，不影响任何功能
+  if (comments.error && /visitor/i.test(comments.error.message || '')) {
+    comments = await sb.from('comments').select('id,post_id,name,body,created_at').order('created_at', { ascending: true });
+  }
+  if (notes.error && /visitor/i.test(notes.error.message || '')) {
+    notes = await sb.from('notes').select('id,name,text,created_at').order('created_at', { ascending: false }).limit(150);
+  }
   if (comments.error) fail('读取评论失败', comments.error);
   if (notes.error) fail('读取留言失败', notes.error);
   if (reactions.error) fail('读取喜欢失败', reactions.error);
@@ -209,11 +216,18 @@ export async function removePost(id) {
 }
 
 /* ------------------------------- comments ------------------------------- */
-export async function addComment({ postId, name, body }) {
+export async function addComment({ postId, name, body, visitor }) {
   const sb = getClient();
-  const { data, error } = await sb.from('comments')
-    .insert({ post_id: postId, name, body })
-    .select('id,post_id,name,body,created_at').single();
+  const row = { post_id: postId, name, body };
+  if (visitor) row.visitor = String(visitor).slice(0, 80);
+  let { data, error } = await sb.from('comments')
+    .insert(row)
+    .select('id,post_id,name,body,visitor,created_at').single();
+  // 老库还没加 visitor 列时，自动退回旧写法，评论照常能发
+  if (error && /visitor/i.test(error.message || '')) {
+    const retry = await sb.from('comments').insert({ post_id: postId, name, body }).select('id,post_id,name,body,created_at').single();
+    data = retry.data; error = retry.error;
+  }
   if (error) fail('评论发送失败', error);
   return mapComment(data);
 }
@@ -225,11 +239,17 @@ export async function removeComment(id) {
 }
 
 /* -------------------------------- notes -------------------------------- */
-export async function addNote({ name, text }) {
+export async function addNote({ name, text, visitor }) {
   const sb = getClient();
-  const { data, error } = await sb.from('notes')
-    .insert({ name, text })
-    .select('id,name,text,created_at').single();
+  const row = { name, text };
+  if (visitor) row.visitor = String(visitor).slice(0, 80);
+  let { data, error } = await sb.from('notes')
+    .insert(row)
+    .select('id,name,text,visitor,created_at').single();
+  if (error && /visitor/i.test(error.message || '')) {
+    const retry = await sb.from('notes').insert({ name, text }).select('id,name,text,created_at').single();
+    data = retry.data; error = retry.error;
+  }
   if (error) fail('留言失败', error);
   return mapNote(data);
 }
@@ -251,6 +271,68 @@ export async function addReaction({ postId, visitor }) {
     fail('操作失败', error);
   }
   return mapReaction(data);
+}
+
+export async function removeReaction(id) {
+  const sb = getClient();
+  const { error } = await sb.from('reactions').delete().eq('id', id);
+  if (error) fail('取消回应失败', error);
+}
+
+/* ------------------------------- letters -------------------------------
+ * 私密留言（给我写信）：只有站长和写信的那位访客本人能看到。
+ * 表 letters 不对外开放，全部通过下面的 security definer 函数读写：
+ *   send_letter(p_name, p_body, p_contact, p_token)
+ *   my_letters(p_token)         → 访客凭本机保存的 token 取回自己写过的信与回信
+ *   owner_letters()             → 仅站长（is_owner）
+ *   reply_letter(p_id, p_reply) → 仅站长
+ *   delete_letter(p_id)         → 仅站长
+ */
+export function mapLetter(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name || '匿名',
+    body: row.body || '',
+    contact: row.contact || '',
+    reply: row.reply || '',
+    repliedAt: row.repliedAt || row.replied_at || null,
+    createdAt: row.createdAt || row.created_at || new Date().toISOString(),
+  };
+}
+
+export async function addLetter({ name, body, contact, token }) {
+  const sb = getClient();
+  const { data, error } = await sb.rpc('send_letter', { p_name: name, p_body: body, p_contact: contact || '', p_token: token });
+  if (error) fail('私密留言没送出去', error);
+  return mapLetter(data);
+}
+
+export async function fetchMyLetters(token) {
+  const sb = getClient();
+  const { data, error } = await sb.rpc('my_letters', { p_token: token });
+  if (error) fail('读取私信失败', error);
+  return (Array.isArray(data) ? data.map(mapLetter) : []).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+export async function fetchOwnerLetters() {
+  const sb = getClient();
+  const { data, error } = await sb.rpc('owner_letters');
+  if (error) fail('读取收件箱失败', error);
+  return Array.isArray(data) ? data.map(mapLetter) : [];
+}
+
+export async function replyLetter(id, reply) {
+  const sb = getClient();
+  const { data, error } = await sb.rpc('reply_letter', { p_id: id, p_reply: reply || '' });
+  if (error) fail('回信失败', error);
+  return { id: data && data.id, reply: (data && data.reply) || '', repliedAt: data && data.repliedAt };
+}
+
+export async function deleteLetter(id) {
+  const sb = getClient();
+  const { error } = await sb.rpc('delete_letter', { p_id: id });
+  if (error) fail('删除私密留言失败', error);
 }
 
 /* ------------------------------- profile ------------------------------- */
