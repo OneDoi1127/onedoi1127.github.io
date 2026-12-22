@@ -1,5 +1,5 @@
 import {
-  MOODS, MOOD_ORDER, DEFAULT_PROFILE, SAMPLE_POSTS, SAMPLE_NOTES, WEATHER_LABEL,
+  MOODS, MOOD_ORDER, DEFAULT_PROFILE, DEFAULT_COPY, SAMPLE_POSTS, SAMPLE_NOTES, WEATHER_LABEL,
 } from './data.js';
 import { WeatherScene } from './weather.js';
 import { Ambience } from './audio.js';
@@ -438,6 +438,46 @@ function nowUserItems() {
 }
 function samplesHiddenGlobally() { return nowMeta('hideSamples') === '1'; }
 
+// ---- 页面文案（存进 now 里的 __copy，JSON 对象；走 Realtime 实时同步） ----
+function getCopy() {
+  try {
+    const raw = nowMeta('copy');
+    return raw ? (JSON.parse(raw) || {}) : {};
+  } catch (e) { return {}; }
+}
+// 把 *强调* 转 <em>，换行转 <br>，其余转义，避免破坏页面结构
+function copyToHtml(text) {
+  const escaped = String(text == null ? '' : text)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return escaped
+    .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+    .replace(/\n/g, '<br />');
+}
+function applyCopy() {
+  const copy = getCopy();
+  document.querySelectorAll('[data-copy]').forEach((el) => {
+    const key = el.getAttribute('data-copy');
+    const custom = copy[key];
+    const text = (custom === undefined || custom === '') ? DEFAULT_COPY[key] : custom;
+    if (text === undefined) return;
+    if (key === 'aboutStory') {
+      // 默认删除：没填内容就整块隐藏；填了才显示
+      if (custom && String(custom).trim()) {
+        el.innerHTML = copyToHtml(custom);
+        el.hidden = false;
+        el.querySelectorAll('.about-chips').forEach((c) => c.remove());
+      } else {
+        el.innerHTML = '';
+        el.hidden = true;
+      }
+    } else if (key === 'colophon') {
+      el.innerHTML = '<strong>COLOPHON</strong> ' + copyToHtml(text);
+    } else {
+      el.innerHTML = copyToHtml(text);
+    }
+  });
+}
+
 // ---- avatar staging (pending until 保存资料) ----
 let avatarPendingFile = null;
 let avatarPendingUrl = '';
@@ -507,6 +547,7 @@ function renderProfile() {
   // 如果没有可显示的「最近在做的事」，给一句温柔的占位
   if (now && !nowUserItems().length) now.innerHTML = '<div><dt>最近</dt><dd>还在发呆，很快就有新鲜事啦。</dd></div>';
   document.title = `${profile.name || '小满'} · OneDoi的日长 SOLARLOG — ${profile.tagline || '把平凡的日子，过成一种天气'}`;
+  applyCopy();
   renderTicker();
 }
 
@@ -1064,6 +1105,12 @@ function collectNowEditor() {
   })).filter((n) => n.label || n.value);
 }
 
+// 合并「最近在做的事」：编辑器里的用户条目 + profile.now 里的 __ 元数据项（头像/开关/文案）
+function withUserNow(userItems) {
+  const meta = (profile.now || []).filter((n) => n && typeof n.label === 'string' && n.label.startsWith('__'));
+  return [...(userItems || []), ...meta];
+}
+
 function openSettings() {
   $('#setName').value = profile.name || '';
   $('#setEn').value = profile.en || '';
@@ -1075,6 +1122,13 @@ function openSettings() {
   // 头像 / 隐藏示例开关的回填
   const avTxt = $('#setAvatarText'); if (avTxt) avTxt.value = nowMeta('avatarText') || '';
   const hide = $('#setHideSamples'); if (hide) hide.checked = samplesHiddenGlobally();
+  // 页面文案回填：自定义值优先，未设置则用默认文案（不带强调标记的状态）
+  const copy = getCopy();
+  document.querySelectorAll('[data-copy-input]').forEach((el) => {
+    const key = el.getAttribute('data-copy-input');
+    const fallback = String(DEFAULT_COPY[key] ?? '').replace(/\*([^*\n]+)\*/g, '$1');
+    el.value = (copy[key] !== undefined ? copy[key] : fallback);
+  });
   renderAvatarPreview();
   openModal('settingsModal');
 }
@@ -1432,7 +1486,17 @@ function initEvents() {
     if (avatarPendingUrl) setNowMeta('avatarUrl', avatarPendingUrl);
     setNowMeta('avatarText', ($('#setAvatarText')?.value || '').trim().slice(0, 8));
     setNowMeta('hideSamples', $('#setHideSamples')?.checked ? '1' : '');
-    next.now = profile.now;
+    // 页面文案：只保存与默认值不同（用户真正改过）的字段，空值表示恢复默认
+    const copy = {};
+    document.querySelectorAll('[data-copy-input]').forEach((el) => {
+      const key = el.getAttribute('data-copy-input');
+      const val = el.value.trim();
+      const fallback = String(DEFAULT_COPY[key] ?? '').replace(/\*([^*\n]+)\*/g, '$1').trim();
+      if (val && val !== fallback) copy[key] = el.value; // 保留原始换行；空值=恢复默认
+    });
+    setNowMeta('copy', JSON.stringify(copy));
+    // 用户新增/修改的条目 + 元数据项（头像、开关、文案）合并保存，避免被覆盖丢失
+    next.now = withUserNow(collectNowEditor());
     if (cloudEnabled && avatarPendingFile) {
       const btn = e.target.querySelector('button[type="submit"]');
       const label = btn ? btn.textContent : '';
@@ -1440,7 +1504,7 @@ function initEvents() {
       try {
         avatarPendingUrl = await uploadAvatar(await fileToAvatarDataUrl(avatarPendingFile));
         setNowMeta('avatarUrl', avatarPendingUrl);
-        next.now = profile.now;
+        next.now = withUserNow(collectNowEditor());
       } catch (err) {
         toast(err && err.message ? err.message : '头像上传失败，资料仍会保存');
       }
@@ -1465,7 +1529,7 @@ function initEvents() {
       return;
     }
     if (avatarPendingFile) {
-      try { avatarPendingUrl = await fileToAvatarDataUrl(avatarPendingFile); setNowMeta('avatarUrl', avatarPendingUrl); next.now = profile.now; } catch (e) { /* ignore */ }
+      try { avatarPendingUrl = await fileToAvatarDataUrl(avatarPendingFile); setNowMeta('avatarUrl', avatarPendingUrl); next.now = withUserNow(collectNowEditor()); } catch (e) { /* ignore */ }
     }
     profile = next;
     avatarPendingUrl = ''; avatarPendingFile = null;
@@ -1580,10 +1644,7 @@ async function handleLogout() {
 function updateCopyForCloud() {
   const hint = $('#notesHint');
   if (hint) hint.textContent = '（所有人可见 · 实时更新）';
-  const colophon = $('#colophonText');
-  if (colophon) {
-    colophon.innerHTML = '<strong>COLOPHON</strong> 这个站叫「OneDoi的日长」，取自“日长如小年”。没有算法推荐，只有一些被认真记下来的小事。每一则日常都同步保存在云端，所有人看到的是同一份日子；评论和留言无需登录，写个昵称就能说句话。';
-  }
+  // colophon 文案已由 applyCopy 统一控制（含站长自定义），这里不再覆盖
   const tip = $('#composeTip');
   if (tip) tip.textContent = '发布后会立刻出现在所有人的「日子」里，也会被算进本月的光谱。';
 }
@@ -1726,6 +1787,7 @@ async function initCloud() {
 function releaseBootCurtain() {
   const quip = $('#bootQuip');
   if (window.__bootQuipTimer) { clearInterval(window.__bootQuipTimer); window.__bootQuipTimer = 0; }
+  if (window.__bootWaitTimer) { clearTimeout(window.__bootWaitTimer); window.__bootWaitTimer = 0; }
   if (quip) quip.style.opacity = '1';
   document.body.classList.remove('booting');
 }
@@ -1746,6 +1808,14 @@ function startBootCurtain() {
       setTimeout(() => { i = (i + 1) % QUIPS.length; quip.textContent = QUIPS[i]; quip.style.opacity = '1'; }, 180);
     }, 620);
   }
+  // 5 秒还没放行 → 换成耐心提示（极端卡顿时才看得到）
+  window.__bootWaitTimer = setTimeout(() => {
+    if (quip && document.body.classList.contains('booting')) {
+      if (window.__bootQuipTimer) { clearInterval(window.__bootQuipTimer); window.__bootQuipTimer = 0; }
+      quip.textContent = '啊久等了，似乎网速有点慢，让我们再等等吧，千万别离开！！！';
+      quip.style.opacity = '1';
+    }
+  }, 5000);
   // 首屏立即呈现，不等云端；云端是后台异步加载，绝不阻塞
   setTimeout(releaseBootCurtain, 520);
   // 极端情况兜底：2 秒后无论如何放行

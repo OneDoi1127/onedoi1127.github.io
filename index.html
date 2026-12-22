@@ -7,7 +7,7 @@
   <meta name="description" content="OneDoi的日长 SOLARLOG：一个把日常过成天气的个人气象站。记录生活、照片、心情与那些容易被忘记的小事。" />
   <meta name="theme-color" content="#F2EDE3" />
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/style.css?v=6" />
+  <link rel="stylesheet" href="css/style.css?v=9" />
 </head>
 <body class="booting">
 
@@ -72,7 +72,7 @@
     </nav>
     <div class="mobile-menu-foot">
       <button class="btn btn-primary" id="writeBtnMobile" type="button">写一则日常</button>
-      <p>把平凡的日子，过成一种天气。</p>
+      <p data-copy="mobileFoot">把平凡的日子，过成一种天气。</p>
     </div>
   </div>
 
@@ -89,13 +89,13 @@
           </p>
 
           <h1 class="hero-title">
-            <span class="line"><span>把平凡的日子，</span></span>
-            <span class="line"><span>过成一种<em>天气</em>。</span></span>
+            <span class="line"><span data-copy="heroTitle1">把平凡的日子，</span></span>
+            <span class="line"><span data-copy="heroTitle2">过成一种<em>天气</em>。</span></span>
           </h1>
 
-          <p class="hero-en reveal">A small, sunlit archive of ordinary days.</p>
+          <p class="hero-en reveal" data-copy="heroEn">A small, sunlit archive of ordinary days.</p>
 
-          <p class="hero-lede reveal">这里收留一些容易被忘记的小事：<br />一顿饭、一场雨、一次准时的日落，和当时的心情。</p>
+          <p class="hero-lede reveal" data-copy="heroLede">这里收留一些容易被忘记的小事：<br />一顿饭、一场雨、一次准时的日落，和当时的心情。</p>
 
           <div class="hero-actions reveal">
             <button class="btn btn-ink" id="heroWriteBtn" type="button">
@@ -170,8 +170,8 @@
         <header class="sec-head reveal">
           <div class="sec-title-wrap">
             <p class="sec-label"><span>01</span> 关于 / ABOUT</p>
-            <h2 class="sec-title">一个普通人，<br />和他的天气。</h2>
-            <p class="sec-sub"><em>hello, nice to meet you.</em></p>
+            <h2 class="sec-title" data-copy="aboutTitle">一个普通人，<br />和他的天气。</h2>
+            <p class="sec-sub"><em data-copy="aboutSub">hello, nice to meet you.</em></p>
           </div>
         </header>
 
@@ -197,14 +197,7 @@
               </div>
             </div>
 
-            <div class="about-story reveal">
-              <p class="mono-label">A LITTLE MORE / 再说一点</p>
-              <p>哈哈，其实这个站我惦记了两年。终于在今天，把它亲手部署上线了。现在社交平台很多也很方便，但我总觉得，得有一个属于「我和我们」的日常记录方式——不追热点，不看数据，只是把平凡的日子，认认真真地过成一种天气。</p>
-              <p>这里没有算法，没有推荐。你看到的每一则日常、每一次天气、每一种颜色，都是真实生活留下的小痕迹。路过的话，随便坐坐，留句话再走。</p>
-              <div class="about-chips">
-                <span>☀️ 六种天气</span><span>🎨 用颜色记日子</span><span>✍️ 无需登录就能留言</span><span>🌱 慢慢更新中</span>
-              </div>
-            </div>
+            <div class="about-story reveal" id="aboutStoryBox" data-copy="aboutStory" hidden></div>
 
             <div class="now-card reveal">
               <p class="mono-label">NOW / 最近在做的事</p>
@@ -215,8 +208,8 @@
           <div class="notes-col">
             <div class="notes-head reveal">
               <div>
-                <h3 class="notes-title">留言墙</h3>
-                <p class="notes-sub">路过的话，留一句话再走。<span class="mono-label" id="notesHint">（只保存在你的浏览器里）</span></p>
+                <h3 class="notes-title" data-copy="notesTitle">留言墙</h3>
+                <p class="notes-sub"><span data-copy="notesSub">路过的话，留一句话再走。</span><span class="mono-label" id="notesHint">（只保存在你的浏览器里）</span></p>
               </div>
               <span class="notes-count" id="notesCount">4 张便签</span>
             </div>
@@ -227,7 +220,7 @@
             </form>
             <div class="notes-wall" id="notesWall" aria-live="polite"></div>
             <div class="colophon reveal">
-              <p id="colophonText"><strong>COLOPHON</strong> 这个站叫「OneDoi的日长」，取自“日长如小年”。没有服务器，没有算法推荐；你写下的每一则日常，都只存在这台设备的浏览器里。记得偶尔导出备份。</p>
+              <p id="colophonText" data-copy="colophon"><strong>COLOPHON</strong> 这个站叫「OneDoi的日长」，取自“日长如小年”。没有服务器，没有算法推荐；你写下的每一则日常，都只存在这台设备的浏览器里。记得偶尔导出备份。</p>
               <div class="colophon-actions">
                 <button class="text-link" id="exportBtn" type="button">导出全部数据 <span>↓</span></button>
                 <label class="text-link" for="importInput">导入备份 <span>↑</span></label>
@@ -245,8 +238,8 @@
         <header class="sec-head reveal">
           <div class="sec-title-wrap">
             <p class="sec-label"><span>02</span> 日子 / JOURNAL</p>
-            <h2 class="sec-title">最近的日子</h2>
-            <p class="sec-sub"><em>lately, in small pieces.</em></p>
+            <h2 class="sec-title" data-copy="journalTitle">最近的日子</h2>
+            <p class="sec-sub"><em data-copy="journalSub">lately, in small pieces.</em></p>
           </div>
           <div class="sec-tools">
             <button class="chip-btn shuffle-btn" id="shuffleBtn" type="button" title="随机回到过去的某一天">
@@ -282,10 +275,10 @@
         <header class="sec-head sec-head-light reveal">
           <div class="sec-title-wrap">
             <p class="sec-label"><span>03</span> 光谱 / CHROMA</p>
-            <h2 class="sec-title">日子有它自己的颜色。</h2>
-            <p class="sec-sub"><em>every ordinary day leaves a little pigment behind.</em></p>
+            <h2 class="sec-title" data-copy="chromaTitle">日子有它自己的颜色。</h2>
+            <p class="sec-sub"><em data-copy="chromaSub">every ordinary day leaves a little pigment behind.</em></p>
           </div>
-          <p class="chroma-note">每一则日常上传后，会从照片里取走三种颜色。<br />它们按时间排在一起，就是这个月的生活底色。</p>
+          <p class="chroma-note" data-copy="chromaNote">每一则日常上传后，会从照片里取走三种颜色。<br />它们按时间排在一起，就是这个月的生活底色。</p>
         </header>
 
         <div class="spectrum-layout">
@@ -325,12 +318,12 @@
       </svg>
     </div>
     <div class="footer-big">
-      <p class="footer-line"><span>明天见，</span></p>
-      <p class="footer-line footer-line-2"><em>see you tomorrow.</em></p>
+      <p class="footer-line"><span data-copy="footerBig1">明天见，</span></p>
+      <p class="footer-line footer-line-2"><em data-copy="footerBig2">see you tomorrow.</em></p>
     </div>
     <div class="footer-bottom">
       <span>© <span id="footerYear">2026</span> OneDoi的日长 SOLARLOG · <span id="footerName">小满</span></span>
-      <span class="footer-mid">把平凡的日子，过成一种天气。</span>
+      <span class="footer-mid" data-copy="footerMid">把平凡的日子，过成一种天气。</span>
       <span>GMT+8 <span id="footerTime">--:--</span> · <span id="footerCity">杭州</span></span>
     </div>
   </footer>
@@ -470,6 +463,41 @@
           <input type="checkbox" id="setHideSamples" />
           <span>移除全站的内置示例日常 <small>· 打开后，所有访客都只看到你真实发布的日子</small></span>
         </label>
+
+        <details class="copy-fold" id="copyFold">
+          <summary>页面文案 <span>· 改标题、介绍、页脚文字，保存后所有访客实时同步</span></summary>
+          <div class="copy-fold-body">
+            <p class="copy-tip">留空就恢复默认文案。支持 <code>*强调*</code> 让文字斜体，用换行分正文段落。</p>
+            <div class="copy-group"><b>首屏</b>
+              <div class="field"><label for="cp_heroTitle1">主标题 · 第一行</label><input id="cp_heroTitle1" data-copy-input="heroTitle1" type="text" /></div>
+              <div class="field"><label for="cp_heroTitle2">主标题 · 第二行</label><input id="cp_heroTitle2" data-copy-input="heroTitle2" type="text" /></div>
+              <div class="field"><label for="cp_heroEn">英文副标</label><input id="cp_heroEn" data-copy-input="heroEn" type="text" /></div>
+              <div class="field"><label for="cp_heroLede">首屏介绍</label><textarea id="cp_heroLede" data-copy-input="heroLede" rows="2"></textarea></div>
+            </div>
+            <div class="copy-group"><b>关于</b>
+              <div class="field"><label for="cp_aboutTitle">区块标题</label><input id="cp_aboutTitle" data-copy-input="aboutTitle" type="text" /></div>
+              <div class="field"><label for="cp_aboutSub">英文副标</label><input id="cp_aboutSub" data-copy-input="aboutSub" type="text" /></div>
+              <div class="field"><label for="cp_aboutStory">再说一点 <span>· 默认不显示，填了才出现</span></label><textarea id="cp_aboutStory" data-copy-input="aboutStory" rows="4" placeholder="想补充的话写在这里，一段一行……"></textarea></div>
+              <div class="field"><label for="cp_colophon">页脚小字说明</label><textarea id="cp_colophon" data-copy-input="colophon" rows="3"></textarea></div>
+            </div>
+            <div class="copy-group"><b>日子 / 光谱</b>
+              <div class="field"><label for="cp_journalTitle">日子标题</label><input id="cp_journalTitle" data-copy-input="journalTitle" type="text" /></div>
+              <div class="field"><label for="cp_journalSub">日子英文副标</label><input id="cp_journalSub" data-copy-input="journalSub" type="text" /></div>
+              <div class="field"><label for="cp_chromaTitle">光谱标题</label><input id="cp_chromaTitle" data-copy-input="chromaTitle" type="text" /></div>
+              <div class="field"><label for="cp_chromaSub">光谱英文副标</label><input id="cp_chromaSub" data-copy-input="chromaSub" type="text" /></div>
+              <div class="field"><label for="cp_chromaNote">光谱说明</label><textarea id="cp_chromaNote" data-copy-input="chromaNote" rows="2"></textarea></div>
+            </div>
+            <div class="copy-group"><b>留言墙 / 页脚</b>
+              <div class="field"><label for="cp_notesTitle">留言墙标题</label><input id="cp_notesTitle" data-copy-input="notesTitle" type="text" /></div>
+              <div class="field"><label for="cp_notesSub">留言墙提示</label><input id="cp_notesSub" data-copy-input="notesSub" type="text" /></div>
+              <div class="field"><label for="cp_footerBig1">页脚大字 · 第一行</label><input id="cp_footerBig1" data-copy-input="footerBig1" type="text" /></div>
+              <div class="field"><label for="cp_footerBig2">页脚大字 · 第二行</label><input id="cp_footerBig2" data-copy-input="footerBig2" type="text" /></div>
+              <div class="field"><label for="cp_footerMid">页脚标语</label><input id="cp_footerMid" data-copy-input="footerMid" type="text" /></div>
+              <div class="field"><label for="cp_mobileFoot">移动菜单标语</label><input id="cp_mobileFoot" data-copy-input="mobileFoot" type="text" /></div>
+            </div>
+          </div>
+        </details>
+
         <div class="compose-actions">
           <button class="btn btn-ghost" type="button" data-close="settingsModal">取消</button>
           <button class="btn btn-primary" type="submit">保存资料</button>
@@ -514,6 +542,6 @@
   <div class="cursor" id="cursor" aria-hidden="true"><span class="cursor-label" id="cursorLabel"></span></div>
 
   <script src="cloud-config.js"></script>
-  <script src="js/app.js?v=6"></script>
+  <script src="js/app.js?v=9"></script>
 </body>
 </html>
