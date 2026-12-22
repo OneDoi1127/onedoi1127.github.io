@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 /* ==========================================================================
  *  HAOQI.DESIGN study recreation — WebGL stage (v2)
@@ -257,6 +258,19 @@ function extractGeometry(root) {
   root.traverse((o) => {
     if (o.isMesh && o.geometry) {
       const g = o.geometry.clone();
+      // v18: 量化模型（Int16/Int8 normalized）先还原成 Float32 再做矩阵变换，否则整数数组会被截断
+      for (const name of ['position', 'normal', 'uv']) {
+        const attr = g.attributes[name];
+        if (attr && !(attr.array instanceof Float32Array)) {
+          const size = attr.itemSize;
+          const flat = new Float32Array(attr.count * size);
+          const getters = [attr.getX.bind(attr), attr.getY.bind(attr), attr.getZ.bind(attr), attr.getW ? attr.getW.bind(attr) : null];
+          for (let i = 0; i < attr.count; i++) {
+            for (let k = 0; k < size; k++) flat[i * size + k] = getters[k](i);
+          }
+          g.setAttribute(name, new THREE.BufferAttribute(flat, size));
+        }
+      }
       g.applyMatrix4(o.matrixWorld);
       for (const name of Object.keys(g.attributes)) {
         if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
@@ -448,12 +462,15 @@ export function createStage(canvas) {
   let cntMesh = null;
 
   const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
   const modelBase = (window.__HAOQI_MODEL_BASE || 'assets/models/').replace(/\/+$/, '/');
-  const loadAll = Promise.all([
-    fetchModel(modelBase + 'hello.gltf').then((buf) => parseGLTF(loader, buf, false)),
-    fetchModel(modelBase + 'cnt.gltf').then((buf) => parseGLTF(loader, buf, false)),
-    fetchModel(modelBase + 'cursor.glb').then((buf) => parseGLTF(loader, buf, true)),
-  ]).then(([helloScene, cntScene, cursorScene]) => {
+  // v18: 优先加载 Meshopt 压缩的 .moq.glb（约 1/4 体积），失败依次回退 .opt.glb → 原 .gltf
+  const fetchOptOr = (optName, origName) => fetchModel(modelBase + optName)
+    .then((buf) => parseGLTF(loader, buf, true))
+    .catch(() => fetchModel(modelBase + origName).then((buf) => parseGLTF(loader, buf, false)));
+  const fetchBest = (baseName) => fetchOptOr(baseName + '.moq.glb', baseName + '.opt.glb')
+    .catch(() => fetchModel(modelBase + baseName + '.gltf').then((buf) => parseGLTF(loader, buf, false)));
+  const helloP = fetchBest('hello').then((helloScene) => {
     const helloGeo = extractGeometry(helloScene.scene);
     helloGeo.computeBoundingBox();
     helloMat.uniforms.uYMin.value = helloGeo.boundingBox.min.y;
@@ -461,21 +478,39 @@ export function createStage(canvas) {
     helloMesh = new THREE.Mesh(helloGeo, helloMat);
     helloMesh.frustumCulled = false;
     helloGroup.add(helloMesh);
-
-    const cntGeo = extractGeometry(cntScene.scene);
-    cntGeo.computeBoundingBox();
-    cntMat.uniforms.uYMin.value = cntGeo.boundingBox.min.y;
-    cntMat.uniforms.uYMax.value = cntGeo.boundingBox.max.y;
-    cntMesh = new THREE.Mesh(cntGeo, cntMat);
-    cntMesh.frustumCulled = false;
-    cntGroup.add(cntMesh);
-
-    const cursorGeo = extractGeometry(cursorScene.scene);
-    cursorMesh = new THREE.Mesh(cursorGeo, cursorMat);
-    cursorMesh.frustumCulled = false;
-    cursorGroup.add(cursorMesh);
     return true;
   });
+  const cursorP = fetchModel(modelBase + 'cursor.glb')
+    .then((buf) => parseGLTF(loader, buf, true))
+    .then((cursorScene) => {
+      const cursorGeo = extractGeometry(cursorScene.scene);
+      cursorMesh = new THREE.Mesh(cursorGeo, cursorMat);
+      cursorMesh.frustumCulled = false;
+      cursorGroup.add(cursorMesh);
+      return true;
+    });
+  // v18: 首屏只需要 Hello + 光标；底部大模型 cnt 延迟到页面加载后再后台拉取，不阻塞启动屏
+  let cntStarted = false;
+  const startCnt = () => {
+    if (cntStarted) return;
+    cntStarted = true;
+    fetchBest('cnt')
+      .then((cntScene) => {
+        const cntGeo = extractGeometry(cntScene.scene);
+        cntGeo.computeBoundingBox();
+        cntMat.uniforms.uYMin.value = cntGeo.boundingBox.min.y;
+        cntMat.uniforms.uYMax.value = cntGeo.boundingBox.max.y;
+        cntMesh = new THREE.Mesh(cntGeo, cntMat);
+        cntMesh.frustumCulled = false;
+        cntGroup.add(cntMesh);
+        return true;
+      })
+      .catch(() => false);
+  };
+  const loadAll = Promise.all([helloP, cursorP]).then(() => true);
+  const kickCnt = () => setTimeout(startCnt, 900);
+  if (document.readyState === 'complete') kickCnt();
+  else window.addEventListener('load', kickCnt, { once: true });
 
   function applyTheme(theme) {
     state.theme = theme;

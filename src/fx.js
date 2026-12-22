@@ -11,7 +11,13 @@
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const rand = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
-const SPRITES = Array.from({ length: 12 }, (_, i) => `assets/sticker_img/s_${String(i + 1).padStart(2, '0')}.png`);
+// v18: 贴纸改用 WebP（约 1/5 体积）；浏览器不支持时回退 PNG
+const SPRITES = Array.from({ length: 12 }, (_, i) => {
+  const base = `assets/sticker_img/s_${String(i + 1).padStart(2, '0')}`;
+  let webp = true;
+  try { webp = document.createElement('canvas').toDataURL('image/webp').indexOf('data:image/webp') === 0; } catch (e) { webp = false; }
+  return webp ? `${base}.webp` : `${base}.png`;
+});
 
 function docTop(el) {
   let y = 0;
