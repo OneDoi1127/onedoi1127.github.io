@@ -9,6 +9,7 @@ import {
   uploadPhoto, uploadAvatar, createPost, removePost, addComment, removeComment,
   addNote, removeNote, addReaction, removeReaction, saveProfile, subscribe,
   mapPost, mapComment, mapNote, mapReaction,
+  addLetter, fetchMyLetters, fetchOwnerLetters, replyLetter, deleteLetter,
 } from './cloud.js';
 
 /* ==========================================================================
@@ -35,6 +36,9 @@ const LS = {
   visitor: 'richang:visitor:v1',
   guest: 'richang:guest:v1',
   cache: 'richang:cloud-cache:v1',
+  letterToken: 'richang:letter-token:v1',
+  letters: 'richang:letters-local:v1',
+  inboxSeen: 'richang:letter-inbox-seen:v1',
 };
 const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const save = (k, v) => { localStorage.setItem(k, JSON.stringify(v)); };
@@ -68,13 +72,56 @@ let localComments = load(LS.comments, []);
 if (!Array.isArray(localComments)) localComments = [];
 let localReactions = load(LS.reactions, []);
 if (!Array.isArray(localReactions)) localReactions = [];
-let myVisitor = load(LS.visitor, null);
-if (!myVisitor) {
-  myVisitor = `v-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
-  try { save(LS.visitor, myVisitor); } catch (e) { /* ignore */ }
+/* ------------------------------- visitor identity -------------------------------
+ * 免登录也能「认出」同一位访客：本机随机 ID 存 localStorage，并写一份到 cookie 兜底
+ * （仅清掉 localStorage 时还能认出来；两个都清掉就视为新访客）。
+ * 这个 ID 会随评论 / 便签 / 回应 / 私密留言一起记录，用于识别与去重。 */
+function readCookie(name) {
+  try {
+    const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+    return m ? decodeURIComponent(m[1]) : '';
+  } catch (e) { return ''; }
 }
+function writeCookie(name, value) {
+  try { document.cookie = `${name}=${encodeURIComponent(value)}; max-age=${60 * 60 * 24 * 730}; path=/; SameSite=Lax`; } catch (e) { /* ignore */ }
+}
+function newVisitorId() {
+  const buf = new Uint8Array(8);
+  if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+  else for (let i = 0; i < 8; i++) buf[i] = Math.floor(Math.random() * 256);
+  return `v-${[...buf].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+let myVisitor = load(LS.visitor, null) || readCookie('sl_vid') || '';
+if (!/^v-[a-z0-9-]{6,60}$/.test(String(myVisitor))) myVisitor = newVisitorId();
+try { save(LS.visitor, myVisitor); } catch (e) { /* ignore */ }
+writeCookie('sl_vid', myVisitor);
 let guestName = load(LS.guest, '');
+if (typeof guestName !== 'string' || !guestName) guestName = readCookie('sl_vname') || '';
 if (typeof guestName !== 'string') guestName = '';
+let identitySwitching = false; // 评论框里点了「换个身份」，正在等新名字
+let identityConfirmed = false;
+
+/* ------------------------------- letters (私密留言) -------------------------------
+ * 访客身份用本机随机生成的一串 token（24–40 位）当凭据：
+ * 只有带这串 token 的浏览器能取回自己写过的信与回信；站长登录后能看全部。 */
+let letterToken = '';
+try { letterToken = localStorage.getItem(LS.letterToken) || ''; } catch (e) { letterToken = ''; }
+if (!/^[a-z0-9-]{16,80}$/.test(letterToken)) {
+  const buf = new Uint8Array(16);
+  if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+  else for (let i = 0; i < 16; i++) buf[i] = Math.floor(Math.random() * 256);
+  letterToken = 'l-' + [...buf].map((b) => b.toString(16).padStart(2, '0')).join('');
+  try { localStorage.setItem(LS.letterToken, letterToken); } catch (e) { /* ignore */ }
+}
+let myLetters = load(LS.letters, []);
+if (!Array.isArray(myLetters)) myLetters = [];
+let ownerLetters = [];
+let letterInboxSeen = load(LS.inboxSeen, []);
+if (!Array.isArray(letterInboxSeen)) letterInboxSeen = [];
+let letterView = 'choices'; // choices | private
+let letterInboxLoaded = false;
+let letterInboxLoading = false;
+let letterSending = false;
 if (cloudEnabled) {
   const cache = load(LS.cache, null);
   if (cache) {
@@ -338,7 +385,14 @@ function renderFilters() {
   ].join('');
 }
 
-/* ------------------------------- feed ------------------------------- */
+/* ------------------------------- feed · iPod Cover Flow 放映厅 -------------------------------
+ * 动态不再是平面网格：每则日常是一张「纸感唱片封套」，
+ * 依次向两侧斜转、后退、叠压，像 iPod 的 Cover Flow 一样翻看。
+ * 中间是当前这一则；点两侧的封套把它转到中间，点中间的直接打开阅读。 */
+let cfIndex = 0;
+let cfShown = [];
+let cfActiveId = null;
+
 function cardHTML(p, idx, total) {
   const m = moodOf(p);
   const d = postDateInfo(p.date);
@@ -348,7 +402,6 @@ function cardHTML(p, idx, total) {
   const media = textOnly
     ? `<div class="post-media text-only" data-mood="${m.name}" style="--sky-1:${m.sky[0]};--sky-2:${m.sky[1]};--sky-3:${m.sky[2]}"><span class="post-badge">读一读</span></div>`
     : `<div class="post-media"><img src="${esc(p.img)}" alt="${esc(p.title)}" loading="lazy" decoding="async" style="background:${colors[0]}" /><span class="post-badge">读一读</span></div>`;
-  const excerpt = p.body.replace(/\s+/g, ' ').trim().slice(0, 92);
   const cCount = commentsFor(p.id).length;
   const lCount = likesFor(p.id);
   const rCounts = reactionCounts(p.id);
@@ -356,15 +409,18 @@ function cardHTML(p, idx, total) {
   const social = (cCount || lCount)
     ? `<span class="post-social">${cCount ? `<span title="评论">评 ${cCount}</span>` : ''}${rxTop.map((t) => `<span title="${t.label}">${t.icon} ${rCounts[t.key]}</span>`).join('')}</span>`
     : '';
-  return `<article class="post-card size-${p.size || 'md'}${p.id === lastNewId ? ' is-new' : ''}" data-id="${esc(p.id)}" data-mood="${p.mood}" tabindex="0" role="button" aria-label="阅读：${esc(p.title)}" style="--mood-color:${m.accent};--i:${idx}">
-    <div class="post-top">
-      <span class="post-idx"><b>No.${no}</b> · ${d.y}.${d.md}</span>
-      <span class="mood-tag"><i></i>${m.name} · ${WEEKDAY_CN[(d.wd || 0)] || ''}</span>
+  return `<article class="post-card cf-card size-${p.size || 'md'}${p.id === lastNewId ? ' is-new' : ''}" data-id="${esc(p.id)}" data-mood="${p.mood}" data-no="${no}" tabindex="0" role="button" aria-label="阅读：${esc(p.title)}" style="--mood-color:${m.accent};--mood-soft:${m.soft};--c1:${colors[0]};--c2:${colors[1]};--c3:${colors[2]};--i:${idx}">
+    <div class="cf-sleeve">
+      <span class="cf-sleeve-spine" aria-hidden="true"></span>
+      ${media}
+      <div class="cf-sleeve-band">
+        <span class="post-idx"><b>No.${no}</b></span>
+        <span class="mood-tag"><i></i>${m.name}</span>
+      </div>
     </div>
-    ${media}
-    <div class="post-body">
+    <div class="cf-plate">
+      <span class="cf-plate-date">${d.y}.${d.md} · ${WEEKDAY_CN[(d.wd || 0)] || ''}</span>
       <h3 class="post-title">${esc(p.title)}</h3>
-      <p class="post-excerpt">${esc(excerpt)}</p>
       <div class="post-foot">
         <span class="post-place">${esc(p.place || '日常')} · ${d.hm}</span>
         ${social}
@@ -374,31 +430,129 @@ function cardHTML(p, idx, total) {
   </article>`;
 }
 
+function cfMetrics() {
+  const narrow = window.innerWidth < 720;
+  const mid = window.innerWidth < 1024;
+  return narrow
+    ? { ry: 38, gap: 0.5, step: 0.3, visible: 2, z: 46 }
+    : mid
+      ? { ry: 50, gap: 0.54, step: 0.4, visible: 4, z: 58 }
+      : { ry: 58, gap: 0.56, step: 0.3, visible: 6, z: 70 };
+}
+
+/* 把每一张封套摆到它该在的位置：越远越斜、越深、越暗 */
+function layoutCoverFlow(animate = false) {
+  const track = $('#feed');
+  if (!track) return;
+  const cards = $$('.cf-card', track);
+  const pm = cfMetrics();
+  const first = cards[0];
+  const W = first ? first.offsetWidth : 300;
+  cards.forEach((el, i) => {
+    const d = i - cfIndex;
+    const ad = Math.abs(d);
+    const sign = d === 0 ? 0 : (d < 0 ? -1 : 1);
+    const depth = Math.min(ad, 8);
+    // 离中心越远，横向距离增长越慢（压缩），形成两侧「扇形叠压」
+    const x = sign * (depth === 0 ? 0 : (pm.gap * depth + pm.step * Math.pow(Math.max(depth - 1, 0), 1.12))) * W;
+    // 中心封套正对观者；两侧向中心转（左窄右宽 / 右窄左宽），越远越斜
+    // rotateY(+θ) 让右侧远去 → 左侧封套应取正值、右侧封套取负值，所以是 -sign
+    const ry = d === 0 ? 0 : -sign * Math.min(72, pm.ry + (depth - 1) * 3.5);
+    const z = -depth * pm.z;
+    el.style.transform = `translate3d(calc(-50% + ${x.toFixed(1)}px), -50%, ${z}px) rotateY(${ry}deg)`;
+    el.style.zIndex = String(80 - depth);
+    el.style.opacity = ad <= pm.visible ? '1' : String(Math.max(0, 1 - (ad - pm.visible) * 0.35));
+    el.style.pointerEvents = ad <= pm.visible + 1 ? '' : 'none';
+    el.classList.toggle('is-active', d === 0);
+    el.classList.toggle('is-left', d < 0);
+    el.classList.toggle('is-right', d > 0);
+    el.setAttribute('aria-current', d === 0 ? 'true' : 'false');
+    el.tabIndex = d === 0 ? 0 : -1;
+    if (animate) {
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 520, delay: Math.min(ad, 5) * 42, easing: 'cubic-bezier(0.22,1,0.36,1)', fill: 'backwards' });
+    }
+  });
+  // 同步顶部页码、底部信息与圆点
+  const p = cfShown[cfIndex];
+  const total = cfShown.length;
+  const idxEl = $('#cfIndex'); if (idxEl) idxEl.textContent = String(cfIndex + 1).padStart(2, '0');
+  const totEl = $('#cfTotal'); if (totEl) totEl.textContent = String(total).padStart(2, '0');
+  if (p) {
+    const m = moodOf(p); const d = postDateInfo(p.date);
+    const all = allPosts();
+    const n2 = String(all.length - all.indexOf(p)).padStart(2, '0');
+    const meta = $('#cfMeta'); if (meta) meta.textContent = `NO.${n2} · ${d.y}.${d.md} ${d.hm} · ${m.name}`;
+    const sub = $('#cfSub'); if (sub) sub.textContent = p.body.replace(/\s+/g, ' ').trim().slice(0, 46);
+  }
+  const dots = $('#cfDots');
+  if (dots) {
+    const prev = dots.children.length;
+    if (prev !== total) {
+      dots.innerHTML = cfShown.map((x, i) => `<button type="button" class="cf-dot" role="tab" data-cf-to="${i}" aria-label="第 ${i + 1} 则" aria-selected="false"></button>`).join('');
+    }
+    [...dots.children].forEach((b, i) => {
+      b.classList.toggle('is-on', i === cfIndex);
+      b.setAttribute('aria-selected', String(i === cfIndex));
+    });
+  }
+  const prevBtn = $('#cfPrev'); const nextBtn = $('#cfNext');
+  if (prevBtn) prevBtn.disabled = cfIndex <= 0;
+  if (nextBtn) nextBtn.disabled = cfIndex >= total - 1;
+}
+function widthAt(depth) { return depth; }
+
+function cfGo(index, opts = {}) {
+  if (!cfShown.length) return;
+  const next = clamp(index, 0, cfShown.length - 1);
+  if (next === cfIndex && !opts.force) return;
+  cfIndex = next;
+  cfActiveId = cfShown[cfIndex] ? cfShown[cfIndex].id : null;
+  layoutCoverFlow(false);
+  if (opts.sound !== false) cfTick();
+}
+function cfStep(delta) {
+  cfGo(cfIndex + delta);
+}
+/* 翻页时极轻的一声「嗒」（受浏览器自动播放策略限制，静默失败即可） */
+let cfAudioCtx = null;
+function cfTick() {
+  try {
+    if (!window.AudioContext && !window.webkitAudioContext) return;
+    if (!cfAudioCtx) cfAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (cfAudioCtx.state === 'suspended') return;
+    const t = cfAudioCtx.currentTime;
+    const o = cfAudioCtx.createOscillator(); const g = cfAudioCtx.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(180, t + 0.06);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.045, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    o.connect(g).connect(cfAudioCtx.destination); o.start(t); o.stop(t + 0.1);
+  } catch (e) { /* ignore */ }
+}
+
 function renderFeed(animate = true) {
   const feed = $('#feed');
   const empty = $('#feedEmpty');
   const countEl = $('#feedCount');
   const moreBtn = $('#loadAllBtn');
+  const cf = $('#coverflow');
   if (!feed) return;
   const all = allPosts();
   const list = filterMood === 'all' ? all : all.filter((p) => p.mood === filterMood);
   const shown = list.slice(0, visibleLimit);
+  // 尽量保持当前正在看的那一则不变（实时刷新 / 评论 / 回应时不会跳回第一则）
+  const keepId = cfActiveId && shown.some((p) => p.id === cfActiveId) ? cfActiveId : null;
+  cfShown = shown;
+  cfIndex = keepId ? shown.findIndex((p) => p.id === keepId) : clamp(cfIndex, 0, Math.max(0, shown.length - 1));
+  if (!keepId && animate) cfIndex = 0;
+  cfActiveId = shown[cfIndex] ? shown[cfIndex].id : null;
   feed.innerHTML = shown.map((p) => cardHTML(p, all.indexOf(p), all.length)).join('');
+  if (cf) cf.hidden = shown.length === 0;
   if (empty) empty.hidden = list.length !== 0;
   if (countEl) countEl.textContent = list.length > shown.length ? `显示 ${shown.length} / ${list.length} 则日常` : `共 ${list.length} 则日常`;
   if (moreBtn) {
     moreBtn.hidden = list.length <= visibleLimit;
     moreBtn.textContent = `看更早的日子（还有 ${Math.max(0, list.length - visibleLimit)} 则）`;
   }
-  // stagger entrance (skip for realtime refreshes so cards don't re-animate)
-  if (animate) {
-    $$('.post-card', feed).forEach((card, i) => {
-      card.animate([
-        { opacity: 0, transform: 'translateY(26px)' },
-        { opacity: 1, transform: 'translateY(0)' },
-      ], { duration: 700, delay: Math.min(i, 6) * 55, easing: 'cubic-bezier(0.22,1,0.36,1)', fill: 'backwards' });
-    });
-  }
+  layoutCoverFlow(animate);
 }
 
 /* ------------------------------- spectrum ------------------------------- */
@@ -604,7 +758,12 @@ function renderProfile() {
     }
   }
   const mail = $('#profileMail');
-  if (mail) mail.href = `mailto:${profile.email || 'hello@example.com'}`;
+  if (mail) {
+    // 「给我写信」不再直接 mailto：点开后有「私密留言」和「写 Email」两种选择
+    if (mail.tagName === 'A') { mail.removeAttribute('href'); mail.setAttribute('role', 'button'); mail.tabIndex = 0; }
+    mail.title = '私密留言（只有你和 OneDoi 能看到），或写 Email';
+  }
+  syncLetterEmailUI();
   const now = $('#nowList');
   if (now) now.innerHTML = nowUserItems().map((n) => `<div><dt>${esc(n.label)}</dt><dd>${esc(n.value)}</dd></div>`).join('');
   // 如果没有可显示的「最近在做的事」，给一句温柔的占位
@@ -648,9 +807,18 @@ function renderPostsUI(animate = true) {
 }
 
 /* ------------------------------- modals ------------------------------- */
+function resetCursorSpotlight() {
+  const cur = $('#cursor');
+  if (!cur) return;
+  cur.classList.remove('is-link', 'is-down');
+  const label = $('#cursorLabel');
+  if (label) label.textContent = '';
+  cursorState.show = false;
+}
 function openModal(id) {
   const modal = document.getElementById(id);
   if (!modal) return;
+  resetCursorSpotlight();
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
   document.body.classList.add('no-scroll');
@@ -660,6 +828,10 @@ function closeModal(id) {
   if (!modal) return;
   modal.classList.remove('open');
   modal.setAttribute('aria-hidden', 'true');
+  if (id === 'letterModal') {
+    if (letterView === 'inbox') markInboxSeen();
+    letterView = 'choices';
+  }
   if (!$$('.modal.open').length) document.body.classList.remove('no-scroll');
 }
 function closeAllModals() {
@@ -778,33 +950,95 @@ async function onMiniReaction(key, id, hostEl) {
   }
 }
 
+/* 访客身份卡：认出「上次来过的你」，评论 / 便签前问一句「以 XX 继续，还是换个身份」 */
+function identityHTML() {
+  if (!guestName) return '';
+  return `<div class="identity-bar" id="commentIdentity">
+    <span class="identity-ava">${esc(guestName.slice(0, 1))}</span>
+    <span class="identity-text">又见面了，<b>${esc(guestName)}</b> · 这次还以这个身份留言吗？</span>
+    <button type="button" class="identity-btn identity-keep" data-identity="keep">以 ${esc(guestName)} 继续</button>
+    <button type="button" class="identity-btn identity-switch" data-identity="switch">换个身份</button>
+  </div>`;
+}
+function syncIdentityBar() {
+  const host = $('#commentIdentityHost');
+  if (!host) return;
+  host.innerHTML = identityHTML();
+  const nameEl = $('#commentName');
+  if (nameEl) nameEl.classList.toggle('is-switching', identitySwitching);
+  const label = nameEl?.closest('.comment-form')?.querySelector('.comment-name-label');
+  if (label) label.textContent = identitySwitching ? '换个新名字吧' : '你的名字（会记住，下次不用再填）';
+}
+function onIdentityClick(e) {
+  const btn = e.target.closest('[data-identity]');
+  if (!btn) return;
+  const mode = btn.dataset.identity;
+  const nameEl = $('#commentName');
+  if (mode === 'keep') {
+    identitySwitching = false; identityConfirmed = true;
+    if (nameEl) nameEl.value = guestName;
+    syncIdentityBar();
+    $('#commentBody')?.focus();
+    toast(`好的，继续以「${guestName}」留言`);
+    return;
+  }
+  identitySwitching = true; identityConfirmed = false;
+  if (nameEl) { nameEl.value = ''; nameEl.focus(); }
+  syncIdentityBar();
+  toast('换个新名字吧 · 写好名字后发一条评论就会记住');
+}
+/* 评论 / 便签 / 问卷共用：判定这次要用哪个名字 */
+function resolveIdentity(nameInput, hostBar) {
+  const name = String((nameInput && nameInput.value) || '').trim().slice(0, 24);
+  if (guestName) {
+    if (identitySwitching || !name) {
+      if (!name) { toast('先写一个想用的名字吧'); nameInput && nameInput.focus(); return null; }
+      guestName = name; try { save(LS.guest, guestName); } catch (e) { /* ignore */ } writeCookie('sl_vname', guestName);
+      identitySwitching = false; identityConfirmed = true;
+    } else if (name !== guestName) {
+      // 输入框里的名字和记住的不同：问一句，不直接覆盖
+      const useNew = window.confirm(`这次用「${name}」留言吗？\n点「确定」= 换个新身份；点「取消」= 继续用「${guestName}」。`);
+      if (!useNew) { if (nameInput) nameInput.value = guestName; return guestName; }
+      guestName = name; try { save(LS.guest, guestName); } catch (e) { /* ignore */ } writeCookie('sl_vname', guestName);
+    }
+  } else if (name) {
+    guestName = name; try { save(LS.guest, guestName); } catch (e) { /* ignore */ } writeCookie('sl_vname', guestName);
+  }
+  return guestName || '匿名';
+}
+
 async function submitComment(e) {
   e.preventDefault();
   const nameEl = $('#commentName');
   const bodyEl = $('#commentBody');
   if (!nameEl || !bodyEl) return;
-  const name = (nameEl.value.trim() || '匿名').slice(0, 24);
+  const rawName = nameEl.value.trim();
+  if (guestName && !identityConfirmed && rawName === guestName) {
+    // 还没点「继续 / 换个身份」：先提醒一句，不拦着
+    identityConfirmed = true;
+  }
   const body = bodyEl.value.trim();
   if (!body) { toast('还没写内容呢'); bodyEl.focus(); return; }
-  guestName = name;
-  try { save(LS.guest, guestName); } catch (err) { /* ignore */ }
+  const name = resolveIdentity(nameEl, $('#commentIdentityHost'));
+  if (!name) return;
   const postId = currentDetailId;
   const btn = $('#commentSubmit');
   const label = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = '发送中…'; }
   try {
     if (cloudEnabled) {
-      const c = await addComment({ postId, name, body });
+      const c = await addComment({ postId, name, body, visitor: myVisitor });
       lastOwnCommentId = c.id;
       pushComment(c);
       toast('评论已发表，所有人都能看到');
     } else {
-      const c = { id: `c-${Date.now().toString(36)}`, postId, name, body, createdAt: new Date().toISOString() };
+      const c = { id: `c-${Date.now().toString(36)}`, postId, name, body, visitor: myVisitor, createdAt: new Date().toISOString() };
       lastOwnCommentId = c.id;
       pushComment(c);
       toast('评论已保存在本机');
     }
     bodyEl.value = '';
+    syncIdentityBar();
   } catch (err) {
     toast(err && err.message ? err.message : '评论没发出去，稍后再试');
   } finally {
@@ -907,52 +1141,86 @@ function openDetail(id) {
   const media = p.img
     ? `<div class="reader-media"><img src="${esc(p.img)}" alt="${esc(p.title)}" style="background:${colors[0]}" /></div>`
     : `<div class="reader-media text-only" style="--sky-1:${m.sky[0]};--sky-2:${m.sky[1]};--sky-3:${m.sky[2]}"><span>${m.name}</span></div>`;
-  const html = `${media}
-    <div class="reader-text">
-      <div class="reader-kicker"><span>No.${no}</span><span>·</span><span>${esc(d.key)} ${WEEKDAY_CN[d.wd]}</span><span class="mood-tag" style="--mood-color:${m.accent}"><i></i>${m.name} · ${m.en}</span></div>
-      <h2 class="reader-title">${esc(p.title)}</h2>
-      <div class="reader-meta">
-        <span>${d.y}.${d.md} ${d.hm}</span>
-        <span>${esc(p.place || '日常')}</span>
-        <span>约 ${readMin} 分钟读完</span>
-        <span>${p.sample ? '示例日常' : '我的日常'}</span>
-      </div>
-      <div class="reader-body">${esc(p.body)}</div>
-      <div class="reader-palette-row">
-        <span class="palette" aria-hidden="true"><i style="background:${colors[0]}"></i><i style="background:${colors[1]}"></i><i style="background:${colors[2]}"></i></span>
-        <span class="mono-label">这一天留下的三种颜色 · ${colors.map((c) => c.toUpperCase()).join(' / ')}</span>
-      </div>
-      ${rel ? `<button type="button" class="reader-related" data-open="${esc(rel.id)}"><span>${rel.mood === p.mood ? '拾到同一种天气的另一天' : '再读一则别的日子'}<br /><strong>${esc(rel.title)}</strong></span><span>→</span></button>` : ''}
-      <div class="reader-actions">
-        <div class="reader-nav">
-          ${newer ? `<button type="button" class="text-link" data-open="${esc(newer.id)}">← 更新的一则</button>` : ''}
-          ${older ? `<button type="button" class="text-link" data-open="${esc(older.id)}">更早的一则 →</button>` : ''}
-        </div>
-        <div class="reader-tools">
-          ${canDelete ? `<button type="button" class="reader-del" id="detailDelete">${p.sample ? (cloudEnabled && isAdmin ? '移除全部示例（全站）' : '隐藏这则示例') : '删除这则日常'}</button>` : ''}
-        </div>
-      </div>
-      <div class="reader-reactions" id="rxRow" role="group" aria-label="给这一则一点回应">${reactionsHTML(id)}</div>
-      <section class="reader-comments" id="readerComments" aria-label="评论">
-        <header class="comments-head">
-          <h3>评论 <span id="commentCount">${cCount}</span></h3>
-          <span class="mono-label">${cloudEnabled ? '无需登录 · 任意昵称 · 实时同步' : '无需登录 · 任意昵称'}</span>
-        </header>
-        <div class="comment-list" id="commentList">${commentsHTML(id)}</div>
-        <form class="comment-form" id="commentForm" autocomplete="off">
-          <input type="text" id="commentName" maxlength="24" placeholder="你的名字（随便写一个）" aria-label="你的名字" value="${esc(guestName)}" />
-          <textarea id="commentBody" rows="3" maxlength="300" placeholder="想对这一天说点什么……" aria-label="评论内容" required></textarea>
-          <div class="comment-foot">
-            <span class="comment-hint">${cloudEnabled ? '发表后所有人都会实时看到 · 最多 300 字' : '保存在本机浏览器'}</span>
-            <button type="submit" class="btn btn-ink btn-sm" id="commentSubmit">发表评论</button>
+  /* Paper 风格阅读页：一本摊开的精装小书 —— 左页是封面/照片，右页是手记；
+     书页有厚度、书脊有凹槽、整体随光标轻轻倾斜（3D）。 */
+  const html = `<div class="book-scene" id="bookScene">
+    <div class="book" id="book" style="--mood-color:${m.accent};--mood-soft:${m.soft};--c1:${colors[0]};--c2:${colors[1]};--c3:${colors[2]};--sky-1:${m.sky[0]};--sky-2:${m.sky[1]};--sky-3:${m.sky[2]}">
+      <div class="book-cover-edge" aria-hidden="true"></div>
+      <section class="book-page book-page-left" aria-label="封面">
+        <div class="book-left-inner">
+          ${media}
+          <div class="book-cover-foot">
+            <span class="book-cover-no">No.${no}</span>
+            <span class="book-cover-mood"><i></i>${m.name} · ${m.en}</span>
           </div>
-        </form>
+          <div class="book-cover-palette" aria-hidden="true"><i style="background:${colors[0]}"></i><i style="background:${colors[1]}"></i><i style="background:${colors[2]}"></i></div>
+        </div>
       </section>
-    </div>`;
+      <div class="book-spine" aria-hidden="true"></div>
+      <section class="book-page book-page-right" aria-label="正文">
+        <div class="reader-text">
+          <div class="reader-kicker"><span>No.${no}</span><span>·</span><span>${esc(d.key)} ${WEEKDAY_CN[d.wd]}</span><span class="mood-tag" style="--mood-color:${m.accent}"><i></i>${m.name} · ${m.en}</span></div>
+          <h2 class="reader-title">${esc(p.title)}</h2>
+          <div class="reader-meta">
+            <span>${d.y}.${d.md} ${d.hm}</span>
+            <span>${esc(p.place || '日常')}</span>
+            <span>约 ${readMin} 分钟读完</span>
+            <span>${p.sample ? '示例日常' : '我的日常'}</span>
+          </div>
+          <div class="reader-body">${esc(p.body)}</div>
+          <div class="reader-palette-row">
+            <span class="palette" aria-hidden="true"><i style="background:${colors[0]}"></i><i style="background:${colors[1]}"></i><i style="background:${colors[2]}"></i></span>
+            <span class="mono-label">这一天留下的三种颜色 · ${colors.map((c) => c.toUpperCase()).join(' / ')}</span>
+          </div>
+          ${rel ? `<button type="button" class="reader-related" data-open="${esc(rel.id)}"><span>${rel.mood === p.mood ? '拾到同一种天气的另一天' : '再读一则别的日子'}<br /><strong>${esc(rel.title)}</strong></span><span>→</span></button>` : ''}
+          <div class="reader-actions">
+            <div class="reader-nav">
+              ${newer ? `<button type="button" class="text-link" data-open="${esc(newer.id)}">← 更新的一则</button>` : ''}
+              ${older ? `<button type="button" class="text-link" data-open="${esc(older.id)}">更早的一则 →</button>` : ''}
+            </div>
+            <div class="reader-tools">
+              ${canDelete ? `<button type="button" class="reader-del" id="detailDelete">${p.sample ? (cloudEnabled && isAdmin ? '移除全部示例（全站）' : '隐藏这则示例') : '删除这则日常'}</button>` : ''}
+            </div>
+          </div>
+          <div class="reader-reactions" id="rxRow" role="group" aria-label="给这一则一点回应">${reactionsHTML(id)}</div>
+          <section class="reader-comments" id="readerComments" aria-label="评论">
+            <header class="comments-head">
+              <h3>评论 <span id="commentCount">${cCount}</span></h3>
+              <span class="mono-label">${cloudEnabled ? '无需登录 · 任意昵称 · 实时同步' : '无需登录 · 任意昵称'}</span>
+            </header>
+            <div class="comment-list" id="commentList">${commentsHTML(id)}</div>
+            <form class="comment-form" id="commentForm" autocomplete="off">
+              <div class="comment-name-row">
+                <input type="text" id="commentName" maxlength="24" placeholder="你的名字（随便写一个）" aria-label="你的名字" value="${esc(guestName)}" />
+                <span class="comment-name-label">${guestName ? '会记住这个名字，下次不用再填' : '留个名字吧，会被这台设备记住'}</span>
+              </div>
+              <div id="commentIdentityHost">${identityHTML()}</div>
+              <textarea id="commentBody" rows="3" maxlength="300" placeholder="想对这一天说点什么……" aria-label="评论内容" required></textarea>
+              <div class="comment-foot">
+                <span class="comment-hint">${cloudEnabled ? '发表后所有人都会实时看到 · 最多 300 字' : '保存在本机浏览器'}</span>
+                <button type="submit" class="btn btn-ink btn-sm" id="commentSubmit">发表评论</button>
+              </div>
+            </form>
+          </section>
+          <div class="reader-the-end" aria-hidden="true"><i></i><span>THE END · 明天见</span><i></i></div>
+        </div>
+      </section>
+    </div>
+  </div>`;
   const content = $('#detailContent');
   content.innerHTML = html;
   currentDetailId = id;
   openModal('detailModal');
+  // 底部翻页条
+  const bar = $('#bookBar');
+  if (bar) {
+    bar.hidden = false;
+    const pageEl = $('#bookPage');
+    if (pageEl) pageEl.textContent = `${String(idx + 1).padStart(2, '0')} / ${String(posts.length).padStart(2, '0')}`;
+    const bp = $('#bookPrev'); const bn = $('#bookNext');
+    if (bp) { bp.disabled = !newer; bp.onclick = () => { if (newer) flipTo(newer.id); }; }
+    if (bn) { bn.disabled = !older; bn.onclick = () => { if (older) flipTo(older.id); }; }
+  }
   const txt = $('.reader-text', content);
   if (txt) txt.scrollTop = 0;
   const prog = $('#readerProgress');
@@ -967,12 +1235,42 @@ function openDetail(id) {
       onScroll();
     }
   }
+  // 书页 3D 倾斜（跟随光标，轻微、不抢戏）
+  const scene = $('#bookScene'); const book = $('#book');
+  if (scene && book && matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const onMove = (e) => {
+      const r = scene.getBoundingClientRect();
+      const nx = clamp((e.clientX - r.left) / r.width - 0.5, -0.5, 0.5);
+      const ny = clamp((e.clientY - r.top) / r.height - 0.5, -0.5, 0.5);
+      book.style.setProperty('--ry', `${(nx * 7).toFixed(2)}deg`);
+      book.style.setProperty('--rx', `${(-ny * 4.5).toFixed(2)}deg`);
+    };
+    scene.addEventListener('pointermove', onMove);
+    scene.addEventListener('pointerleave', () => { book.style.setProperty('--ry', '0deg'); book.style.setProperty('--rx', '0deg'); });
+  }
   $('#detailDelete')?.addEventListener('click', () => deletePost(id));
   $('#commentForm')?.addEventListener('submit', submitComment);
   $('#rxRow')?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-rx]');
     if (b) onLikeClick(b.dataset.rx, b);
   });
+}
+
+/* 翻到相邻的一页：右页像纸一样轻轻翻过去再换成新内容 */
+let flipTimer = 0;
+function flipTo(id) {
+  const sheet = $('.book-page-right');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const go = () => {
+    const modal = $('#detailModal');
+    if (modal) { modal.classList.remove('is-flipping'); }
+    openDetail(id);
+  };
+  if (!sheet || reduce) { go(); return; }
+  const modal = $('#detailModal');
+  clearTimeout(flipTimer);
+  if (modal) modal.classList.add('is-flipping');
+  flipTimer = setTimeout(go, 260);
 }
 
 async function deletePost(id) {
@@ -1398,6 +1696,249 @@ function startPointerLoop() {
   requestAnimationFrame(loop);
 }
 
+/* ------------------------------- letters (写信 · 私密留言 / Email) ------------------------------- */
+const LETTER_FALLBACK_EMAIL = '2633257829@qq.com';
+function letterEmail() {
+  const e = String(profile.email || '').trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : LETTER_FALLBACK_EMAIL;
+}
+function letterTime(iso) {
+  if (!iso) return '';
+  try { const d = postDateInfo(iso); return `${d.y}.${d.md} ${d.hm}`; } catch (e) { return ''; }
+}
+async function copyToClipboard(text) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; }
+  catch (e) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      ok = document.execCommand('copy'); ta.remove();
+    } catch (err) { ok = false; }
+  }
+  return ok;
+}
+function syncLetterEmailUI() {
+  const addr = letterEmail();
+  const text = $('#letterMailText'); if (text) text.textContent = addr;
+  const addrEl = $('.letter-mail-addr'); if (addrEl) addrEl.textContent = addr;
+  const link = $('#letterMailChoice'); if (link) link.href = `mailto:${addr}`;
+  const open = $('#letterMailOpen'); if (open) open.href = `mailto:${addr}?subject=${encodeURIComponent('来自日长的一封信')}`;
+}
+function letterUnseenCount() {
+  return ownerLetters.filter((l) => !l.reply && !letterInboxSeen.includes(l.id)).length;
+}
+function saveMyLettersLocal() {
+  try { save(LS.letters, myLetters); } catch (e) { /* ignore */ }
+}
+function renderMyLetters() {
+  const list = $('#letterMineList');
+  if (!list) return;
+  const mineWrap = $('#letterMine');
+  if (mineWrap) mineWrap.hidden = !myLetters.length;
+  if (!myLetters.length) { list.innerHTML = ''; return; }
+  list.innerHTML = myLetters.map((l) => `<article class="letter-card" data-letter="${esc(l.id)}">
+    <header class="letter-card-head"><b>${esc(l.name || '匿名')}</b><span>${esc(letterTime(l.createdAt))}</span></header>
+    <p class="letter-body">${esc(l.body).replace(/\n/g, '<br />')}</p>
+    ${l.contact ? `<p class="letter-contact">联系方式：${esc(l.contact)}</p>` : ''}
+    ${l.reply
+      ? `<div class="letter-reply"><span class="mono-label">ONEDOI 的回信 · ${esc(letterTime(l.repliedAt) || '')}</span><p>${esc(l.reply).replace(/\n/g, '<br />')}</p></div>`
+      : `<p class="letter-waiting"><i></i>信已经悄悄递到了，等 OneDoi 回信…</p>`}
+  </article>`).join('');
+}
+function renderOwnerInbox() {
+  const list = $('#letterInboxList');
+  const count = $('#letterInboxCount');
+  const badge = $('#letterInboxBadge');
+  if (!list) return;
+  const unseen = letterUnseenCount();
+  if (badge) { badge.textContent = String(unseen); badge.hidden = unseen === 0; }
+  if (count) count.textContent = `${ownerLetters.length} 封`;
+  if (letterInboxLoading && !ownerLetters.length) {
+    list.innerHTML = `<p class="letter-inbox-empty">正在取信…</p>`;
+    return;
+  }
+  if (!ownerLetters.length) {
+    list.innerHTML = `<p class="letter-inbox-empty">收件箱是空的。把「给我写信」的链接发给朋友，他们写下的私密留言会出现在这里。</p>`;
+    return;
+  }
+  list.innerHTML = ownerLetters.map((l) => `<article class="letter-card owner-card${!l.reply && !letterInboxSeen.includes(l.id) ? ' is-unread' : ''}" data-letter="${esc(l.id)}">
+    <header class="letter-card-head">
+      <b>${esc(l.name || '匿名')}${!l.reply && !letterInboxSeen.includes(l.id) ? '<span class="letter-new">NEW</span>' : ''}</b>
+      <span>${esc(letterTime(l.createdAt))}</span>
+    </header>
+    <p class="letter-body">${esc(l.body).replace(/\n/g, '<br />')}</p>
+    ${l.contact ? `<p class="letter-contact">联系方式：${esc(l.contact)}</p>` : ''}
+    ${l.reply ? `<div class="letter-reply"><span class="mono-label">已回信 · ${esc(letterTime(l.repliedAt) || '')}</span><p>${esc(l.reply).replace(/\n/g, '<br />')}</p></div>` : ''}
+    <div class="letter-reply-form">
+      <textarea rows="2" maxlength="1000" placeholder="写一句回信，只有对方能看到…" aria-label="回信内容">${esc(l.reply || '')}</textarea>
+      <div class="letter-reply-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-letter-reply>${l.reply ? '更新回信' : '回信'}</button>
+        <button type="button" class="text-link letter-del" data-letter-del>删除</button>
+      </div>
+    </div>
+  </article>`).join('');
+}
+function renderLetterUI() {
+  const modal = $('#letterModal');
+  if (!modal) return;
+  syncLetterEmailUI();
+  const admin = cloudEnabled && isAdmin;
+  const tabs = $('#letterTabs');
+  if (tabs) tabs.hidden = !admin;
+  const tab = admin ? letterView : (letterView === 'inbox' ? 'write' : letterView);
+  // 访客视角永远看不到收件箱 tab 的内容
+  const writeTab = $('[data-letter-tab="write"]', modal);
+  const inboxTab = $('[data-letter-tab="inbox"]', modal);
+  if (writeTab) writeTab.classList.toggle('is-active', tab !== 'inbox');
+  if (inboxTab) { inboxTab.classList.toggle('is-active', admin && tab === 'inbox'); inboxTab.hidden = !admin; }
+  const showInbox = admin && tab === 'inbox';
+  $('#letterWrite').hidden = showInbox;
+  $('#letterInbox').hidden = !showInbox;
+  if (!showInbox) {
+    const priv = letterView === 'private';
+    $('#letterChoices').hidden = priv;
+    $('#letterPrivatePane').hidden = !priv;
+  } else {
+    renderOwnerInbox();
+  }
+  renderMyLetters();
+  const body = $('#letterBody');
+  const cnt = $('#letterCount');
+  if (body && cnt) cnt.textContent = String(body.value.length);
+}
+function markInboxSeen() {
+  if (!(cloudEnabled && isAdmin) || !ownerLetters.length) return;
+  const ids = ownerLetters.filter((l) => !l.reply).map((l) => l.id);
+  if (!ids.length) return;
+  const before = letterInboxSeen.length;
+  letterInboxSeen = [...new Set([...letterInboxSeen, ...ids])];
+  if (letterInboxSeen.length !== before) {
+    try { save(LS.inboxSeen, letterInboxSeen); } catch (e) { /* ignore */ }
+  }
+}
+function openLetterModal(mode = 'choices') {
+  if (mode === 'inbox' && !(cloudEnabled && isAdmin)) mode = 'choices';
+  const prev = letterView;
+  letterView = mode === 'inbox' ? 'inbox' : (mode === 'private' ? 'private' : 'choices');
+  // 离开收件箱（或关掉弹层）才算这些信已读，这样 NEW 标记在本次打开期间仍然可见
+  if (prev === 'inbox' && letterView !== 'inbox') markInboxSeen();
+  renderLetterUI();
+  openModal('letterModal');
+  if (letterView === 'inbox') loadOwnerLetters();
+  else if (cloudEnabled) loadMyLetters(true);
+  if (letterView === 'private') setTimeout(() => { if (matchMedia('(min-width: 720px)').matches) $('#letterName')?.focus(); }, 320);
+}
+async function loadMyLetters(force = false) {
+  if (!cloudEnabled) return;
+  if (!force && myLetters.length) { renderMyLetters(); return; }
+  try {
+    myLetters = await fetchMyLetters(letterToken);
+    saveMyLettersLocal();
+    renderMyLetters();
+  } catch (err) { /* 离线时先展示本地缓存 */ }
+}
+async function loadOwnerLetters(force = false) {
+  if (!(cloudEnabled && isAdmin)) return;
+  if (letterInboxLoaded && !force) { renderOwnerInbox(); return; }
+  letterInboxLoading = true;
+  renderOwnerInbox();
+  try {
+    ownerLetters = await fetchOwnerLetters();
+    letterInboxLoaded = true;
+    // 不在这里标记已读：NEW 徽标在本次查看期间保留，离开收件箱或关掉弹层时再清（markInboxSeen）
+  } catch (err) {
+    toast(err && err.message ? err.message : '收件箱没取到，稍后再试');
+  } finally {
+    letterInboxLoading = false;
+    renderOwnerInbox();
+  }
+}
+async function sendLetter(e) {
+  e.preventDefault();
+  if (letterSending) return;
+  const errEl = $('#letterError');
+  const showErr = (msg) => { if (errEl) { errEl.textContent = msg; errEl.hidden = !msg; } };
+  showErr('');
+  const bodyEl = $('#letterBody');
+  const body = (bodyEl?.value || '').trim();
+  if (!body) { showErr('还没写内容呢，哪怕一句话也好'); bodyEl?.focus(); return; }
+  const name = ($('#letterName')?.value || '').trim().slice(0, 40) || '匿名';
+  const contact = ($('#letterContact')?.value || '').trim().slice(0, 120);
+  const btn = $('#letterSend');
+  const label = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.textContent = '正在悄悄递过去…'; }
+  letterSending = true;
+  try {
+    let saved;
+    if (cloudEnabled) {
+      saved = await addLetter({ name, body, contact, token: letterToken });
+    } else {
+      saved = { id: `l-${Date.now().toString(36)}`, name, body, contact, reply: '', createdAt: new Date().toISOString() };
+    }
+    myLetters = [saved, ...myLetters];
+    saveMyLettersLocal();
+    if (bodyEl) bodyEl.value = '';
+    const sent = $('#letterSent');
+    if (sent) { sent.textContent = `已悄悄递给 OneDoi · ${new Date().toLocaleString('zh-CN', { hour12: false })}`; sent.hidden = false; setTimeout(() => { sent.hidden = true; }, 4200); }
+    const priv = $('#letterPrivatePane');
+    if (priv) { priv.classList.remove('bump'); void priv.offsetWidth; priv.classList.add('bump'); }
+    renderMyLetters();
+    const cnt = $('#letterCount'); if (cnt) cnt.textContent = '0';
+    toast('私密留言已送达 · 只有你和 OneDoi 能看到');
+  } catch (err) {
+    showErr(err && err.message ? err.message : '私密留言没送出去，稍后再试');
+  } finally {
+    letterSending = false;
+    if (btn) { btn.disabled = false; btn.innerHTML = label || '悄悄递给他'; }
+  }
+}
+async function onInboxAction(e) {
+  const card = e.target.closest('.owner-card');
+  if (!card) return;
+  const id = card.dataset.letter;
+  const item = ownerLetters.find((l) => l.id === id);
+  if (!item) return;
+  const replyBtn = e.target.closest('[data-letter-reply]');
+  if (replyBtn) {
+    const ta = $('textarea', card);
+    const reply = (ta?.value || '').trim();
+    if (!reply) { toast('回信内容还是空的，写一句再发吧'); ta?.focus(); return; }
+    const label = replyBtn.textContent;
+    replyBtn.disabled = true; replyBtn.textContent = '正在回信…';
+    try {
+      if (cloudEnabled) {
+        const res = await replyLetter(id, reply);
+        item.reply = res.reply || reply;
+        item.repliedAt = res.repliedAt || new Date().toISOString();
+      } else {
+        item.reply = reply; item.repliedAt = new Date().toISOString();
+      }
+      renderOwnerInbox();
+      toast(`回信已送出 · ${item.name} 下次打开就能看到`);
+    } catch (err) {
+      toast(err && err.message ? err.message : '回信没发出去，稍后再试');
+      replyBtn.disabled = false; replyBtn.textContent = label;
+    }
+    return;
+  }
+  const delBtn = e.target.closest('[data-letter-del]');
+  if (delBtn) {
+    if (!window.confirm(`删除「${item.name}」的这封私密留言吗？删除后对方也看不到了，且无法恢复。`)) return;
+    delBtn.disabled = true;
+    try {
+      if (cloudEnabled) await deleteLetter(id);
+      ownerLetters = ownerLetters.filter((l) => l.id !== id);
+      renderOwnerInbox();
+      toast('这封私密留言已删除');
+    } catch (err) {
+      toast(err && err.message ? err.message : '删除失败，稍后再试');
+      delBtn.disabled = false;
+    }
+  }
+}
+
 /* ------------------------------- navigation & chrome ------------------------------- */
 function initChrome() {
   const header = $('#siteHeader');
@@ -1508,17 +2049,99 @@ function initChrome() {
 
 /* ------------------------------- event wiring ------------------------------- */
 function initEvents() {
-  // journal cards
-  $('#feed')?.addEventListener('click', (e) => {
+  // journal cards · Cover Flow
+  let cfDragged = false;
+  const cfTrack = $('#feed');
+  const cfStage = $('#cfStage');
+  cfTrack?.addEventListener('click', (e) => {
     const card = e.target.closest('.post-card');
-    if (card) openDetail(card.dataset.id);
+    if (!card) return;
+    if (cfDragged) { cfDragged = false; return; }
+    const i = cfShown.findIndex((p) => p.id === card.dataset.id);
+    if (i < 0) return;
+    if (i === cfIndex) openDetail(card.dataset.id);
+    else cfGo(i);
   });
-  $('#feed')?.addEventListener('keydown', (e) => {
+  cfTrack?.addEventListener('keydown', (e) => {
+    const card = e.target.closest('.post-card');
     if (e.key === 'Enter' || e.key === ' ') {
-      const card = e.target.closest('.post-card');
-      if (card) { e.preventDefault(); openDetail(card.dataset.id); }
-    }
+      if (card) { e.preventDefault(); const i = cfShown.findIndex((p) => p.id === card.dataset.id); if (i === cfIndex) openDetail(card.dataset.id); else cfGo(i); }
+    } else if (e.key === 'ArrowLeft') { e.preventDefault(); cfStep(-1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); cfStep(1); }
   });
+  $('#cfPrev')?.addEventListener('click', () => cfStep(-1));
+  $('#cfNext')?.addEventListener('click', () => cfStep(1));
+  $('#cfOpen')?.addEventListener('click', () => { if (cfActiveId) openDetail(cfActiveId); });
+  $('#cfDots')?.addEventListener('click', (e) => { const d = e.target.closest('[data-cf-to]'); if (d) cfGo(Number(d.dataset.cfTo)); });
+
+  // 键盘左右翻页（焦点不在输入框/弹窗里时）
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if ($$('.modal.open').length) return;
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    const cfEl = $('#coverflow');
+    if (!cfEl || cfEl.hidden) return;
+    const r = cfEl.getBoundingClientRect();
+    if (r.top > window.innerHeight * 0.85 || r.bottom < window.innerHeight * 0.15) return;
+    e.preventDefault(); cfStep(e.key === 'ArrowRight' ? 1 : -1);
+  });
+
+  // 滚轮横向翻页（在放映厅上滚动鼠标滚轮）
+  if (cfStage) {
+    let wheelLock = 0;
+    cfStage.addEventListener('wheel', (e) => {
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (Math.abs(d) < 6) return;
+      // 只在横向手势或明确想要翻页时接管；普通纵向滚动仍交给页面
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      const now = Date.now();
+      if (now - wheelLock < 260) return;
+      wheelLock = now;
+      cfStep(d > 0 ? 1 : -1);
+    }, { passive: false });
+  }
+
+  // 拖拽翻页（鼠标 / 触屏通用 pointer 事件）
+  let cfDrag = null;
+  if (cfStage) {
+    cfStage.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      cfDrag = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, moved: false };
+      cfDragged = false;
+    });
+    cfStage.addEventListener('pointermove', (e) => {
+      if (!cfDrag || e.pointerId !== cfDrag.id) return;
+      const dx = e.clientX - cfDrag.x, dy = e.clientY - cfDrag.y;
+      if (!cfDrag.moved && Math.abs(dx) > 34 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        cfDrag.moved = true;
+        try { cfStage.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+        cfStage.classList.add('is-dragging');
+      }
+      if (cfDrag.moved) {
+        // 拖动时让封套跟着轻轻偏一点，松手再回到卡位
+        const track = $('#feed');
+        if (track) track.style.setProperty('--cf-drag', `${clamp(dx * 0.35, -120, 120).toFixed(1)}px`);
+        e.preventDefault();
+      }
+    });
+    const endDrag = (e) => {
+      if (!cfDrag || (e && e.pointerId !== cfDrag.id)) return;
+      const dx = e ? e.clientX - cfDrag.x : 0;
+      const moved = cfDrag.moved;
+      cfDrag = null;
+      cfStage.classList.remove('is-dragging');
+      const track = $('#feed'); if (track) track.style.removeProperty('--cf-drag');
+      if (!moved) return;
+      cfDragged = true;
+      setTimeout(() => { cfDragged = false; }, 320);
+      if (Math.abs(dx) > 46) cfStep(dx < 0 ? 1 : -1);
+    };
+    cfStage.addEventListener('pointerup', endDrag);
+    cfStage.addEventListener('pointercancel', endDrag);
+  }
+  window.addEventListener('resize', () => { clearTimeout(window.__cfResize); window.__cfResize = setTimeout(() => layoutCoverFlow(false), 140); });
   $('#moodFilters')?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-filter]');
     if (!b) return;
@@ -1559,13 +2182,22 @@ function initEvents() {
     const nameEl = $('#noteName');
     const text = textEl.value.trim();
     if (!text) return;
-    const name = (nameEl.value.trim() || '匿名').slice(0, 24);
+    // 便签也复用访客身份：记住上次的名字，默认沿用；填写了不同的名字会问一句
+    const typed = (nameEl.value.trim() || '').slice(0, 24);
+    if (guestName && typed && typed !== guestName) {
+      const useNew = window.confirm(`这次用「${typed}」吗？\n确定 = 换个新身份；取消 = 继续用「${guestName}」。`);
+      if (!useNew) { nameEl.value = guestName; }
+      else { guestName = typed; try { save(LS.guest, guestName); } catch (err) {} writeCookie('sl_vname', guestName); }
+    } else if (!guestName && typed) {
+      guestName = typed; try { save(LS.guest, guestName); } catch (err) {} writeCookie('sl_vname', guestName);
+    }
+    const name = (nameEl.value.trim() || guestName || '匿名').slice(0, 24);
     if (cloudEnabled) {
       const btn = e.target.querySelector('button[type="submit"]');
       const label = btn ? btn.textContent : '';
       if (btn) { btn.disabled = true; btn.textContent = '贴着…'; }
       try {
-        const n = await addNote({ name, text });
+        const n = await addNote({ name, text, visitor: myVisitor });
         lastOwnNoteId = n.id;
         if (!cloudNotes.some((x) => x.id === n.id)) cloudNotes.unshift({ ...n, date: postDateInfo(n.createdAt).md });
         textEl.value = '';
@@ -1581,7 +2213,7 @@ function initEvents() {
       return;
     }
     const b = bjNow();
-    notes.unshift({ id: `n-${Date.now().toString(36)}`, name, text, date: `${pad2(b.m)}.${pad2(b.d)}` });
+    notes.unshift({ id: `n-${Date.now().toString(36)}`, name, text, visitor: myVisitor, date: `${pad2(b.m)}.${pad2(b.d)}` });
     notes = notes.slice(0, 30);
     try { save(LS.notes, notes); } catch (err) { /* ignore */ }
     textEl.value = '';
@@ -1662,7 +2294,7 @@ function initEvents() {
       name: $('#setName').value.trim() || '小满',
       en: $('#setEn').value.trim() || 'XIAOMAN',
       city: $('#setCity').value.trim() || '地球',
-      email: $('#setEmail').value.trim() || 'hello@example.com',
+      email: $('#setEmail').value.trim() || '2633257829@qq.com',
       bio: $('#setBio').value.trim() || DEFAULT_PROFILE.bio,
       tagline: $('#setTagline').value.trim() || DEFAULT_PROFILE.tagline,
       now: collectNowEditor(),
@@ -1751,6 +2383,50 @@ function initEvents() {
     const item = [...(e.clipboardData?.items || [])].find((x) => x.type.startsWith('image/'));
     if (item) { const f = item.getAsFile(); if (f) { handlePhoto(f); toast('已从剪贴板接住这张图'); } }
   });
+
+  // ---------- 写信（私密留言 / Email） ----------
+  $('#profileMail')?.addEventListener('click', () => openLetterModal('choices'));
+  $('#letterModal')?.addEventListener('click', (e) => {
+    const modeBtn = e.target.closest('[data-letter-mode]');
+    if (modeBtn) {
+      letterView = modeBtn.dataset.letterMode === 'private' ? 'private' : 'choices';
+      renderLetterUI();
+      if (letterView === 'private') {
+        loadMyLetters();
+        setTimeout(() => { if (matchMedia('(min-width: 720px)').matches) $('#letterName')?.focus(); }, 360);
+      }
+      return;
+    }
+    if (e.target.closest('[data-letter-back]')) { letterView = 'choices'; renderLetterUI(); return; }
+    const tab = e.target.closest('[data-letter-tab]');
+    if (tab) {
+      letterView = tab.dataset.letterTab === 'inbox' ? 'inbox' : 'choices';
+      renderLetterUI();
+      if (letterView === 'inbox') loadOwnerLetters();
+      return;
+    }
+    if (e.target.closest('#letterInboxRefresh')) { loadOwnerLetters(true); return; }
+    if (e.target.closest('#letterMailCopy')) {
+      const addr = letterEmail();
+      copyToClipboard(addr).then((ok) => toast(ok ? `邮箱已复制：${addr}` : `复制没成功，手动抄一下吧：${addr}`));
+      return;
+    }
+    if (e.target.closest('.owner-card')) onInboxAction(e);
+  });
+  $('#letterForm')?.addEventListener('submit', sendLetter);
+  $('#letterBody')?.addEventListener('input', (e) => { const c = $('#letterCount'); if (c) c.textContent = String(e.target.value.length); const err = $('#letterError'); if (err) err.hidden = true; });
+
+  // ---------- 访客身份（评论时认出「又见面了」） ----------
+  const detailContent = $('#detailContent');
+  detailContent?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-identity]')) onIdentityClick(e);
+  });
+  detailContent?.addEventListener('input', (e) => {
+    if (e.target.id === 'commentName' && identitySwitching) {
+      identitySwitching = false;
+      syncIdentityBar();
+    }
+  });
 }
 
 /* ------------------------------- cloud: auth & realtime ------------------------------- */
@@ -1810,6 +2486,9 @@ async function handleLogin(e) {
     if (currentDetailId) openDetail(currentDetailId);
     renderNotes();
     renderFeed(false);
+    // 站长登录后：拉取私密留言收件箱
+    letterInboxLoaded = false;
+    loadOwnerLetters();
   } catch (err) {
     showLoginError((err && err.message) || '登录失败，请检查邮箱和密码');
   } finally {
@@ -1821,6 +2500,9 @@ async function handleLogout() {
   if (!window.confirm('退出站长登录吗？退出后访客仍然可以评论、贴便签和点喜欢。')) return;
   await signOut();
   isAdmin = false;
+  ownerLetters = []; letterInboxLoaded = false;
+  if (letterView === 'inbox') letterView = 'choices';
+  renderLetterUI();
   updateAdminUI();
   toast('已退出站长登录，现在是访客视角');
   if (currentDetailId) openDetail(currentDetailId);
@@ -1968,6 +2650,12 @@ async function initCloud() {
     setTimeout(() => openDetail(id), 60);
   }
   if (online) setupRealtime();
+  // 访客：取回自己在这台设备上写过的信（含站长回信）；站长：拉收件箱未读数
+  if (online) {
+    if (isAdmin) loadOwnerLetters();
+    else loadMyLetters(true);
+  }
+  renderLetterUI();
 }
 
 /* ------------------------------- boot ------------------------------- */
@@ -2043,7 +2731,10 @@ function boot() {
   // export small debug hook
   window.__richang = {
     get posts() { return allPosts(); },
-    openDetail, openCompose, openLogin,
+    openDetail, openCompose, openLogin, openLetter: openLetterModal, cfGo, cfStep,
+    get letters() { return { token: letterToken, mine: myLetters, owner: ownerLetters, admin: cloudEnabled && isAdmin }; },
+    get identity() { return { visitor: myVisitor, name: guestName }; },
+    get cf() { return { index: cfIndex, total: cfShown.length, active: cfActiveId }; },
     get state() { return { todayMood, mode, filterMood }; },
     get cloud() {
       return { enabled: cloudEnabled, admin: isAdmin, realtimeReady, posts: cloudPosts.length, comments: cloudComments.length, notes: cloudNotes.length, reactions: cloudReactions.length };

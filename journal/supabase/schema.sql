@@ -4,8 +4,8 @@
 --  在哪里执行：Supabase Dashboard → SQL Editor → New query → 粘贴全文 → Run
 --
 --  它会创建：
---    · 5 张业务表：posts（日常）/ comments（评论）/ notes（留言便签）/
---      reactions（喜欢）/ site_profile（站长资料）
+--    · 6 张业务表：posts（日常）/ comments（评论）/ notes（留言便签）/
+--      reactions（喜欢）/ site_profile（站长资料）/ letters（私密来信）
 --    · 1 张权限表：admins（站长名单，只允许通过 is_owner() 间接查询）
 --    · 行级安全策略 RLS：
 --        所有人（含未登录访客）可读；
@@ -65,23 +65,40 @@ create table if not exists public.posts (
 create index if not exists posts_date_idx on public.posts (date desc);
 
 -- 1.2 评论（post_id 故意不设外键：示例日常只存在于前端，也要允许被评论）
+--     visitor：本机随机访客标识（v-xxxx，不带个人信息），用于识别「同一个人」，
+--     方便评论时询问是否沿用上次的名字、将来问卷防重复。
 create table if not exists public.comments (
   id         uuid primary key default gen_random_uuid(),
   post_id    text not null,
   name       text not null default '匿名' check (char_length(btrim(name)) between 1 and 40),
   body       text not null check (char_length(btrim(body)) between 1 and 1000),
+  visitor    text not null default '' check (char_length(visitor) <= 80),
   created_at timestamptz not null default now()
 );
 create index if not exists comments_post_idx on public.comments (post_id, created_at);
 
--- 1.3 留言墙便签
+-- 1.3 留言墙便签（visitor 含义同上）
 create table if not exists public.notes (
   id         uuid primary key default gen_random_uuid(),
   name       text not null default '匿名' check (char_length(btrim(name)) between 1 and 40),
   text       text not null check (char_length(btrim(text)) between 1 and 300),
+  visitor    text not null default '' check (char_length(visitor) <= 80),
   created_at timestamptz not null default now()
 );
 create index if not exists notes_created_idx on public.notes (created_at desc);
+
+-- 1.3b 老库补列：已经建过 comments / notes 的项目，重复执行本节即可加上 visitor
+alter table public.comments add column if not exists visitor text not null default '';
+alter table public.notes    add column if not exists visitor text not null default '';
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'comments_visitor_len') then
+    alter table public.comments add constraint comments_visitor_len check (char_length(visitor) <= 80);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'notes_visitor_len') then
+    alter table public.notes add constraint notes_visitor_len check (char_length(visitor) <= 80);
+  end if;
+end $$;
 
 -- 1.4 喜欢（同一访客对同一则只算一次）
 create table if not exists public.reactions (
@@ -110,7 +127,7 @@ insert into public.site_profile (id, name, en, city, bio, tagline, email, since,
 values (
   1, '小满', 'XIAOMAN', '杭州',
   '住在城市边缘的普通人。白天和代码打交道，傍晚散步，偶尔做饭。在这里收留一些容易被忘记的小事。',
-  '把平凡的日子，过成一种天气。', 'hello@example.com', '2026',
+  '把平凡的日子，过成一种天气。', '2633257829@qq.com', '2026',
   '[
     {"label": "正在读", "value": "《我与地坛》· 史铁生"},
     {"label": "正在听", "value": "坂本龙一《Merry Christmas Mr. Lawrence》"},
@@ -260,6 +277,100 @@ create policy "photos: owner update" on storage.objects
 drop policy if exists "photos: owner delete" on storage.objects;
 create policy "photos: owner delete" on storage.objects
   for delete to authenticated using (bucket_id = 'photos' and public.is_owner());
+
+-- ---------------------------------------------------------------------------
+-- 6. 私密留言（给 OneDoi 写信 · letters）
+--    只有站长和写信的那位访客本人能看到；不公开、不出现在留言墙。
+--    不建任何表级 policy：所有读写都走下面的 security definer 函数，
+--    这样 anon key 无法枚举 token，也读不到别人的信。
+--    前端拿到的凭据：每台设备一份随机 token（l-xxxx），只存在本机。
+-- ---------------------------------------------------------------------------
+create table if not exists public.letters (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null default '匿名' check (char_length(btrim(name)) between 1 and 40),
+  body       text not null check (char_length(btrim(body)) between 1 and 1000),
+  contact    text not null default '' check (char_length(contact) <= 120),
+  token      text not null check (char_length(token) between 16 and 80),
+  reply      text not null default '',
+  replied_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists letters_token_idx on public.letters (token, created_at desc);
+create index if not exists letters_created_idx on public.letters (created_at desc);
+
+alter table public.letters enable row level security;
+-- 不给 anon / authenticated 任何表权限，也不建 policy：只能经下面的函数访问
+revoke all on public.letters from anon, authenticated;
+grant all on public.letters to service_role;
+
+-- 6.1 访客寄出一封私密留言
+create or replace function public.send_letter(p_name text, p_body text, p_contact text, p_token text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare r record;
+begin
+  if p_token is null or char_length(p_token) < 16 then raise exception '缺少访客标识'; end if;
+  if p_body is null or char_length(btrim(p_body)) < 1 then raise exception '留言内容不能为空'; end if;
+  insert into public.letters(name, body, contact, token)
+  values (coalesce(nullif(btrim(p_name), ''), '匿名'), btrim(p_body), coalesce(btrim(p_contact), ''), p_token)
+  returning id, name, body, contact, reply, created_at into r;
+  return jsonb_build_object('id', r.id, 'name', r.name, 'body', r.body, 'contact', r.contact, 'reply', r.reply, 'createdAt', r.created_at);
+end $$;
+
+-- 6.2 访客回看「我写过的信」（凭本机 token，看不到别人的）
+create or replace function public.my_letters(p_token text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb;
+begin
+  if p_token is null or char_length(p_token) < 16 then return '[]'::jsonb; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'body', l.body, 'contact', l.contact, 'reply', l.reply, 'repliedAt', l.replied_at, 'createdAt', l.created_at) order by l.created_at asc), '[]'::jsonb)
+    into out from public.letters l where l.token = p_token;
+  return out;
+end $$;
+
+-- 6.3 站长收件箱（不是站长直接 42501）
+create or replace function public.owner_letters()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare out jsonb;
+begin
+  if not public.is_owner() then raise exception '只有站长可以查看私密留言' using errcode = '42501'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'body', l.body, 'contact', l.contact, 'reply', l.reply, 'repliedAt', l.replied_at, 'createdAt', l.created_at) order by l.created_at desc), '[]'::jsonb)
+    into out from public.letters l;
+  return out;
+end $$;
+
+-- 6.4 站长回信（传空字符串即撤回回信）
+create or replace function public.reply_letter(p_id uuid, p_reply text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare r record;
+begin
+  if not public.is_owner() then raise exception '只有站长可以回信' using errcode = '42501'; end if;
+  update public.letters
+     set reply = coalesce(btrim(p_reply), ''),
+         replied_at = case when length(coalesce(btrim(p_reply), '')) > 0 then now() else null end
+   where id = p_id
+   returning id, reply, replied_at into r;
+  if r.id is null then raise exception '这封信不存在'; end if;
+  return jsonb_build_object('id', r.id, 'reply', r.reply, 'repliedAt', r.replied_at);
+end $$;
+
+-- 6.5 站长删除私密留言
+create or replace function public.delete_letter(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_owner() then raise exception '只有站长可以删除私密留言' using errcode = '42501'; end if;
+  delete from public.letters where id = p_id;
+end $$;
+
+revoke all on function public.send_letter(text, text, text, text) from public;
+revoke all on function public.my_letters(text) from public;
+revoke all on function public.owner_letters() from public;
+revoke all on function public.reply_letter(uuid, text) from public;
+revoke all on function public.delete_letter(uuid) from public;
+grant execute on function public.send_letter(text, text, text, text) to anon, authenticated;
+grant execute on function public.my_letters(text) to anon, authenticated;
+grant execute on function public.owner_letters() to anon, authenticated;
+grant execute on function public.reply_letter(uuid, text) to anon, authenticated;
+grant execute on function public.delete_letter(uuid) to anon, authenticated;
 
 -- ============================================================================
 --  执行完之后（必须手动做，SQL 无法替你创建登录账号）：

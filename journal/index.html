@@ -7,7 +7,7 @@
   <meta name="description" content="OneDoi的日长 SOLARLOG：一个把日常过成天气的个人气象站。记录生活、照片、心情与那些容易被忘记的小事。" />
   <meta name="theme-color" content="#F2EDE3" />
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/style.css?v=10" />
+  <link rel="stylesheet" href="css/style.css?v=11" />
 </head>
 <body class="booting">
 
@@ -195,7 +195,7 @@
                 <p class="profile-bio" id="profileBio">住在城市边缘的普通人。白天和代码打交道，傍晚散步，偶尔做饭。在这里收留一些容易被忘记的小事。</p>
                 <div class="profile-actions">
                   <button class="text-link" id="editProfileBtn" type="button">编辑我的资料 <span>↗</span></button>
-                  <a class="text-link" id="profileMail" href="mailto:hello@example.com">给我写信 <span>↗</span></a>
+                  <button class="text-link" id="profileMail" type="button" title="私密留言，或者写 Email 给我">给我写信 <span>↗</span></button>
                 </div>
               </div>
             </div>
@@ -262,7 +262,29 @@
 
         <div class="filters reveal" id="moodFilters" role="group" aria-label="按心情筛选"></div>
 
-        <div class="feed" id="feed"></div>
+        <!-- Cover Flow 放映厅：iPod 式翻页看日子 -->
+        <div class="cf reveal" id="coverflow">
+          <div class="cf-top">
+            <span class="cf-label"><i></i>SOLARLOG · 日子放映中</span>
+            <span class="cf-count"><b id="cfIndex">01</b><em>/</em><span id="cfTotal">07</span></span>
+            <span class="cf-hint">← → 翻页 · 也可以拖动</span>
+          </div>
+          <div class="cf-stage" id="cfStage">
+            <div class="cf-track" id="feed"></div>
+          </div>
+          <div class="cf-bottom">
+            <div class="cf-meta">
+              <span class="mono-label" id="cfMeta">NO.07 · 2026.12.20 · 晴</span>
+              <span class="cf-sub" id="cfSub"></span>
+            </div>
+            <div class="cf-nav">
+              <button type="button" class="cf-arrow" id="cfPrev" aria-label="上一则" title="上一则 ←">←</button>
+              <div class="cf-dots" id="cfDots" role="tablist" aria-label="翻页"></div>
+              <button type="button" class="cf-arrow" id="cfNext" aria-label="下一则" title="下一则 →">→</button>
+              <button type="button" class="cf-open" id="cfOpen">读这一则 <span>↗</span></button>
+            </div>
+          </div>
+        </div>
         <p class="feed-empty" id="feedEmpty" data-copy="journalEmpty" hidden>这一种天气里，还没有故事。</p>
 
         <div class="journal-more reveal">
@@ -415,10 +437,16 @@
     <div class="modal-backdrop" data-close="detailModal"></div>
     <div class="sheet reader-sheet" role="dialog" aria-modal="true" aria-label="日常详情">
       <div class="reader-progress" aria-hidden="true"><i id="readerProgress"></i></div>
-      <button class="icon-btn sheet-close reader-close" type="button" data-close="detailModal" aria-label="关闭">
+      <button class="icon-btn sheet-close reader-close" type="button" data-close="detailModal" aria-label="合上这一页">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        <span>合上 · ESC</span>
       </button>
       <div class="reader" id="detailContent"></div>
+      <div class="book-bar" id="bookBar" hidden>
+        <button type="button" class="book-btn" id="bookPrev" aria-label="翻到更新的一则">← 较新</button>
+        <span class="book-pager" id="bookPage">01 / 07</span>
+        <button type="button" class="book-btn" id="bookNext" aria-label="翻到更早的一则">较早 →</button>
+      </div>
     </div>
   </div>
 
@@ -587,10 +615,102 @@
     </div>
   </div>
 
+  <!-- ============================== LETTER MODAL ============================== -->
+  <div class="modal" id="letterModal" aria-hidden="true">
+    <div class="modal-backdrop" data-close="letterModal"></div>
+    <div class="sheet letter-sheet" role="dialog" aria-modal="true" aria-labelledby="letterTitle">
+      <header class="sheet-head">
+        <div>
+          <p class="mono-label">WRITE TO ONEDOI · 给我写信</p>
+          <h2 id="letterTitle">选一种方式，把话递给我</h2>
+        </div>
+        <button class="icon-btn sheet-close" type="button" data-close="letterModal" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+
+      <div class="letter-tabs" id="letterTabs" hidden>
+        <button type="button" class="letter-tab is-active" data-letter-tab="write">写一封信</button>
+        <button type="button" class="letter-tab" data-letter-tab="inbox">私密留言收件箱 <b id="letterInboxBadge">0</b></button>
+      </div>
+
+      <div class="letter-write" id="letterWrite">
+        <div class="letter-choices" id="letterChoices">
+          <button type="button" class="letter-choice letter-choice-private" data-letter-mode="private">
+            <span class="lc-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.4"/><path d="M8 10.5V7.6a4 4 0 0 1 8 0v2.9"/><circle cx="12" cy="15.5" r="1.3" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <span class="lc-body">
+              <span class="lc-tag">PRIVATE · 只有你和 OneDoi 能看到</span>
+              <strong>给我私密留言</strong>
+              <em>不公开、不出现在留言墙。这封信只有你和我看得到，我的回信也只有你能在这台设备上读到。</em>
+            </span>
+            <span class="lc-go" aria-hidden="true">→</span>
+          </button>
+
+          <a class="letter-choice letter-choice-mail" id="letterMailChoice" href="mailto:2633257829@qq.com">
+            <span class="lc-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="13" rx="2.4"/><path d="M4.5 7.5l7.5 5.6 7.5-5.6"/></svg>
+            </span>
+            <span class="lc-body">
+              <span class="lc-tag">EMAIL · 想写长一点、带附件的话</span>
+              <strong>给我写 Email</strong>
+              <em>我的邮箱是 <b id="letterMailText">2633257829@qq.com</b>，点这里直接打开邮件，或复制下来慢慢写。</em>
+            </span>
+            <span class="lc-go" aria-hidden="true">↗</span>
+          </a>
+          <div class="letter-mail-row">
+            <span class="letter-mail-addr">2633257829@qq.com</span>
+            <a class="btn btn-ink btn-sm" id="letterMailOpen" href="mailto:2633257829@qq.com">打开邮件 <span>↗</span></a>
+            <button class="btn btn-ghost btn-sm" id="letterMailCopy" type="button">复制邮箱</button>
+          </div>
+        </div>
+
+        <div class="letter-pane" id="letterPrivatePane" hidden>
+          <button class="letter-back" type="button" data-letter-back>← 换一种写信方式</button>
+          <p class="letter-privacy-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.4"/><path d="M8 10.5V7.6a4 4 0 0 1 8 0v2.9"/></svg>
+            <span><b>只有你和 OneDoi 能看到。</b>不公开、不出现在留言墙，也不会被其他访客读到。回信只会出现在这台设备上，换设备或清理浏览器缓存后需要重新写信。</span>
+          </p>
+          <form class="letter-form" id="letterForm" autocomplete="off">
+            <div class="field-row">
+              <div class="field"><label for="letterName">怎么称呼你</label><input id="letterName" type="text" maxlength="40" placeholder="匿名也可以" /></div>
+              <div class="field"><label for="letterContact">联系方式 <span>· 可选，方便我回信</span></label><input id="letterContact" type="text" maxlength="120" placeholder="邮箱 / 微信 / 微博…" /></div>
+            </div>
+            <div class="field">
+              <label for="letterBody">想说的话</label>
+              <textarea id="letterBody" rows="5" maxlength="1000" placeholder="想说什么都可以：一句近况、一个建议、一件只想让我知道的小事……" required></textarea>
+              <div class="letter-count"><span id="letterCount">0</span> / 1000</div>
+            </div>
+            <p class="letter-error" id="letterError" role="alert" hidden></p>
+            <div class="compose-actions">
+              <button class="btn btn-ghost" type="button" data-letter-back>再想想</button>
+              <button class="btn btn-primary" type="submit" id="letterSend">悄悄递给他 <span>↗</span></button>
+            </div>
+          </form>
+          <p class="letter-sent" id="letterSent" hidden></p>
+          <div class="letter-mine" id="letterMine">
+            <div class="letter-mine-head"><span class="mono-label">MY LETTERS · 我写过的信</span><span class="letter-mine-hint">只有这台设备能取回</span></div>
+            <div class="letter-mine-list" id="letterMineList"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="letter-inbox" id="letterInbox" hidden>
+        <div class="letter-inbox-head">
+          <span class="mono-label">OWNER INBOX · 私密留言收件箱</span>
+          <span class="letter-inbox-count" id="letterInboxCount">0 封</span>
+          <button type="button" class="text-link letter-inbox-refresh" id="letterInboxRefresh">刷新 ↻</button>
+        </div>
+        <div class="letter-inbox-list" id="letterInboxList"></div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="cursor" id="cursor" aria-hidden="true"><span class="cursor-label" id="cursorLabel"></span></div>
 
   <script src="cloud-config.js"></script>
-  <script src="js/app.js?v=10"></script>
+  <script src="js/app.js?v=11"></script>
 </body>
 </html>

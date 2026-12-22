@@ -109,7 +109,7 @@ export const DEFAULT_PROFILE = {
   bio: '住在城市边缘的普通人。白天和代码打交道，傍晚散步，偶尔做饭。在这里收留一些容易被忘记的小事。',
   tagline: '把平凡的日子，过成一种天气。',
   since: '2026',
-  email: 'hello@example.com',
+  email: '2633257829@qq.com',
   now: [
     { label: '正在读', value: '《我与地坛》· 史铁生' },
     { label: '正在听', value: '坂本龙一《Merry Christmas Mr. Lawrence》' },
