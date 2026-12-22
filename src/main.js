@@ -1077,15 +1077,16 @@ function compressGalleryPhoto(file) {
     const img = new Image();
     img.onload = () => {
       try {
-        const max = 1400;
+        const max = 2000;
         const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
         const w = Math.max(1, Math.round(img.naturalWidth * scale)), h = Math.max(1, Math.round(img.naturalHeight * scale));
         const c = document.createElement('canvas'); c.width = w; c.height = h;
         const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high';
         ctx.fillStyle = '#f2ede3'; ctx.fillRect(0, 0, w, h);
         ctx.drawImage(img, 0, 0, w, h);
-        let data = c.toDataURL('image/jpeg', 0.82);
-        if (data.length > 900000) data = c.toDataURL('image/jpeg', 0.68);
+        let data = c.toDataURL('image/jpeg', 0.9);
+        if (data.length > 1400000) data = c.toDataURL('image/jpeg', 0.82);
+        if (data.length > 1400000) data = c.toDataURL('image/jpeg', 0.74);
         resolve(data);
       } catch (e) { resolve(null); }
       finally { URL.revokeObjectURL(url); }
@@ -1149,6 +1150,47 @@ async function handleGalleryFiles(fileList) {
 }
 let galleryUrlPreviewSeq = 0;
 let galleryUrlTimer = null;
+let galleryAutoUrl = '';
+async function copyGalleryLink(text) {
+  const url = String(text || '').trim();
+  if (!url) return false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(url); return true; }
+  } catch (e) { /* fallback below */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch (e) { return false; }
+}
+async function handleGalleryUrlAutoFile(file) {
+  if (!file) return;
+  const autoBtn = $('#galleryUrlAutoBtn'), status = $('#galleryUrlAutoStatus'), copyBtn = $('#galleryUrlCopyBtn');
+  if (!cloudEnabled || !isAdmin) { toast('自动生成直链需要站长登录并开启云端'); return; }
+  if (autoBtn) { autoBtn.disabled = true; autoBtn.textContent = '正在上传并生成直链…'; }
+  try {
+    const isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name || '');
+    if (isGif && file.size > MAX_GIF_MB * 1024 * 1024) { toast(`动图「${file.name}」超过 ${MAX_GIF_MB}MB 了`); return; }
+    const payload = isGif ? file : await compressGalleryPhoto(file);
+    if (!payload) { toast('这张照片处理失败了，换一张试试'); return; }
+    const url = await uploadMedia(payload, `gallery/link-${Date.now().toString(36)}`);
+    galleryAutoUrl = url;
+    const input = $('#galleryUrlInput');
+    if (input) input.value = url;
+    previewGalleryUrl();
+    if (copyBtn) copyBtn.hidden = false;
+    if (status) { status.hidden = false; status.textContent = '已上传并生成直链，可复制拿去用，或点「放进相册」直接显示。'; }
+    toast('直链已生成并填好，点「放进相册」就能显示');
+  } catch (err) {
+    toast(err && err.message ? err.message : '生成直链失败，稍后再试');
+  } finally {
+    if (autoBtn) { autoBtn.disabled = false; autoBtn.textContent = '上传照片，自动生成直链'; }
+    const fi = $('#galleryUrlFileInput'); if (fi) fi.value = '';
+  }
+}
 function parseGalleryUrl(raw) {
   const text = String(raw || '').trim();
   if (!text) return null;
@@ -1206,6 +1248,10 @@ async function handleGalleryUrlSubmit(e) {
     if (input) input.value = '';
     if (cap) cap.value = '';
     const box = $('#galleryUrlPreview'); if (box) { box.hidden = true; box.innerHTML = ''; box.classList.remove('is-bad'); }
+    galleryAutoUrl = '';
+    const cpBtn = $('#galleryUrlCopyBtn'), st = $('#galleryUrlAutoStatus');
+    if (cpBtn) cpBtn.hidden = true;
+    if (st) { st.hidden = true; st.textContent = ''; }
     toast('已放进相册 · 直接显示，点开可放大');
     const first = $('#galleryWall .gal-item');
     if (first) first.animate([{ transform: 'translateY(-14px) scale(1.05)', opacity: 0 }, { opacity: 1 }], { duration: 460, easing: 'cubic-bezier(0.22,1,0.36,1)' });
@@ -1216,10 +1262,14 @@ async function handleGalleryUrlSubmit(e) {
 }
 function wireGalleryEvents() {
   const gi = $('#galleryInput');
-  $('#galleryAddBtn')?.addEventListener('click', () => { if (!canManage()) return; gi?.click(); });
+  $('#galleryAddBtn')?.addEventListener('click', () => { if (!canManage()) return; openModal('galleryChooseModal'); });
   gi?.addEventListener('change', async () => { const fs = [...(gi.files || [])]; gi.value = ''; await handleGalleryFiles(fs); });
-  $('#galleryUrlBtn')?.addEventListener('click', () => {
-    if (!canManage()) return;
+  $('#galleryChooseUpload')?.addEventListener('click', () => {
+    closeModal('galleryChooseModal');
+    gi?.click();
+  });
+  $('#galleryChooseUrl')?.addEventListener('click', () => {
+    closeModal('galleryChooseModal');
     openModal('galleryUrlModal');
     setTimeout(() => { $('#galleryUrlInput')?.focus(); }, 320);
   });
@@ -1228,7 +1278,23 @@ function wireGalleryEvents() {
     galleryUrlTimer = setTimeout(previewGalleryUrl, 260);
   });
   $('#galleryUrlForm')?.addEventListener('submit', handleGalleryUrlSubmit);
+  $('#galleryUrlAutoBtn')?.addEventListener('click', () => { $('#galleryUrlFileInput')?.click(); });
+  $('#galleryUrlFileInput')?.addEventListener('change', async () => {
+    const fi = $('#galleryUrlFileInput');
+    const f = fi && fi.files && fi.files[0];
+    await handleGalleryUrlAutoFile(f);
+  });
+  $('#galleryUrlCopyBtn')?.addEventListener('click', async () => {
+    const url = galleryAutoUrl || ($('#galleryUrlInput') && $('#galleryUrlInput').value);
+    toast(await copyGalleryLink(url) ? '直链已复制，可直接发到别处显示' : '复制失败，请手动选中链接复制');
+  });
   $('#galleryWall')?.addEventListener('click', async (e) => {
+    const cp = e.target.closest('[data-copy-gallery]');
+    if (cp) {
+      e.stopPropagation();
+      toast(await copyGalleryLink(cp.dataset.copyGallery) ? '图片直链已复制' : '复制失败，请手动复制图片地址');
+      return;
+    }
     const del = e.target.closest('[data-del-gallery]');
     if (del) {
       e.stopPropagation();
@@ -1411,7 +1477,7 @@ function renderGallery() {
         ${pic}
         <figcaption class="gal-cap"><span>${esc(g.caption || '')}</span><em>${esc(whisperDate({ createdAt: g.createdAt || g.created_at }))}</em></figcaption>
         ${type === 'gif' ? '<span class="gal-tag" aria-hidden="true">GIF</span>' : ''}
-        ${admin ? `<button type="button" class="gal-del" data-del-gallery="${esc(g.id)}" aria-label="从相册移除">移除 ×</button>` : ''}
+        ${admin ? `<button type="button" class="gal-copy" data-copy-gallery="${esc(g.url)}" aria-label="复制图片直链">复制直链</button><button type="button" class="gal-del" data-del-gallery="${esc(g.id)}" aria-label="从相册移除">移除 ×</button>` : ''}
       </div>
     </figure>`;
   }).join('');
