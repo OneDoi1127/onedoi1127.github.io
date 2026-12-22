@@ -5,17 +5,18 @@
  *        保证能拿到最新版本，弱网/断网时也能打开上次的页面。
  *  约定：单一缓存名，不清理历史缓存，不触碰任何站点文件。
  * ========================================================================== */
-const CACHE = 'onedoi-pages-v18';
-const V = '18';
+const CACHE = 'onedoi-pages-v19';
+const V = '19';
 // 首屏关键资源：安装时顺手预取（失败不阻塞安装）
 const WARM = [
   'index.html?v=' + V,
   'css/style.css?v=' + V,
   'css/effects.css?v=' + V,
   'js/bundle.min.js?v=' + V,
-  'assets/fonts/TikTokSans.subset.woff2',
-  'assets/fonts/GeistMono.subset.woff2',
-  'assets/fonts/DepartureMono-Regular.subset.woff2',
+  'js/scene.chunk.js?v=' + V,
+  'assets/fonts/TikTokSans.tiny.woff2',
+  'assets/fonts/GeistMono.tiny.woff2',
+  'assets/fonts/DepartureMono-Regular.tiny.woff2',
   'assets/models/hello.moq.glb',
   'assets/models/cursor.glb',
 ];
