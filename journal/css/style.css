@@ -1522,3 +1522,60 @@ html[data-mode="night"] .note::before { opacity: 0.85; }
 @media (prefers-reduced-motion: reduce) {
   .hero-title em { background-position: 0 0; }
 }
+
+/* -------------------------- boot curtain (playful) -------------------------- */
+.boot-curtain {
+  position: fixed; inset: 0; z-index: 9999;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  background: var(--paper, #f2ede3);
+  transition: opacity .55s ease, visibility .55s;
+}
+body:not(.booting) .boot-curtain { opacity: 0; visibility: hidden; pointer-events: none; }
+.boot-sun { position: relative; width: 40px; height: 40px; }
+.boot-sun i {
+  position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; margin: -3px;
+  border-radius: 999px; background: var(--accent, #ef6a2e);
+  transform-origin: 3px 3px;
+  animation: boot-spin 1.2s linear infinite;
+}
+.boot-sun i:nth-child(1) { transform: rotate(0deg) translateX(18px) scale(1.5); opacity: 1; }
+.boot-sun i:nth-child(2) { transform: rotate(45deg) translateX(18px); animation-delay: -.15s; }
+.boot-sun i:nth-child(3) { transform: rotate(90deg) translateX(18px); animation-delay: -.3s; }
+.boot-sun i:nth-child(4) { transform: rotate(135deg) translateX(18px) scale(1.3); animation-delay: -.45s; }
+.boot-sun i:nth-child(5) { transform: rotate(180deg) translateX(18px); animation-delay: -.6s; }
+.boot-sun i:nth-child(6) { transform: rotate(225deg) translateX(18px); animation-delay: -.75s; }
+.boot-sun i:nth-child(7) { transform: rotate(270deg) translateX(18px) scale(1.2); animation-delay: -.9s; }
+.boot-sun i:nth-child(8) { transform: rotate(315deg) translateX(18px); animation-delay: -1.05s; }
+@keyframes boot-spin { to { transform: rotate(360deg) translateX(18px); } }
+.boot-title { font-family: var(--font-cn); font-weight: 800; font-size: 22px; letter-spacing: .04em; color: var(--ink); }
+.boot-quip { font-family: var(--font-cn); font-size: 13px; color: var(--ink-2); min-height: 1.4em; transition: opacity .2s ease; }
+@media (prefers-reduced-motion: reduce) { .boot-sun i { animation: none; } }
+
+/* -------------------------- avatar / about extras -------------------------- */
+.avatar-stamp { overflow: hidden; }
+.avatar-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; z-index: 2; }
+.avatar-edit { display: flex; align-items: center; gap: 14px; }
+.avatar-preview {
+  width: 64px; height: 64px; flex-shrink: 0; border-radius: 50%;
+  background: var(--lime, var(--accent-soft)); color: #0a0a0a;
+  display: grid; place-items: center; font-family: var(--font-cn); font-weight: 800; font-size: 26px;
+  overflow: hidden; border: 2px solid var(--line);
+}
+.avatar-preview img { width: 100%; height: 100%; object-fit: cover; }
+.avatar-edit-actions { display: flex; flex-direction: column; gap: 7px; flex: 1; min-width: 0; align-items: flex-start; }
+.avatar-edit-actions .btn { cursor: pointer; }
+.avatar-edit-actions input[type="text"] {
+  width: 100%; background: color-mix(in srgb, var(--card) 55%, transparent);
+  border: 1px solid var(--line); border-radius: 11px; padding: 8px 11px; font-size: 13px; color: var(--ink); outline: none;
+}
+.switch-field { display: flex; align-items: flex-start; gap: 10px; font-family: var(--font-cn); font-size: 13.5px; color: var(--ink); cursor: pointer; margin: 2px 0 14px; }
+.switch-field input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--ink); flex-shrink: 0; }
+.switch-field small { display: block; font-size: 11.5px; color: var(--ink-2); margin-top: 3px; }
+.about-story { margin-top: 14px; }
+.about-story .mono-label { margin-bottom: 10px; }
+.about-story p { font-size: 13.5px; line-height: 1.9; color: var(--ink-2); margin-bottom: 10px; }
+.about-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.about-chips span {
+  font-family: var(--font-cn); font-size: 12px; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--lime) 12%, transparent); color: var(--ink);
+}

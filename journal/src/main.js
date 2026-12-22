@@ -5,7 +5,7 @@ import { WeatherScene } from './weather.js';
 import { Ambience } from './audio.js';
 import {
   cloudEnabled, fetchAll, getSession, signIn, signOut, checkOwner,
-  uploadPhoto, createPost, removePost, addComment, removeComment,
+  uploadPhoto, uploadAvatar, createPost, removePost, addComment, removeComment,
   addNote, removeNote, addReaction, saveProfile, subscribe,
   mapPost, mapComment, mapNote, mapReaction,
 } from './cloud.js';
@@ -59,6 +59,8 @@ let cloudNotes = [];
 let cloudReactions = [];
 let isAdmin = false;
 let realtimeReady = false;
+let cloudLoading = cloudEnabled; // 云端首次拉取中：此时点卡片先记下，加载完自动打开
+let pendingDetailId = null;
 let lastOwnCommentId = null;
 let lastOwnNoteId = null;
 let localComments = load(LS.comments, []);
@@ -119,7 +121,8 @@ function shortNow() { const b = bjNow(); return `${pad2(b.m)}.${pad2(b.d)} · ${
 
 /* ------------------------------- posts merge ------------------------------- */
 function allPosts() {
-  const samples = SAMPLE_POSTS.filter((p) => !hiddenIds.includes(p.id));
+  const hideSamples = samplesHiddenGlobally();
+  const samples = hideSamples ? [] : SAMPLE_POSTS.filter((p) => !hiddenIds.includes(p.id));
   const mine = cloudEnabled ? cloudPosts : userPosts;
   return [...mine, ...samples].sort((a, b) => (new Date(b.date) - new Date(a.date)) || String(b.id).localeCompare(String(a.id)));
 }
@@ -258,7 +261,7 @@ function renderTicker() {
     `<span class="ticker-item">把平凡的日子，过成一种天气。</span>`,
     ...posts.slice(0, 4).map((p) => { const d = postDateInfo(p.date); return `<span class="ticker-item">${d.md} · ${esc(p.title)}</span>`; }),
     `<span class="ticker-item">已经收留了 ${posts.length} 则日常</span>`,
-    ...(profile.now || []).slice(0, 2).map((n) => `<span class="ticker-item">${esc(n.label)}：${esc(n.value)}</span>`),
+    ...nowUserItems().slice(0, 2).map((n) => `<span class="ticker-item">${esc(n.label)}：${esc(n.value)}</span>`),
   ];
   const group = `<div class="ticker-group">${items.join('')}</div>`;
   track.innerHTML = group + group;
@@ -419,6 +422,57 @@ function renderMoodStats() {
 }
 
 /* ------------------------------- profile, now, notes ------------------------------- */
+// 头像与「隐藏示例」开关存进 now 数组里的特殊项（__ 前缀），无需改数据库结构。
+// 这些项不会显示在「最近在做的事」里。
+function nowMeta(key) {
+  const item = (profile.now || []).find((n) => n && n.label === `__${key}`);
+  return item ? item.value : '';
+}
+function setNowMeta(key, value) {
+  const list = (profile.now || []).filter((n) => !(n && n.label === `__${key}`));
+  if (value !== '' && value != null) list.push({ label: `__${key}`, value: String(value) });
+  profile.now = list;
+}
+function nowUserItems() {
+  return (profile.now || []).filter((n) => !(n && n.label && n.label.startsWith('__')));
+}
+function samplesHiddenGlobally() { return nowMeta('hideSamples') === '1'; }
+
+// ---- avatar staging (pending until 保存资料) ----
+let avatarPendingFile = null;
+let avatarPendingUrl = '';
+function fileToAvatarDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('读取图片失败'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('图片无法解析'));
+      img.onload = () => {
+        const size = 320;
+        const canvas = document.createElement('canvas');
+        canvas.width = size; canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2, sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        resolve(canvas.toDataURL('image/jpeg', 0.86));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+function renderAvatarPreview() {
+  const box = $('#avatarPreview');
+  if (!box) return;
+  const url = avatarPendingUrl || nowMeta('avatarUrl');
+  const text = ($('#setAvatarText')?.value || '').trim() || nowMeta('avatarText') || (profile.name || '满').slice(0, 1);
+  box.innerHTML = url
+    ? `<img src="${esc(url)}" alt="头像预览" />`
+    : `<span>${esc(text)}</span>`;
+}
+
 function renderProfile() {
   const set = (sel, text) => { const el = $(sel); if (el) el.textContent = text; };
   set('#profileName', profile.name || '小满');
@@ -429,16 +483,29 @@ function renderProfile() {
   set('#footerName', profile.name || '小满');
   set('#footerCity', profile.city || '地球');
   const initialEl = $('#avatarInitial');
-  if (initialEl) {
-    const nm = (profile.name || '满').trim();
-    const isLatin = /^[A-Za-z]/.test(nm);
-    initialEl.textContent = isLatin ? nm[0].toUpperCase() : nm[0];
-    initialEl.classList.toggle('initial-en', isLatin);
+  const avatarImg = $('#avatarImg');
+  const avatarUrl = nowMeta('avatarUrl');
+  const avatarText = nowMeta('avatarText');
+  if (avatarUrl && avatarImg) {
+    avatarImg.src = avatarUrl;
+    avatarImg.hidden = false;
+    if (initialEl) initialEl.hidden = true;
+  } else {
+    if (avatarImg) { avatarImg.hidden = true; avatarImg.removeAttribute('src'); }
+    if (initialEl) {
+      initialEl.hidden = false;
+      const nm = (avatarText || profile.name || '满').trim();
+      const isLatin = /^[A-Za-z]/.test(nm);
+      initialEl.textContent = isLatin ? nm[0].toUpperCase() : (avatarText || nm[0]);
+      initialEl.classList.toggle('initial-en', isLatin);
+    }
   }
   const mail = $('#profileMail');
   if (mail) mail.href = `mailto:${profile.email || 'hello@example.com'}`;
   const now = $('#nowList');
-  if (now) now.innerHTML = (profile.now || []).map((n) => `<div><dt>${esc(n.label)}</dt><dd>${esc(n.value)}</dd></div>`).join('');
+  if (now) now.innerHTML = nowUserItems().map((n) => `<div><dt>${esc(n.label)}</dt><dd>${esc(n.value)}</dd></div>`).join('');
+  // 如果没有可显示的「最近在做的事」，给一句温柔的占位
+  if (now && !nowUserItems().length) now.innerHTML = '<div><dt>最近</dt><dd>还在发呆，很快就有新鲜事啦。</dd></div>';
   document.title = `${profile.name || '小满'} · OneDoi的日长 SOLARLOG — ${profile.tagline || '把平凡的日子，过成一种天气'}`;
   renderTicker();
 }
@@ -637,7 +704,14 @@ async function onDeleteComment(id) {
 function openDetail(id) {
   const posts = allPosts();
   const idx = posts.findIndex((p) => p.id === id);
-  if (idx < 0) return;
+  if (idx < 0) {
+    // 云端还在加载：记下来，等数据到了自动打开（修复「要点几次才打开」）
+    if (cloudLoading && cloudEnabled) {
+      pendingDetailId = id;
+      toast('这篇日子正在从云里取出来，稍等一下…');
+    }
+    return;
+  }
   const p = posts[idx];
   const m = moodOf(p);
   const d = postDateInfo(p.date);
@@ -677,7 +751,7 @@ function openDetail(id) {
         </div>
         <div class="reader-tools">
           <button type="button" class="like-btn${liked ? ' is-liked' : ''}" id="likeBtn" aria-pressed="${liked}" title="喜欢这一则">♡ 喜欢 <b>${lCount}</b></button>
-          ${canDelete ? `<button type="button" class="reader-del" id="detailDelete">${p.sample ? '隐藏这则示例' : '删除这则日常'}</button>` : ''}
+          ${canDelete ? `<button type="button" class="reader-del" id="detailDelete">${p.sample ? (cloudEnabled && isAdmin ? '移除全部示例（全站）' : '隐藏这则示例') : '删除这则日常'}</button>` : ''}
         </div>
       </div>
       <section class="reader-comments" id="readerComments" aria-label="评论">
@@ -717,13 +791,17 @@ async function deletePost(id) {
       return;
     }
     if (p.sample) {
-      const ok = window.confirm('隐藏这则示例日常？只影响当前这台设备。');
+      const ok = window.confirm('移除全部内置示例日常？移除后，所有访客都只会看到你真实发布的日子（你自己发布的内容不受影响）。');
       if (!ok) return;
-      hiddenIds.push(id);
-      try { save(LS.hidden, hiddenIds); } catch (e) { /* ignore */ }
+      setNowMeta('hideSamples', '1');
+      const next = { ...profile, now: profile.now };
+      try {
+        const saved = await saveProfile(next);
+        profile = { ...DEFAULT_PROFILE, ...(saved || next) };
+      } catch (e) { /* 本地也立即生效 */ }
       closeModal('detailModal');
       renderPostsUI(false);
-      toast('已隐藏这则示例');
+      toast('已移除全部示例，全站只显示真实日常');
       return;
     }
     const ok = window.confirm('确定删除这则日常吗？所有访客都会同时看到它消失，且无法恢复。');
@@ -993,7 +1071,11 @@ function openSettings() {
   $('#setEmail').value = profile.email || '';
   $('#setBio').value = profile.bio || '';
   $('#setTagline').value = profile.tagline || '';
-  renderNowEditor(profile.now || []);
+  renderNowEditor(nowUserItems());
+  // 头像 / 隐藏示例开关的回填
+  const avTxt = $('#setAvatarText'); if (avTxt) avTxt.value = nowMeta('avatarText') || '';
+  const hide = $('#setHideSamples'); if (hide) hide.checked = samplesHiddenGlobally();
+  renderAvatarPreview();
   openModal('settingsModal');
 }
 
@@ -1301,6 +1383,24 @@ function initEvents() {
 
   // profile settings
   $('#editProfileBtn')?.addEventListener('click', () => { if (canManage()) openSettings(); });
+  $('#avatarInput')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      avatarPendingFile = file;
+      avatarPendingUrl = await fileToAvatarDataUrl(file);
+      renderAvatarPreview();
+      toast('头像已选好，点「保存资料」生效');
+    } catch (err) { toast(err && err.message ? err.message : '这张图片读不了，换一张试试'); }
+  });
+  $('#avatarClear')?.addEventListener('click', () => {
+    avatarPendingFile = null; avatarPendingUrl = '';
+    setNowMeta('avatarUrl', '');
+    const inp = $('#avatarInput'); if (inp) inp.value = '';
+    renderAvatarPreview();
+    toast('已清除头像图片，记得点保存资料');
+  });
+  $('#setAvatarText')?.addEventListener('input', renderAvatarPreview);
   $('#setNowAdd')?.addEventListener('click', () => {
     const items = collectNowEditor();
     items.push({ label: '', value: '' });
@@ -1328,6 +1428,24 @@ function initEvents() {
       tagline: $('#setTagline').value.trim() || DEFAULT_PROFILE.tagline,
       now: collectNowEditor(),
     };
+    // 头像：新上传的图片优先，其次文字/emoji
+    if (avatarPendingUrl) setNowMeta('avatarUrl', avatarPendingUrl);
+    setNowMeta('avatarText', ($('#setAvatarText')?.value || '').trim().slice(0, 8));
+    setNowMeta('hideSamples', $('#setHideSamples')?.checked ? '1' : '');
+    next.now = profile.now;
+    if (cloudEnabled && avatarPendingFile) {
+      const btn = e.target.querySelector('button[type="submit"]');
+      const label = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = '正在上传头像…'; }
+      try {
+        avatarPendingUrl = await uploadAvatar(await fileToAvatarDataUrl(avatarPendingFile));
+        setNowMeta('avatarUrl', avatarPendingUrl);
+        next.now = profile.now;
+      } catch (err) {
+        toast(err && err.message ? err.message : '头像上传失败，资料仍会保存');
+      }
+      if (btn) { btn.disabled = false; btn.textContent = label || '保存资料'; }
+    }
     if (cloudEnabled) {
       const btn = e.target.querySelector('button[type="submit"]');
       const label = btn ? btn.textContent : '';
@@ -1335,7 +1453,8 @@ function initEvents() {
       try {
         const saved = await saveProfile(next);
         profile = { ...DEFAULT_PROFILE, ...(saved || next) };
-        renderProfile();
+        avatarPendingUrl = ''; avatarPendingFile = null;
+        renderProfile(); renderPostsUI(false);
         closeModal('settingsModal');
         toast('资料已更新，所有访客都会看到');
       } catch (err) {
@@ -1345,7 +1464,11 @@ function initEvents() {
       }
       return;
     }
+    if (avatarPendingFile) {
+      try { avatarPendingUrl = await fileToAvatarDataUrl(avatarPendingFile); setNowMeta('avatarUrl', avatarPendingUrl); next.now = profile.now; } catch (e) { /* ignore */ }
+    }
     profile = next;
+    avatarPendingUrl = ''; avatarPendingFile = null;
     try { save(LS.profile, next); } catch (err) { /* ignore */ }
     renderProfile();
     closeModal('settingsModal');
@@ -1585,16 +1708,52 @@ async function initCloud() {
       if (!isAdmin) await signOut();
     }
   } catch (err) { isAdmin = false; }
+  cloudLoading = false;
   updateAdminUI();
   renderProfile();
   renderPostsUI(false);
   renderNotes();
   if (currentDetailId && $('#detailModal')?.classList.contains('open')) openDetail(currentDetailId);
+  if (pendingDetailId) {
+    const id = pendingDetailId;
+    pendingDetailId = null;
+    setTimeout(() => openDetail(id), 60);
+  }
   if (online) setupRealtime();
 }
 
 /* ------------------------------- boot ------------------------------- */
+function releaseBootCurtain() {
+  const quip = $('#bootQuip');
+  if (window.__bootQuipTimer) { clearInterval(window.__bootQuipTimer); window.__bootQuipTimer = 0; }
+  if (quip) quip.style.opacity = '1';
+  document.body.classList.remove('booting');
+}
+
+function startBootCurtain() {
+  const quip = $('#bootQuip');
+  const QUIPS = [
+    '正在给天气充电…',
+    '正在把日子晒太阳，别急 ☀️',
+    '贴纸们在排队入场…',
+    '正在翻两年前的草稿箱，马上就好',
+    '好日子值得等两秒',
+  ];
+  let i = 0;
+  if (quip) {
+    window.__bootQuipTimer = setInterval(() => {
+      quip.style.opacity = '0';
+      setTimeout(() => { i = (i + 1) % QUIPS.length; quip.textContent = QUIPS[i]; quip.style.opacity = '1'; }, 180);
+    }, 620);
+  }
+  // 首屏立即呈现，不等云端；云端是后台异步加载，绝不阻塞
+  setTimeout(releaseBootCurtain, 520);
+  // 极端情况兜底：2 秒后无论如何放行
+  setTimeout(releaseBootCurtain, 2000);
+}
+
 function boot() {
+  startBootCurtain();
   document.documentElement.dataset.mode = mode;
   $('meta[name="theme-color"]')?.setAttribute('content', mode === 'night' ? '#11130f' : '#f2ede3');
   // accent for current mood

@@ -154,6 +154,21 @@ export async function uploadPhoto(dataUrl, postId) {
   return data.publicUrl;
 }
 
+export async function uploadAvatar(dataUrl) {
+  const sb = getClient();
+  const res = await fetch(dataUrl);
+  const blob = await res.blob();
+  const path = `avatar/owner.jpg`;
+  const { error } = await sb.storage.from('photos').upload(path, blob, {
+    contentType: 'image/jpeg',
+    upsert: true,
+    cacheControl: '3600',
+  });
+  if (error) fail('头像上传失败', error);
+  const { data } = sb.storage.from('photos').getPublicUrl(path);
+  return data.publicUrl;
+}
+
 /* -------------------------------- posts -------------------------------- */
 export async function createPost(post) {
   const sb = getClient();

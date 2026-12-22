@@ -24628,6 +24628,8 @@
   var clamp3 = (v, a, b) => Math.min(b, Math.max(a, v));
   var pad4 = (n) => String(Math.round(n)).padStart(4, "0");
   var prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var isTouch = window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+  var bootBudget = prefersReduced ? 150 : isTouch ? 620 : 1250;
   function buildGridOverlay() {
     const overlay = $("#gridOverlay");
     if (!overlay) return;
@@ -25184,6 +25186,26 @@
     window.addEventListener("scroll", onScrollFrame, { passive: true });
     onScrollFrame();
     const fill = $("#loaderFill");
+    const quip = $("#loaderQuip");
+    const QUIPS = [
+      "\u6B63\u5728\u628A\u592A\u9633\u88C5\u8FDB\u6D4F\u89C8\u5668\u2026",
+      "\u6B63\u5728\u7ED9\u8D34\u7EB8\u6392\u961F\uFF0C\u522B\u63D2\u961F\u54E6",
+      "\u9A6C\u4E0A\u5C31\u597D\uFF0C\u5929\u7A7A\u8FD8\u5728\u8C03\u8272",
+      "\u6B63\u5728\u5524\u9192 Hello\uFF0C\u5B83\u6709\u70B9\u8D77\u5E8A\u6C14",
+      "\u597D\u4E1C\u897F\u503C\u5F97\u7B49\u4E24\u79D2\uFF0C\u6BD4\u5982\u8FD9\u4E2A\u7F51\u7AD9"
+    ];
+    let quipIdx = 0;
+    const quipTimer = quip ? setInterval(() => {
+      quip.style.opacity = "0";
+      setTimeout(() => {
+        quipIdx = (quipIdx + 1) % QUIPS.length;
+        quip.textContent = QUIPS[quipIdx];
+        quip.style.opacity = "1";
+      }, 220);
+    }, 700) : 0;
+    const stopQuips = () => {
+      if (quipTimer) clearInterval(quipTimer);
+    };
     const started = performance.now();
     let progress = 0;
     let loaderStop = false;
@@ -25200,12 +25222,13 @@
       loaderRaf = requestAnimationFrame(tick);
     };
     loaderRaf = requestAnimationFrame(tick);
-    const minDelay = new Promise((res) => setTimeout(res, prefersReduced ? 150 : 1250));
+    const minDelay = new Promise((res) => setTimeout(res, bootBudget));
     Promise.all([stage ? stage.ready.catch(() => false) : Promise.resolve(false), minDelay]).then(() => {
       if (fill) fill.style.width = "100%";
       setTimeout(() => {
         loaderStop = true;
         cancelAnimationFrame(loaderRaf);
+        stopQuips();
         document.body.classList.remove("loading");
         document.body.classList.add("loaded");
         measure();
@@ -25216,6 +25239,7 @@
     const releaseLoader = () => {
       loaderStop = true;
       cancelAnimationFrame(loaderRaf);
+      stopQuips();
       document.body.classList.remove("loading");
       document.body.classList.add("loaded");
       measure();
@@ -25224,7 +25248,7 @@
     };
     setTimeout(() => {
       if (!document.body.classList.contains("loaded")) releaseLoader();
-    }, 2500);
+    }, isTouch ? 1400 : 2200);
     let raf = 0;
     let sampleFrames = 0, sampleStart = 0, lastNow = 0, lastStageTime = 0;
     let stageVisible = true;
@@ -25278,7 +25302,7 @@
     document.body.classList.remove("loading");
     document.body.classList.add("loaded");
   }
-  setTimeout(hardRelease, 2600);
+  setTimeout(hardRelease, isTouch ? 1800 : 2600);
   function safeBoot() {
     try {
       boot();
