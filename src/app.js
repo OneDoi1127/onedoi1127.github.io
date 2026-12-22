@@ -210,9 +210,9 @@ function setMenu(open) {
 /* ------------------------------- manifesto ------------------------------- */
 const MANIFEST_STAGES = ['primary', 'primary', 'secondary', 'secondary', 'notes', 'notes', 'end', 'end'];
 const LINE_SETS = {
-  primary: ['Innovate', 'with', 'purpose'],
-  secondary: ['Innovate', 'with a', 'human touch'],
-  end: ['Future-first', 'always'],
+  primary: ['TBD'],
+  secondary: ['TBD'],
+  end: ['TBD'],
 };
 const ENERGY = [1.0, 1.05, 1.15, 1.2, 1.25, 1.3, 1.45, 1.52];
 const SPEED = [1.0, 1.08, 1.15, 1.22, 1.28, 1.34, 1.5, 1.58];

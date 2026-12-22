@@ -415,6 +415,9 @@ body.menu-open .mobile-menu { transform: translateY(0); visibility: visible; }
 body.loaded .hero-systems, body.loaded .hero-intro { opacity: 1; transform: none; }
 body.loaded .hero-systems { transition-delay: 0.45s; }
 body.loaded .hero-intro { transition-delay: 0.55s; }
+.hero-intro .intro-en, .hero-intro .intro-zh { display: block; }
+.hero-intro .intro-en { margin-bottom: 8px; }
+.hero-intro .intro-zh { opacity: 0.78; line-height: 1.55; }
 body.loaded .hero-design .line:nth-child(1) > span { transform: none; opacity: 1; transition-delay: 0.35s; }
 body.loaded .hero-design .line:nth-child(2) > span { transform: none; opacity: 1; transition-delay: 0.45s; }
 
