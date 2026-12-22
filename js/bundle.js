@@ -25213,14 +25213,18 @@
         onScrollFrame();
       }, prefersReduced ? 20 : 280);
     });
-    setTimeout(() => {
+    const releaseLoader = () => {
       loaderStop = true;
       cancelAnimationFrame(loaderRaf);
-      if (!document.body.classList.contains("loaded")) {
-        document.body.classList.remove("loading");
-        document.body.classList.add("loaded");
-      }
-    }, 6500);
+      document.body.classList.remove("loading");
+      document.body.classList.add("loaded");
+      measure();
+      if (updateCurl && updateCurl.measure) updateCurl.measure();
+      onScrollFrame();
+    };
+    setTimeout(() => {
+      if (!document.body.classList.contains("loaded")) releaseLoader();
+    }, 2500);
     let raf = 0;
     let sampleFrames = 0, sampleStart = 0, lastNow = 0, lastStageTime = 0;
     let stageVisible = true;
@@ -25270,6 +25274,19 @@
     raf = requestAnimationFrame(loop);
     void raf;
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
-  else boot();
+  function hardRelease() {
+    document.body.classList.remove("loading");
+    document.body.classList.add("loaded");
+  }
+  setTimeout(hardRelease, 2600);
+  function safeBoot() {
+    try {
+      boot();
+    } catch (e) {
+      console.warn("boot failed, releasing loader anyway", e);
+      hardRelease();
+    }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", safeBoot);
+  else safeBoot();
 })();
