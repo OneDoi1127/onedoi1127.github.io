@@ -46,7 +46,28 @@ function fail(prefix, error) {
 }
 
 /* ------------------------------ row mappers ------------------------------ */
+function normMedia(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((m) => m && typeof m === 'object' && m.url)
+    .map((m) => ({
+      url: String(m.url),
+      type: m.type === 'video' || m.type === 'audio' ? m.type : (m.type === 'gif' ? 'gif' : 'image'),
+      poster: m.poster ? String(m.poster) : '',
+      name: m.name ? String(m.name) : '',
+    }));
+}
+function normMusic(obj) {
+  if (!obj || typeof obj !== 'object') return null;
+  const title = String(obj.title || '').trim();
+  const artist = String(obj.artist || '').trim();
+  const url = String(obj.url || '').trim();
+  if (!title && !artist && !url) return null;
+  return { title, artist, url, cover: obj.cover ? String(obj.cover) : '' };
+}
 export function mapPost(row) {
+  const media = normMedia(row.media);
+  const music = normMusic(row.music);
   return {
     id: row.id,
     title: row.title,
@@ -55,6 +76,8 @@ export function mapPost(row) {
     place: row.place || '日常',
     date: row.date,
     img: row.img || '',
+    media,
+    music,
     colors: Array.isArray(row.colors) ? row.colors : [],
     size: row.size || 'md',
     sample: Boolean(row.sample),
@@ -77,18 +100,59 @@ function mapProfile(row) {
     email: row.email, since: row.since, now: Array.isArray(row.now) ? row.now : [],
   };
 }
+export function mapWhisper(row) {
+  return {
+    id: row.id,
+    text: row.text || '',
+    tone: Number.isFinite(Number(row.tone)) ? Math.max(0, Math.min(4, Number(row.tone))) : 0,
+    mood: row.mood || '',
+    sample: Boolean(row.sample),
+    createdAt: row.created_at || row.createdAt || new Date().toISOString(),
+    cloud: true,
+  };
+}
+export function mapGalleryItem(row) {
+  const type = row.type === 'video' || row.type === 'gif' ? row.type : 'image';
+  return {
+    id: row.id,
+    url: row.url || '',
+    type,
+    poster: row.poster || '',
+    caption: row.caption || '',
+    sample: Boolean(row.sample),
+    createdAt: row.created_at || row.createdAt || new Date().toISOString(),
+    cloud: true,
+  };
+}
+function missingTable(error) {
+  const code = (error && error.code) || '';
+  const msg = (error && error.message) || '';
+  return code === '42P01' || code === 'PGRST205' || /does not exist|Could not find the table|schema cache/i.test(msg);
+}
+function missingColumn(error) {
+  const msg = (error && error.message) || '';
+  return /media|music/i.test(msg);
+}
 
 /* -------------------------------- reads -------------------------------- */
+const POST_COLS = 'id,title,body,mood,place,date,img,colors,size,sample';
+const POST_COLS_FULL = `${POST_COLS},media,music`;
+
 export async function fetchAll() {
   const sb = getClient();
   const [posts, reactions, profile] = await Promise.all([
-    sb.from('posts').select('id,title,body,mood,place,date,img,colors,size,sample').order('date', { ascending: false }),
+    sb.from('posts').select(POST_COLS_FULL).order('date', { ascending: false }),
     sb.from('reactions').select('id,post_id,visitor'),
     sb.from('site_profile').select('*').eq('id', 1).maybeSingle(),
   ]);
   let comments = await sb.from('comments').select('id,post_id,name,body,visitor,created_at').order('created_at', { ascending: true });
   let notes = await sb.from('notes').select('id,name,text,visitor,created_at').order('created_at', { ascending: false }).limit(150);
-  if (posts.error) fail('读取动态失败', posts.error);
+  // 老库还没加 media / music 列：退回旧查询，不影响任何功能
+  let postsList = posts;
+  if (postsList.error && missingColumn(postsList.error)) {
+    postsList = await sb.from('posts').select(POST_COLS).order('date', { ascending: false });
+  }
+  if (postsList.error) fail('读取动态失败', postsList.error);
   // 老库还没加 visitor 列：退回旧查询，不影响任何功能
   if (comments.error && /visitor/i.test(comments.error.message || '')) {
     comments = await sb.from('comments').select('id,post_id,name,body,created_at').order('created_at', { ascending: true });
@@ -100,12 +164,25 @@ export async function fetchAll() {
   if (notes.error) fail('读取留言失败', notes.error);
   if (reactions.error) fail('读取喜欢失败', reactions.error);
   if (profile.error) fail('读取资料失败', profile.error);
+
+  // 碎碎念 / 相册：表还没建时不报错，返回 null（前端认出「未启用」→ 用本机 / 内置示例）
+  let whispers = null;
+  let gallery = null;
+  const wq = await sb.from('whispers').select('id,text,tone,mood,created_at').order('created_at', { ascending: false }).limit(120);
+  if (!wq.error) whispers = (wq.data || []).map(mapWhisper);
+  else if (!missingTable(wq.error)) console.warn('[solarlog] whispers load failed', wq.error.message);
+  const gq = await sb.from('gallery').select('id,url,type,poster,caption,created_at').order('created_at', { ascending: false }).limit(60);
+  if (!gq.error) gallery = (gq.data || []).map(mapGalleryItem);
+  else if (!missingTable(gq.error)) console.warn('[solarlog] gallery load failed', gq.error.message);
+
   return {
-    posts: (posts.data || []).map(mapPost),
+    posts: (postsList.data || []).map(mapPost),
     comments: (comments.data || []).map(mapComment),
     notes: (notes.data || []).map(mapNote),
     reactions: (reactions.data || []).map(mapReaction),
     profile: mapProfile(profile.data),
+    whispers,
+    gallery,
   };
 }
 
@@ -146,19 +223,45 @@ export async function checkOwner() {
 }
 
 /* ------------------------------- storage ------------------------------- */
-export async function uploadPhoto(dataUrl, postId) {
+const EXT_BY_TYPE = {
+  'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif',
+  'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'video/ogg': 'ogv',
+  'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac',
+  'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/webm': 'weba',
+};
+function friendlyUploadError(error) {
+  const msg = (error && error.message) || '';
+  if (/mime type|not supported|invalid_mime/i.test(msg)) return '这个文件类型还不支持上传（需要先在云端放开图片 / 动图 / 视频 / 音频的上传限制）';
+  if (/too large|exceeded|maximum allowed size|file_size_limit/i.test(msg)) return '这个文件太大了（超出云端单文件大小上限），可以压缩一下再传';
+  if (/bucket|not found/i.test(msg)) return '云端相册还没就绪（需要先建好 photos 存储桶）';
+  return '文件上传失败';
+}
+/* 通用上传：接受 File / Blob / dataURL，按 MIME 自动定扩展名与 contentType；
+ * pathHint 形如 posts/u-xxx/0、music/u-xxx、gallery/g-xxx —— 返回公开 URL。
+ * 注意：photos 桶的 allowed_mime_types 必须包含对应类型（见 supabase/schema.sql 第 5 节）。 */
+export async function uploadMedia(input, pathHint) {
   const sb = getClient();
-  const res = await fetch(dataUrl);
-  const blob = await res.blob();
-  const path = `posts/${postId}.jpg`;
+  let blob = input;
+  if (typeof input === 'string') {
+    const res = await fetch(input);
+    blob = await res.blob();
+  }
+  const mime = (blob && blob.type) || 'application/octet-stream';
+  const ext = EXT_BY_TYPE[mime] || (mime.startsWith('video/') ? 'mp4' : (mime.startsWith('audio/') ? 'mp3' : 'jpg'));
+  const contentType = mime === 'application/octet-stream' ? (ext === 'jpg' ? 'image/jpeg' : 'application/octet-stream') : mime;
+  const path = `${pathHint}.${ext}`;
   const { error } = await sb.storage.from('photos').upload(path, blob, {
-    contentType: 'image/jpeg',
+    contentType,
     upsert: true,
     cacheControl: '31536000',
   });
-  if (error) fail('照片上传失败', error);
+  if (error) fail(friendlyUploadError(error), error);
   const { data } = sb.storage.from('photos').getPublicUrl(path);
   return data.publicUrl;
+}
+
+export async function uploadPhoto(dataUrl, postId) {
+  return uploadMedia(dataUrl, `posts/${postId}`);
 }
 
 export async function uploadAvatar(dataUrl) {
@@ -176,10 +279,22 @@ export async function uploadAvatar(dataUrl) {
   return data.publicUrl;
 }
 
+const STORAGE_MARKER = '/storage/v1/object/public/photos/';
+function storagePathOf(url) {
+  if (!url || typeof url !== 'string') return '';
+  const i = url.indexOf(STORAGE_MARKER);
+  return i < 0 ? '' : url.slice(i + STORAGE_MARKER.length);
+}
+async function removeStorageUrls(sb, urls) {
+  const paths = [...new Set(urls.map(storagePathOf).filter(Boolean))];
+  if (!paths.length) return;
+  try { await sb.storage.from('photos').remove(paths); } catch (e) { /* ignore */ }
+}
+
 /* -------------------------------- posts -------------------------------- */
 export async function createPost(post) {
   const sb = getClient();
-  const { data, error } = await sb.from('posts').insert({
+  const base = {
     id: post.id,
     title: post.title,
     body: post.body,
@@ -190,7 +305,15 @@ export async function createPost(post) {
     colors: post.colors || [],
     size: post.size || 'md',
     sample: false,
-  }).select('id,title,body,mood,place,date,img,colors,size,sample').single();
+  };
+  const extra = {};
+  if (Array.isArray(post.media) && post.media.length) extra.media = post.media;
+  if (post.music && typeof post.music === 'object') extra.music = post.music;
+  let { data, error } = await sb.from('posts').insert({ ...base, ...extra }).select(POST_COLS_FULL).single();
+  // 老库还没加 media / music 列：丢掉新字段再插入一次，正文照常发布
+  if (error && missingColumn(error)) {
+    ({ data, error } = await sb.from('posts').insert(base).select(POST_COLS).single());
+  }
   if (error) fail('发布失败', error);
   return mapPost(data);
 }
@@ -200,19 +323,63 @@ export async function removePost(id) {
   // 评论 / 喜欢没有外键级联（示例日常只存在于前端，也要允许被评论），按 post_id 一起清掉（只有站长有删除权限）
   await sb.from('comments').delete().eq('post_id', id);
   await sb.from('reactions').delete().eq('post_id', id);
-  let img = '';
+  let urls = [];
   try {
-    const { data: row } = await sb.from('posts').select('img').eq('id', id).maybeSingle();
-    img = (row && row.img) || '';
+    let { data: row, error } = await sb.from('posts').select('img,media,music').eq('id', id).maybeSingle();
+    if (error && missingColumn(error)) {
+      ({ data: row } = await sb.from('posts').select('img').eq('id', id).maybeSingle());
+    }
+    if (row) {
+      urls.push(row.img);
+      normMedia(row.media).forEach((m) => urls.push(m.url, m.poster));
+      const mu = normMusic(row.music);
+      if (mu) urls.push(mu.url, mu.cover);
+    }
   } catch (e) { /* ignore */ }
   const { error } = await sb.from('posts').delete().eq('id', id);
   if (error) fail('删除失败', error);
-  // 顺手清掉这张日常在 Storage 里的照片（public URL 形如 .../storage/v1/object/public/photos/posts/xxx.jpg）
-  const marker = '/storage/v1/object/public/photos/';
-  if (img.includes(marker)) {
-    const path = img.slice(img.indexOf(marker) + marker.length);
-    try { await sb.storage.from('photos').remove([path]); } catch (e) { /* ignore */ }
-  }
+  // 顺手清掉这一则日常在 Storage 里的照片 / 视频 / 音乐（public URL 形如 .../storage/v1/object/public/photos/posts/xxx.jpg）
+  await removeStorageUrls(sb, urls.filter(Boolean));
+}
+
+/* ------------------------------ whispers ------------------------------ */
+export async function addWhisper({ text, tone, mood }) {
+  const sb = getClient();
+  const row = { text, tone: Number.isFinite(Number(tone)) ? Math.max(0, Math.min(4, Number(tone))) : 0, mood: mood || '' };
+  const { data, error } = await sb.from('whispers').insert(row).select('id,text,tone,mood,created_at').single();
+  if (error) fail(missingTable(error) ? '云端还没启用碎碎念（需要先执行最新的 schema.sql）' : '碎碎念没贴上', error);
+  return mapWhisper(data);
+}
+export async function removeWhisper(id) {
+  const sb = getClient();
+  const { error } = await sb.from('whispers').delete().eq('id', id);
+  if (error) fail('撕下碎碎念失败', error);
+}
+
+/* ------------------------------- gallery ------------------------------- */
+export async function addGalleryItem({ url, type, poster, caption }) {
+  const sb = getClient();
+  const row = {
+    url,
+    type: type === 'video' || type === 'gif' ? type : 'image',
+    poster: poster || '',
+    caption: String(caption || '').slice(0, 80),
+  };
+  const { data, error } = await sb.from('gallery')
+    .insert(row).select('id,url,type,poster,caption,created_at').single();
+  if (error) fail(missingTable(error) ? '云端还没启用相册（需要先执行最新的 schema.sql）' : '相册存入失败', error);
+  return mapGalleryItem(data);
+}
+export async function removeGalleryItem(id) {
+  const sb = getClient();
+  let urls = [];
+  try {
+    const { data: row } = await sb.from('gallery').select('url,poster').eq('id', id).maybeSingle();
+    if (row) urls = [row.url, row.poster].filter(Boolean);
+  } catch (e) { /* ignore */ }
+  const { error } = await sb.from('gallery').delete().eq('id', id);
+  if (error) fail('删除相册项失败', error);
+  await removeStorageUrls(sb, urls);
 }
 
 /* ------------------------------- comments ------------------------------- */
@@ -371,6 +538,8 @@ export function subscribe(handlers = {}) {
   bind('notes', handlers.notes);
   bind('reactions', handlers.reactions);
   bind('site_profile', handlers.profile);
+  bind('whispers', handlers.whispers);
+  bind('gallery', handlers.gallery);
   channel.subscribe((status) => {
     if (handlers.status) { try { handlers.status(status); } catch (e) { /* ignore */ } }
   });

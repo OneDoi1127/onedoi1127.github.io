@@ -7,7 +7,7 @@
   <meta name="description" content="OneDoi的日长 SOLARLOG：一个把日常过成天气的个人气象站。记录生活、照片、心情与那些容易被忘记的小事。" />
   <meta name="theme-color" content="#F2EDE3" />
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/style.css?v=11" />
+  <link rel="stylesheet" href="css/style.css?v=12" />
 </head>
 <body class="booting">
 
@@ -39,6 +39,8 @@
       <a href="#about" data-nav="about">关于<sup>ABOUT</sup></a>
       <a href="#today" data-nav="today" class="is-active">此刻<sup>NOW</sup></a>
       <a href="#journal" data-nav="journal">日子<sup>DAYS</sup></a>
+      <a href="#whispers" data-nav="whispers">碎念<sup>NOTES</sup></a>
+      <a href="#gallery" data-nav="gallery">相册<sup>ALBUM</sup></a>
       <a href="#chroma" data-nav="chroma">光谱<sup>COLOR</sup></a>
     </nav>
 
@@ -68,7 +70,9 @@
       <a href="#about" data-menu-link><span>01</span>关于</a>
       <a href="#today" data-menu-link><span>02</span>此刻</a>
       <a href="#journal" data-menu-link><span>03</span>日子</a>
-      <a href="#chroma" data-menu-link><span>04</span>光谱</a>
+      <a href="#whispers" data-menu-link><span>04</span>碎碎念</a>
+      <a href="#gallery" data-menu-link><span>05</span>相册</a>
+      <a href="#chroma" data-menu-link><span>06</span>光谱</a>
     </nav>
     <div class="mobile-menu-foot">
       <button class="btn btn-primary" id="writeBtnMobile" type="button">写一则日常</button>
@@ -235,6 +239,64 @@
       </div>
     </section>
 
+    <!-- ============================== PERSONAL FILE / 立体个人档案夹 ============================== -->
+    <div class="file-wall" id="fileFold" data-reveal>
+      <div class="fw-lamp l1" aria-hidden="true"><i class="fw-cord"></i><i class="fw-shade"></i><i class="fw-bulb"></i><i class="fw-glow"></i></div>
+      <div class="fw-lamp l2" aria-hidden="true"><i class="fw-cord"></i><i class="fw-shade"></i><i class="fw-bulb"></i><i class="fw-glow"></i></div>
+      <div class="fw-lamp l3" aria-hidden="true"><i class="fw-cord"></i><i class="fw-shade"></i><i class="fw-bulb"></i><i class="fw-glow"></i></div>
+
+      <div class="fw-stage">
+        <div class="fw-clip" aria-hidden="true"><span class="fw-clip-top"></span><span class="fw-clip-base"></span></div>
+        <div class="fw-board" id="fileBoard" tabindex="0" role="group" aria-label="个人档案夹，点击翻开">
+          <!-- 封面：合上的剪贴板 -->
+          <div class="fw-cover" id="fileCover">
+            <span class="fw-tape t1" aria-hidden="true"></span>
+            <span class="fw-tape t2" aria-hidden="true"></span>
+            <div class="fw-cover-inner">
+              <p class="fw-kicker" id="fwKicker">PERSONAL FILE</p>
+              <p class="fw-sub" id="fwSub">A HUMAN IN PROGRESS</p>
+              <p class="fw-still" id="fwStill">still exploring.</p>
+            </div>
+            <span class="fw-stamp" aria-hidden="true"><b id="fwStamp">WORK IN<br />PROGRESS</b></span>
+            <p class="fw-flip-hint">点一下 · 翻开档案 <span aria-hidden="true">↗</span></p>
+          </div>
+          <!-- 展开：左右两页 -->
+          <div class="fw-spread" id="fileSpread" hidden>
+            <section class="fw-page fw-left">
+              <div class="fw-film" id="fwFilm" aria-hidden="true"></div>
+              <h4 class="fw-h" id="fwSkillsTitle">THINGS I CAN DO</h4>
+              <ol class="fw-skills" id="fwSkills"></ol>
+              <div class="fw-polaroid"><div class="fw-polaroid-img" id="fwPortrait"></div><p id="fwPolaroidCap">on my desk, 2026</p></div>
+              <span class="fw-taped" id="fwNote">慢慢来，比较快。</span>
+            </section>
+            <div class="fw-gutter" aria-hidden="true"></div>
+            <section class="fw-page fw-right">
+              <header class="fw-resume-head">
+                <div class="fw-avatar" id="fwAvatar"><span id="fwAvatarInitial">满</span><img id="fwAvatarImg" alt="" hidden /></div>
+                <div>
+                  <p class="fw-resume-kicker">INTERNSHIP EXPERIENCE · BASIC INFORMATION</p>
+                  <h3 id="fwName">小满 <em id="fwEn">XIAOMAN</em></h3>
+                  <p class="fw-meta" id="fwMeta">杭州 · 自 2026 年起记录</p>
+                </div>
+              </header>
+              <p class="fw-bio" id="fwBio"></p>
+              <dl class="fw-info" id="fwInfo"></dl>
+              <div class="fw-polaroid small"><div class="fw-polaroid-img sky" id="fwWelcomeImg"><span>WELCOME TO<br />MY LITTLE WORLD</span></div></div>
+              <div class="fw-pocket" id="fwPocket">
+                <p class="fw-pocket-kicker">WRITE TO ME</p>
+                <button type="button" class="fw-mail-btn" id="fwMailBtn">给我写信 <span>↗</span></button>
+                <button type="button" class="fw-mail-btn ghost" id="fwEditBtn">编辑档案 <span>↗</span></button>
+              </div>
+            </section>
+          </div>
+          <button type="button" class="fw-close" id="fileClose" aria-label="合上档案" hidden>合上 ×</button>
+        </div>
+        <div class="fw-banner" id="fwBanner" aria-hidden="true"><span id="fwQuote">把平凡的日子，过成一种天气。</span></div>
+      </div>
+    </div>
+
+    <div class="file-back" hidden></div>
+
     <!-- ============================== JOURNAL / 日子 ============================== -->
     <section class="journal" id="journal">
       <div class="container">
@@ -294,12 +356,72 @@
       </div>
     </section>
 
+    <!-- ============================== WHISPERS / 碎碎念便签墙 ============================== -->
+    <section class="whispers" id="whispers">
+      <div class="container">
+        <header class="sec-head reveal">
+          <div class="sec-title-wrap">
+            <p class="sec-label"><span>04</span> 碎碎念 / WHISPERS</p>
+            <h2 class="sec-title" data-copy="whispersTitle">碎碎念</h2>
+            <p class="sec-sub"><em data-copy="whispersSub">some small thoughts, pinned with tape.</em></p>
+          </div>
+          <div class="sec-tools">
+            <button class="chip-btn whisper-add-btn" id="whisperAddBtn" type="button" title="贴一张新的碎碎念">
+              <span class="wa-plus" aria-hidden="true">＋</span>
+              <span>贴一张碎碎念</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="whisper-stage reveal">
+          <form class="whisper-form" id="whisperForm" autocomplete="off" hidden>
+            <div class="whisper-form-top">
+              <span class="mono-label">NEW WHISPER · 一句话就好</span>
+              <span class="whisper-form-hint" data-copy="whispersHint">只存一句话，轻一点。所有人可见，实时更新。</span>
+            </div>
+            <textarea id="whisperText" rows="2" maxlength="140" placeholder="今天有什么想记下来的一句话……" aria-label="碎碎念内容" required></textarea>
+            <div class="whisper-form-row">
+              <div class="whisper-tones" id="whisperTones" role="group" aria-label="便签颜色与心情"></div>
+              <div class="whisper-form-actions">
+                <button class="btn btn-ghost btn-sm" type="button" id="whisperCancel">先不写了</button>
+                <button class="btn btn-ink btn-sm" type="submit" id="whisperSubmit">贴到墙上 <span>↗</span></button>
+              </div>
+            </div>
+          </form>
+          <div class="whisper-rail" id="whisperRail" role="list" aria-live="polite"></div>
+          <p class="whisper-empty" id="whisperEmpty" data-copy="whispersEmpty" hidden>还没有碎碎念。第一句话，写给今天吧。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== GALLERY / 最近相册 ============================== -->
+    <section class="gallery" id="gallery">
+      <div class="container">
+        <header class="sec-head reveal">
+          <div class="sec-title-wrap">
+            <p class="sec-label"><span>05</span> 相册 / GALLERY</p>
+            <h2 class="sec-title" data-copy="galleryTitle">最近相册</h2>
+            <p class="sec-sub"><em data-copy="gallerySub">recent frames — photos, gifs &amp; tiny videos.</em></p>
+          </div>
+          <div class="sec-tools">
+            <button class="chip-btn gallery-add-btn" id="galleryAddBtn" type="button" title="往相册里放一张照片 / 动图 / 视频">
+              <span class="wa-plus" aria-hidden="true">＋</span>
+              <span>放进相册</span>
+            </button>
+          </div>
+        </header>
+        <p class="gallery-hint" data-copy="galleryHint">照片、动图、视频都在这里；点开可以放大、播放声音。</p>
+        <div class="gallery-wall reveal" id="galleryWall" aria-live="polite"></div>
+        <p class="gallery-empty" id="galleryEmpty" data-copy="galleryEmpty" hidden>相册还空着。等下一个值得按快门的瞬间。</p>
+      </div>
+    </section>
+
     <!-- ============================== CHROMA / 光谱 ============================== -->
     <section class="chroma" id="chroma">
       <div class="container">
         <header class="sec-head sec-head-light reveal">
           <div class="sec-title-wrap">
-            <p class="sec-label"><span>03</span> 光谱 / CHROMA</p>
+            <p class="sec-label"><span>06</span> 光谱 / CHROMA</p>
             <h2 class="sec-title" data-copy="chromaTitle">日子有它自己的颜色。</h2>
             <p class="sec-sub"><em data-copy="chromaSub">every ordinary day leaves a little pigment behind.</em></p>
           </div>
@@ -369,18 +491,18 @@
 
       <form class="compose-form" id="composeForm" autocomplete="off">
         <div class="compose-fields">
-          <div class="upload-zone" id="dropzone" tabindex="0" role="button" aria-label="上传一张照片">
-            <input type="file" id="photoInput" accept="image/*" hidden />
+          <div class="upload-zone" id="dropzone" tabindex="0" role="button" aria-label="上传照片、动图或视频（可多选）">
+            <input type="file" id="photoInput" accept="image/*,video/*,.gif" multiple hidden />
             <div class="upload-empty" id="uploadEmpty">
               <span class="upload-ico" aria-hidden="true">
                 <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="9" width="36" height="30" rx="5"/><circle cx="17" cy="19" r="3.2"/><path d="M8 34l10.5-9 7.5 6.5 6-4.5L42 35"/></svg>
               </span>
-              <p><strong>放一张照片在这里</strong>，或点击选择</p>
-              <p class="upload-hint">JPG / PNG / WebP · 会自动压缩并提取三种颜色 · 也可以只写文字</p>
+              <p><strong>放照片、动图或视频在这里</strong>，或点击选择（可多选）</p>
+              <p class="upload-hint">JPG / PNG / WebP / GIF / MP4 / WebM · 照片会自动压缩并提取三种颜色 · 也可以只写文字</p>
             </div>
             <div class="upload-preview" id="uploadPreview" hidden>
-              <img id="uploadImg" alt="照片预览" />
-              <button class="upload-remove" id="uploadRemove" type="button" aria-label="移除照片">移除照片 ×</button>
+              <div class="media-grid" id="mediaGrid" aria-live="polite"></div>
+              <button class="upload-remove" id="uploadRemove" type="button" aria-label="清空全部媒体">清空全部 ×</button>
             </div>
           </div>
 
@@ -407,6 +529,32 @@
             <div class="field">
               <label for="postDate">时间</label>
               <input type="datetime-local" id="postDate" />
+            </div>
+          </div>
+
+          <div class="field field-music" id="musicField">
+            <label for="postMusic"><span data-copy="composeMusicLabel">此刻在听</span> <span>（可选 · 给这一则配一首歌）</span></label>
+            <div class="music-edit">
+              <div class="music-edit-cover" id="musicCoverBox" aria-hidden="true">
+                <span class="me-disc"></span>
+                <span class="me-note">♪</span>
+              </div>
+              <div class="music-edit-fields">
+                <input type="text" id="postMusic" maxlength="60" placeholder="歌名 · 歌手" data-copy-placeholder="composeMusicPlaceholder" />
+                <div class="music-edit-row">
+                  <label class="music-file-btn" for="musicFileInput">载入音频文件 <span>↑</span></label>
+                  <input type="file" id="musicFileInput" accept="audio/*" hidden />
+                  <span class="music-file-name" id="musicFileName">还没有选音频</span>
+                  <button type="button" class="music-clear" id="musicClear" hidden>移除 ×</button>
+                </div>
+                <input type="text" id="postMusicUrl" class="music-url-input" placeholder="或者粘贴一个音频直链 https://…（mp3 / m4a / ogg）" />
+                <p class="music-hint" data-copy="composeMusicHint">可以上传一段音频，或者粘贴一个音频直链；访客读到这一则时就能听到</p>
+              </div>
+            </div>
+            <div class="music-preview" id="musicPreview" hidden>
+              <span class="mp-disc" aria-hidden="true"><i></i></span>
+              <div class="mp-body"><span class="mp-title" id="musicPreviewTitle">歌名 · 歌手</span><span class="mp-sub">发布后，访客在阅读页里会看到一个黑胶播放器</span></div>
+              <audio id="musicPreviewAudio" preload="metadata"></audio>
             </div>
           </div>
         </div>
@@ -564,6 +712,19 @@
                 <div class="field"><label for="cp_moodJi_night">夜 · 忌</label><textarea id="cp_moodJi_night" data-copy-input="moodJi_night" rows="2"></textarea></div>
               </div>
             </div>
+            <div class="copy-group"><b>碎碎念 / 最近相册 / 配乐</b>
+              <div class="field"><label for="cp_whispersTitle">碎碎念 · 标题</label><input id="cp_whispersTitle" data-copy-input="whispersTitle" type="text" /></div>
+              <div class="field"><label for="cp_whispersSub">碎碎念 · 英文副标</label><input id="cp_whispersSub" data-copy-input="whispersSub" type="text" /></div>
+              <div class="field"><label for="cp_whispersHint">碎碎念 · 输入提示</label><input id="cp_whispersHint" data-copy-input="whispersHint" type="text" /></div>
+              <div class="field"><label for="cp_whispersEmpty">碎碎念 · 空状态</label><input id="cp_whispersEmpty" data-copy-input="whispersEmpty" type="text" /></div>
+              <div class="field"><label for="cp_galleryTitle">最近相册 · 标题</label><input id="cp_galleryTitle" data-copy-input="galleryTitle" type="text" /></div>
+              <div class="field"><label for="cp_gallerySub">最近相册 · 英文副标</label><input id="cp_gallerySub" data-copy-input="gallerySub" type="text" /></div>
+              <div class="field"><label for="cp_galleryHint">最近相册 · 提示</label><input id="cp_galleryHint" data-copy-input="galleryHint" type="text" /></div>
+              <div class="field"><label for="cp_galleryEmpty">最近相册 · 空状态</label><input id="cp_galleryEmpty" data-copy-input="galleryEmpty" type="text" /></div>
+              <div class="field"><label for="cp_composeMusicLabel">配乐 · 小标题</label><input id="cp_composeMusicLabel" data-copy-input="composeMusicLabel" type="text" /></div>
+              <div class="field"><label for="cp_composeMusicPlaceholder">配乐 · 输入占位</label><input id="cp_composeMusicPlaceholder" data-copy-input="composeMusicPlaceholder" type="text" /></div>
+              <div class="field"><label for="cp_composeMusicHint">配乐 · 说明</label><input id="cp_composeMusicHint" data-copy-input="composeMusicHint" type="text" /></div>
+            </div>
             <div class="copy-group"><b>留言墙 / 页脚</b>
               <div class="field"><label for="cp_notesTitle">留言墙标题</label><input id="cp_notesTitle" data-copy-input="notesTitle" type="text" /></div>
               <div class="field"><label for="cp_notesSub">留言墙提示</label><input id="cp_notesSub" data-copy-input="notesSub" type="text" /></div>
@@ -707,10 +868,65 @@
     </div>
   </div>
 
+  <!-- ============================== LIGHTBOX MODAL（相册灯箱 / 视频播放） ============================== -->
+  <div class="modal lightbox-modal" id="lightboxModal" aria-hidden="true">
+    <div class="modal-backdrop" data-close="lightboxModal"></div>
+    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="相册大图">
+      <button class="icon-btn lightbox-close" type="button" data-close="lightboxModal" aria-label="关闭大图">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <button class="lightbox-nav prev" id="lightboxPrev" type="button" aria-label="上一张">←</button>
+      <div class="lightbox-stage" id="lightboxStage"></div>
+      <button class="lightbox-nav next" id="lightboxNext" type="button" aria-label="下一张">→</button>
+      <div class="lightbox-foot"><span id="lightboxCap"></span><span class="mono-label" id="lightboxIdx">01 / 06</span></div>
+    </div>
+  </div>
+
+  <input type="file" id="galleryInput" accept="image/*,video/*,.gif" multiple hidden />
+
+  <!-- ============================== 编辑个人档案夹 MODAL ============================== -->
+  <div class="modal" id="fileModal" aria-hidden="true">
+    <div class="modal-backdrop" data-close="fileModal"></div>
+    <div class="sheet file-sheet" role="dialog" aria-modal="true" aria-labelledby="fileModalTitle">
+      <header class="sheet-head">
+        <div>
+          <p class="mono-label">PERSONAL FILE · 个人档案夹</p>
+          <h2 id="fileModalTitle">把档案改成你的样子</h2>
+        </div>
+        <button class="icon-btn sheet-close" type="button" data-close="fileModal" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <form class="file-form" id="fileForm" autocomplete="off">
+        <div class="field-row">
+          <div class="field"><label for="fileKickerInput">封面小标</label><input id="fileKickerInput" type="text" maxlength="28" /></div>
+          <div class="field"><label for="fileSubInput">副标</label><input id="fileSubInput" type="text" maxlength="32" /></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="fileStampInput">红色印章</label><input id="fileStampInput" type="text" maxlength="24" /></div>
+          <div class="field"><label for="fileStillInput">封面小字</label><input id="fileStillInput" type="text" maxlength="32" /></div>
+        </div>
+        <div class="field">
+          <label>我能做的事 <span>· 一行一条，格式：名称 | 一句补充（最多 6 条）</span></label>
+          <textarea id="fileSkillsInput" rows="5" maxlength="400" placeholder="Design Engineering | 把想法做成能点、能动的界面"></textarea>
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="fileNoteInput">纸条上的一句话</label><input id="fileNoteInput" type="text" maxlength="40" /></div>
+          <div class="field"><label for="fileQuoteInput">档案右下的横幅引言</label><input id="fileQuoteInput" type="text" maxlength="48" /></div>
+        </div>
+        <div class="field"><label for="fileWelcomeInput">拍立得上的字</label><input id="fileWelcomeInput" type="text" maxlength="40" /></div>
+        <div class="compose-actions">
+          <button class="btn btn-ghost" type="button" data-close="fileModal">取消</button>
+          <button class="btn btn-primary" type="submit" id="fileSaveBtn">保存档案</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="cursor" id="cursor" aria-hidden="true"><span class="cursor-label" id="cursorLabel"></span></div>
 
   <script src="cloud-config.js"></script>
-  <script src="js/app.js?v=11"></script>
+  <script src="js/app.js?v=12"></script>
 </body>
 </html>

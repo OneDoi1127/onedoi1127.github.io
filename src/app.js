@@ -4,6 +4,7 @@ import {
   SITE_GROUPS, DEFAULT_SITE, defaultForKey, mergeCopy, splitLines,
   loadLocalCopy, saveLocalCopy, applySiteCopy, linesHTML,
   fetchRemoteCopy, saveRemoteCopy, watchRemoteCopy,
+  fetchRemoteWhispers, fetchRemoteGallery,
   readSession, ensureFreshSession, checkOwner, ownerSignIn, ownerSignOut, cloudCfg,
 } from './site-store.js';
 
@@ -772,6 +773,120 @@ function initLoaderScene() {
   window.__wxDebug = { buildWeatherAdvice, wmoScene, WMO_LABEL };
 }
 
+/* --------------------- journal peek · 日长一角（碎碎念 / 相册） --------------------- */
+/* 主站不跑日长的 bundle：先用内置示例立刻出画面（首屏不空），随后用 anon key 读云端
+ * whispers / gallery 最新几条；如果日长表里还只有示例数据，就继续用本地示例图，
+ * 保证主站上的缩略图始终能显示（云端示例图路径在日长目录下，主站相对路径取不到）。 */
+const PK_SAMPLE_WHISPERS = [
+  { text: '今天的光太好了，舍不得开窗帘。', tone: 0, mood: '平静', created_at: '2026-12-20T10:20:00+08:00' },
+  { text: '便利店的热牛奶，是冬天的续命水。', tone: 1, mood: '开心', created_at: '2026-12-19T23:10:00+08:00' },
+  { text: '把待办清单划掉一半，剩下的明天再说。', tone: 2, mood: '松弛', created_at: '2026-12-18T18:40:00+08:00' },
+  { text: '想给两年前的自己回一封信：别急，都会好的。', tone: 3, mood: '想事', created_at: '2026-12-17T21:05:00+08:00' },
+];
+const PK_SAMPLE_GALLERY = [
+  { url: 'journal/assets/photos/sunset.jpg', type: 'image', caption: '傍晚六点的天桥', created_at: '2026-12-20T18:12:00+08:00' },
+  { url: 'journal/assets/photos/cat-window.jpg', type: 'image', caption: '窗台上的猫', created_at: '2026-12-18T15:40:00+08:00' },
+  { url: 'journal/assets/photos/rain-room.jpg', type: 'image', caption: '下雨天的房间', created_at: '2026-12-15T21:05:00+08:00' },
+  { url: 'journal/assets/photos/persimmon.jpg', type: 'image', caption: '霜打过的柿子', created_at: '2026-12-12T10:26:00+08:00' },
+  { url: 'journal/assets/photos/night-store.jpg', type: 'image', caption: '凌晨的便利店', created_at: '2026-12-03T23:17:00+08:00' },
+  { url: 'journal/assets/photos/wildflowers.jpg', type: 'image', caption: '河边的野花', created_at: '2026-11-29T16:32:00+08:00' },
+];
+function pkEscape(v) {
+  return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function pkShortDate(raw) {
+  const d = new Date(raw || '');
+  if (isNaN(d.getTime())) return '';
+  const b = new Date(d.getTime() + 8 * 3600 * 1000);
+  return `${b.getUTCMonth() + 1}/${b.getUTCDate()}`;
+}
+function pkMediaType(item) {
+  const t = String(item.type || '');
+  const u = String(item.url || '');
+  if (t === 'video' || t === 'gif') return t;
+  if (/\.(mp4|webm|mov|ogv)(\?|#|$)/i.test(u)) return 'video';
+  if (/\.gif(\?|#|$)/i.test(u)) return 'gif';
+  return 'image';
+}
+function pkPickGallery(remote) {
+  // 远端如果只剩示例（或没有真实上传的图），用本地示例，避免主站上路径失效
+  const real = (remote || []).filter((g) => g && g.url && !/\/gallery\/sample-|\/gallery\/g-sample/i.test(g.url));
+  return (real.length ? real : PK_SAMPLE_GALLERY).slice(0, 6);
+}
+function initJournalPeek() {
+  const host = $('#journal-peek');
+  if (!host) return { refresh: () => {} };
+  const notesEl = $('#pkNotes');
+  const galEl = $('#pkGallery');
+  const journalApi = window.__journal;
+
+  const renderNotes = (list) => {
+    if (!notesEl) return;
+    const items = (list && list.length ? list : PK_SAMPLE_WHISPERS).slice(0, 4);
+    notesEl.innerHTML = items.map((w, i) => {
+      const tone = Math.max(0, Math.min(4, Number(w.tone) || 0));
+      const label = pkEscape(w.mood || ['平静', '开心', '松弛', '想事', '发呆'][tone] || '');
+      return `<button type="button" class="pk-sticky tone-${tone}" data-journal-jump="whispers" style="--rot:${(i % 2 ? 1.4 : -1.2) + (i - 1.5) * 0.35}deg" aria-label="打开日长碎碎念：${pkEscape(w.text)}">
+        <span class="pk-sticky-tape" aria-hidden="true"></span>
+        <span class="pk-sticky-text">${pkEscape(w.text)}</span>
+        <span class="pk-sticky-foot"><b>${pkShortDate(w.created_at)}</b><em>${label}</em></span>
+      </button>`;
+    }).join('');
+  };
+  const renderGallery = (list) => {
+    if (!galEl) return;
+    const items = (list && list.length ? list : PK_SAMPLE_GALLERY).slice(0, 6);
+    galEl.innerHTML = items.map((g, i) => {
+      const type = pkMediaType(g);
+      const big = i === 0 || i === 3;
+      const media = type === 'video'
+        ? `<video src="${pkEscape(g.url)}"${g.poster ? ` poster="${pkEscape(g.poster)}"` : ''} muted loop playsinline preload="metadata"></video><span class="pk-gal-play" aria-hidden="true">▶</span>`
+        : `<img src="${pkEscape(g.url)}" alt="${pkEscape(g.caption || '日长相册')}" loading="lazy" decoding="async" />`;
+      return `<button type="button" class="pk-gal${big ? ' is-big' : ''}" data-journal-jump="gallery" aria-label="打开日长最近相册：${pkEscape(g.caption || '')}">
+        <span class="pk-gal-inner">${media}${type === 'gif' ? '<span class="pk-gal-tag" aria-hidden="true">GIF</span>' : ''}<span class="pk-gal-cap">${pkEscape(g.caption || '')}</span></span>
+      </button>`;
+    }).join('');
+  };
+
+  renderNotes(PK_SAMPLE_WHISPERS);
+  renderGallery(PK_SAMPLE_GALLERY);
+
+  // 点任意便签 / 照片 / 更多：打开日长并跳到对应区块
+  const jump = (target) => {
+    const api = window.__journal;
+    if (api && api.openAt) api.openAt(target);
+    else { const btn = $('#journalBtn'); if (btn) btn.click(); }
+  };
+  host.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-journal-jump]');
+    if (!el) return;
+    e.preventDefault();
+    jump(el.dataset.journalJump || 'journal');
+  });
+
+  // 云端：拉最新碎碎念 / 相册（失败或未建表自动保留示例）
+  const refresh = async () => {
+    const [w, g] = await Promise.all([
+      fetchRemoteWhispers(4).catch(() => null),
+      fetchRemoteGallery(12).catch(() => null),
+    ]);
+    if (Array.isArray(w) && w.length) renderNotes(w);
+    if (Array.isArray(g) && g.length) renderGallery(pkPickGallery(g));
+  };
+  refresh();
+  // 每 45 秒静默刷新一次（页面可见时），日长那边发了新的，这边也能跟上
+  let timer = 0;
+  const tick = () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!document.hidden) await refresh();
+      tick();
+    }, 45000);
+  };
+  tick();
+  return { refresh };
+}
+
 /* ------------------------- nested journal layer -------------------------- */
 function initJournal() {
   const layer = $('#journalLayer');
@@ -890,8 +1005,29 @@ function initJournal() {
       setJournal(false);
     }
   });
-  window.__journal = { open: () => setJournal(true), close: () => setJournal(false), isOpen: () => open };
-  return { isOpen: () => open };
+  // 从主站预览卡 / 其它区块带目标跳进日长：打开后向 iframe 发一条 solarlog:jump 消息
+  let pendingJump = null;
+  const sendJump = (target) => {
+    try {
+      if (frame.contentWindow) frame.contentWindow.postMessage({ type: 'solarlog:jump', target }, '*');
+    } catch (e) { /* 跨域等异常忽略 */ }
+  };
+  const openAt = (target) => {
+    pendingJump = target || null;
+    setJournal(true);
+    if (pendingJump) {
+      frame.addEventListener('load', () => { sendJump(pendingJump); pendingJump = null; }, { once: true });
+      // 已经加载过：等一帧让它从幕布里出来再发
+      if (loaded) setTimeout(() => { if (pendingJump) { sendJump(pendingJump); pendingJump = null; } }, 900);
+    }
+  };
+  window.addEventListener('message', (e) => {
+    const d = e && e.data;
+    if (d && d.type === 'solarlog:ready' && pendingJump) { sendJump(pendingJump); pendingJump = null; }
+    if (d && d.type === 'solarlog:close') setJournal(false);
+  });
+  window.__journal = { open: () => setJournal(true), close: () => setJournal(false), isOpen: () => open, openAt };
+  return { isOpen: () => open, openAt };
 }
 
 /* ------------------- site copy (own words, synced) ------------------------ */
@@ -1276,6 +1412,7 @@ function boot() {
   ['#soundBtn', '#soundBtnMobile'].forEach((s) => $(s)?.addEventListener('click', toggleSound));
   $('#menuToggle')?.addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
   const journal = initJournal();
+  initJournalPeek();
 
   // rays (infinite-zoom tunnel) + sticker rain + pointer marker + page curl
   rays = createZoomRays($('#rays'), rayState);

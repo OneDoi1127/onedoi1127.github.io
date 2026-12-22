@@ -24968,6 +24968,38 @@
     }
     return await r2.json().catch(() => null);
   }
+  async function fetchRemoteWhispers(limit = 5) {
+    const { url, anonKey, enabled } = cloudCfg();
+    if (!enabled) return null;
+    const n = Math.max(1, Math.min(12, Number(limit) || 5));
+    try {
+      const r = await fetch(`${url}/rest/v1/whispers?select=id,text,tone,mood,created_at&order=created_at.desc&limit=${n}`, {
+        headers: { apikey: anonKey, Accept: "application/json" },
+        cache: "no-store"
+      });
+      if (!r.ok) return null;
+      const rows = await r.json();
+      return Array.isArray(rows) && rows.length ? rows : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  async function fetchRemoteGallery(limit = 6) {
+    const { url, anonKey, enabled } = cloudCfg();
+    if (!enabled) return null;
+    const n = Math.max(1, Math.min(18, Number(limit) || 6));
+    try {
+      const r = await fetch(`${url}/rest/v1/gallery?select=id,url,type,poster,caption,created_at&order=created_at.desc&limit=${n}`, {
+        headers: { apikey: anonKey, Accept: "application/json" },
+        cache: "no-store"
+      });
+      if (!r.ok) return null;
+      const rows = await r.json();
+      return Array.isArray(rows) && rows.length ? rows : null;
+    } catch (e) {
+      return null;
+    }
+  }
   function watchRemoteCopy(onChange, intervalMs = 8e3) {
     const { enabled } = cloudCfg();
     if (!enabled) return () => {
@@ -25814,6 +25846,109 @@
     })();
     window.__wxDebug = { buildWeatherAdvice, wmoScene, WMO_LABEL };
   }
+  var PK_SAMPLE_WHISPERS = [
+    { text: "\u4ECA\u5929\u7684\u5149\u592A\u597D\u4E86\uFF0C\u820D\u4E0D\u5F97\u5F00\u7A97\u5E18\u3002", tone: 0, mood: "\u5E73\u9759", created_at: "2026-12-20T10:20:00+08:00" },
+    { text: "\u4FBF\u5229\u5E97\u7684\u70ED\u725B\u5976\uFF0C\u662F\u51AC\u5929\u7684\u7EED\u547D\u6C34\u3002", tone: 1, mood: "\u5F00\u5FC3", created_at: "2026-12-19T23:10:00+08:00" },
+    { text: "\u628A\u5F85\u529E\u6E05\u5355\u5212\u6389\u4E00\u534A\uFF0C\u5269\u4E0B\u7684\u660E\u5929\u518D\u8BF4\u3002", tone: 2, mood: "\u677E\u5F1B", created_at: "2026-12-18T18:40:00+08:00" },
+    { text: "\u60F3\u7ED9\u4E24\u5E74\u524D\u7684\u81EA\u5DF1\u56DE\u4E00\u5C01\u4FE1\uFF1A\u522B\u6025\uFF0C\u90FD\u4F1A\u597D\u7684\u3002", tone: 3, mood: "\u60F3\u4E8B", created_at: "2026-12-17T21:05:00+08:00" }
+  ];
+  var PK_SAMPLE_GALLERY = [
+    { url: "journal/assets/photos/sunset.jpg", type: "image", caption: "\u508D\u665A\u516D\u70B9\u7684\u5929\u6865", created_at: "2026-12-20T18:12:00+08:00" },
+    { url: "journal/assets/photos/cat-window.jpg", type: "image", caption: "\u7A97\u53F0\u4E0A\u7684\u732B", created_at: "2026-12-18T15:40:00+08:00" },
+    { url: "journal/assets/photos/rain-room.jpg", type: "image", caption: "\u4E0B\u96E8\u5929\u7684\u623F\u95F4", created_at: "2026-12-15T21:05:00+08:00" },
+    { url: "journal/assets/photos/persimmon.jpg", type: "image", caption: "\u971C\u6253\u8FC7\u7684\u67FF\u5B50", created_at: "2026-12-12T10:26:00+08:00" },
+    { url: "journal/assets/photos/night-store.jpg", type: "image", caption: "\u51CC\u6668\u7684\u4FBF\u5229\u5E97", created_at: "2026-12-03T23:17:00+08:00" },
+    { url: "journal/assets/photos/wildflowers.jpg", type: "image", caption: "\u6CB3\u8FB9\u7684\u91CE\u82B1", created_at: "2026-11-29T16:32:00+08:00" }
+  ];
+  function pkEscape(v) {
+    return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function pkShortDate(raw) {
+    const d = new Date(raw || "");
+    if (isNaN(d.getTime())) return "";
+    const b = new Date(d.getTime() + 8 * 3600 * 1e3);
+    return `${b.getUTCMonth() + 1}/${b.getUTCDate()}`;
+  }
+  function pkMediaType(item) {
+    const t = String(item.type || "");
+    const u = String(item.url || "");
+    if (t === "video" || t === "gif") return t;
+    if (/\.(mp4|webm|mov|ogv)(\?|#|$)/i.test(u)) return "video";
+    if (/\.gif(\?|#|$)/i.test(u)) return "gif";
+    return "image";
+  }
+  function pkPickGallery(remote) {
+    const real = (remote || []).filter((g) => g && g.url && !/\/gallery\/sample-|\/gallery\/g-sample/i.test(g.url));
+    return (real.length ? real : PK_SAMPLE_GALLERY).slice(0, 6);
+  }
+  function initJournalPeek() {
+    const host = $("#journal-peek");
+    if (!host) return { refresh: () => {
+    } };
+    const notesEl = $("#pkNotes");
+    const galEl = $("#pkGallery");
+    const journalApi = window.__journal;
+    const renderNotes = (list) => {
+      if (!notesEl) return;
+      const items = (list && list.length ? list : PK_SAMPLE_WHISPERS).slice(0, 4);
+      notesEl.innerHTML = items.map((w, i) => {
+        const tone = Math.max(0, Math.min(4, Number(w.tone) || 0));
+        const label = pkEscape(w.mood || ["\u5E73\u9759", "\u5F00\u5FC3", "\u677E\u5F1B", "\u60F3\u4E8B", "\u53D1\u5446"][tone] || "");
+        return `<button type="button" class="pk-sticky tone-${tone}" data-journal-jump="whispers" style="--rot:${(i % 2 ? 1.4 : -1.2) + (i - 1.5) * 0.35}deg" aria-label="\u6253\u5F00\u65E5\u957F\u788E\u788E\u5FF5\uFF1A${pkEscape(w.text)}">
+        <span class="pk-sticky-tape" aria-hidden="true"></span>
+        <span class="pk-sticky-text">${pkEscape(w.text)}</span>
+        <span class="pk-sticky-foot"><b>${pkShortDate(w.created_at)}</b><em>${label}</em></span>
+      </button>`;
+      }).join("");
+    };
+    const renderGallery = (list) => {
+      if (!galEl) return;
+      const items = (list && list.length ? list : PK_SAMPLE_GALLERY).slice(0, 6);
+      galEl.innerHTML = items.map((g, i) => {
+        const type = pkMediaType(g);
+        const big = i === 0 || i === 3;
+        const media = type === "video" ? `<video src="${pkEscape(g.url)}"${g.poster ? ` poster="${pkEscape(g.poster)}"` : ""} muted loop playsinline preload="metadata"></video><span class="pk-gal-play" aria-hidden="true">\u25B6</span>` : `<img src="${pkEscape(g.url)}" alt="${pkEscape(g.caption || "\u65E5\u957F\u76F8\u518C")}" loading="lazy" decoding="async" />`;
+        return `<button type="button" class="pk-gal${big ? " is-big" : ""}" data-journal-jump="gallery" aria-label="\u6253\u5F00\u65E5\u957F\u6700\u8FD1\u76F8\u518C\uFF1A${pkEscape(g.caption || "")}">
+        <span class="pk-gal-inner">${media}${type === "gif" ? '<span class="pk-gal-tag" aria-hidden="true">GIF</span>' : ""}<span class="pk-gal-cap">${pkEscape(g.caption || "")}</span></span>
+      </button>`;
+      }).join("");
+    };
+    renderNotes(PK_SAMPLE_WHISPERS);
+    renderGallery(PK_SAMPLE_GALLERY);
+    const jump = (target) => {
+      const api = window.__journal;
+      if (api && api.openAt) api.openAt(target);
+      else {
+        const btn = $("#journalBtn");
+        if (btn) btn.click();
+      }
+    };
+    host.addEventListener("click", (e) => {
+      const el = e.target.closest("[data-journal-jump]");
+      if (!el) return;
+      e.preventDefault();
+      jump(el.dataset.journalJump || "journal");
+    });
+    const refresh = async () => {
+      const [w, g] = await Promise.all([
+        fetchRemoteWhispers(4).catch(() => null),
+        fetchRemoteGallery(12).catch(() => null)
+      ]);
+      if (Array.isArray(w) && w.length) renderNotes(w);
+      if (Array.isArray(g) && g.length) renderGallery(pkPickGallery(g));
+    };
+    refresh();
+    let timer = 0;
+    const tick = () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        if (!document.hidden) await refresh();
+        tick();
+      }, 45e3);
+    };
+    tick();
+    return { refresh };
+  }
   function initJournal() {
     const layer = $("#journalLayer");
     const frame = $("#journalFrame");
@@ -25938,8 +26073,39 @@
         setJournal(false);
       }
     });
-    window.__journal = { open: () => setJournal(true), close: () => setJournal(false), isOpen: () => open };
-    return { isOpen: () => open };
+    let pendingJump = null;
+    const sendJump = (target) => {
+      try {
+        if (frame.contentWindow) frame.contentWindow.postMessage({ type: "solarlog:jump", target }, "*");
+      } catch (e) {
+      }
+    };
+    const openAt = (target) => {
+      pendingJump = target || null;
+      setJournal(true);
+      if (pendingJump) {
+        frame.addEventListener("load", () => {
+          sendJump(pendingJump);
+          pendingJump = null;
+        }, { once: true });
+        if (loaded) setTimeout(() => {
+          if (pendingJump) {
+            sendJump(pendingJump);
+            pendingJump = null;
+          }
+        }, 900);
+      }
+    };
+    window.addEventListener("message", (e) => {
+      const d = e && e.data;
+      if (d && d.type === "solarlog:ready" && pendingJump) {
+        sendJump(pendingJump);
+        pendingJump = null;
+      }
+      if (d && d.type === "solarlog:close") setJournal(false);
+    });
+    window.__journal = { open: () => setJournal(true), close: () => setJournal(false), isOpen: () => open, openAt };
+    return { isOpen: () => open, openAt };
   }
   var PORTAL_STYLES = { a: "\u6DF1\u8272\u8F66\u7968", b: "\u5929\u6C14\u5531\u7247", c: "\u7AD6\u6392\u4E66\u7B7E" };
   function portalStyle() {
@@ -26353,6 +26519,7 @@
     ["#soundBtn", "#soundBtnMobile"].forEach((s) => $(s)?.addEventListener("click", toggleSound));
     $("#menuToggle")?.addEventListener("click", () => setMenu(!document.body.classList.contains("menu-open")));
     const journal = initJournal();
+    initJournalPeek();
     rays = createZoomRays($("#rays"), rayState);
     const fx = initFx();
     const updateCurl = initCurl();

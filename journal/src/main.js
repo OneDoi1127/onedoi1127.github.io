@@ -1,14 +1,15 @@
 import {
   MOODS, MOOD_ORDER, DEFAULT_PROFILE, DEFAULT_COPY, SAMPLE_POSTS, SAMPLE_NOTES, WEATHER_LABEL,
-  REACTIONS, moodCopyFallback,
+  REACTIONS, moodCopyFallback, WHISPER_TONES, SAMPLE_WHISPERS, SAMPLE_GALLERY, DEFAULT_PROFILE_FILE,
 } from './data.js';
 import { WeatherScene } from './weather.js';
 import { Ambience } from './audio.js';
 import {
   cloudEnabled, fetchAll, getSession, signIn, signOut, checkOwner,
-  uploadPhoto, uploadAvatar, createPost, removePost, addComment, removeComment,
+  uploadPhoto, uploadMedia, uploadAvatar, createPost, removePost, addComment, removeComment,
   addNote, removeNote, addReaction, removeReaction, saveProfile, subscribe,
-  mapPost, mapComment, mapNote, mapReaction,
+  mapPost, mapComment, mapNote, mapReaction, mapWhisper, mapGalleryItem,
+  addWhisper, removeWhisper, addGalleryItem, removeGalleryItem,
   addLetter, fetchMyLetters, fetchOwnerLetters, replyLetter, deleteLetter,
 } from './cloud.js';
 
@@ -39,6 +40,9 @@ const LS = {
   letterToken: 'richang:letter-token:v1',
   letters: 'richang:letters-local:v1',
   inboxSeen: 'richang:letter-inbox-seen:v1',
+  whispers: 'richang:whispers:v1',
+  gallery: 'richang:gallery:v1',
+  hiddenWhispers: 'richang:hidden-whispers:v1',
 };
 const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const save = (k, v) => { localStorage.setItem(k, JSON.stringify(v)); };
@@ -62,6 +66,23 @@ let cloudPosts = [];
 let cloudComments = [];
 let cloudNotes = [];
 let cloudReactions = [];
+let cloudWhispers = [];
+let cloudGallery = [];
+let whispersRemote = false; // 云端 whispers 表是否可用（false = 用本机 / 示例）
+let galleryRemote = false;
+let localWhispers = load(LS.whispers, null);
+if (!Array.isArray(localWhispers)) localWhispers = [];
+let localGallery = load(LS.gallery, null);
+if (!Array.isArray(localGallery)) localGallery = [];
+let hiddenWhisperIds = load(LS.hiddenWhispers, []);
+if (!Array.isArray(hiddenWhisperIds)) hiddenWhisperIds = [];
+let composeWhisperTone = 0;
+let composeMediaItems = []; // { id, kind: 'image' | 'gif' | 'video', name, dataUrl?, file?, url?, poster?, size }
+let composeMusic = null; // { title, artist, url, file?: File, objectUrl? }
+let galleryBusy = false;
+let lightboxList = [];
+let lightboxIndex = 0;
+let activeAudioEl = null;
 let isAdmin = false;
 let realtimeReady = false;
 let cloudLoading = cloudEnabled; // 云端首次拉取中：此时点卡片先记下，加载完自动打开
@@ -129,6 +150,8 @@ if (cloudEnabled) {
     cloudComments = Array.isArray(cache.comments) ? cache.comments : [];
     cloudNotes = Array.isArray(cache.notes) ? cache.notes : [];
     cloudReactions = Array.isArray(cache.reactions) ? cache.reactions : [];
+    if (Array.isArray(cache.whispers)) { cloudWhispers = cache.whispers; whispersRemote = true; }
+    if (Array.isArray(cache.gallery)) { cloudGallery = cache.gallery; galleryRemote = true; }
     if (cache.profile) profile = { ...DEFAULT_PROFILE, ...cache.profile };
   }
 }
@@ -214,6 +237,64 @@ function currentNotes() {
   return cloudNotes.map((n) => ({ ...n, date: postDateInfo(n.createdAt).md }));
 }
 function moodOf(p) { return MOODS[p.mood] || MOODS.sunny; }
+
+/* ------------------------------- 碎碎念 / 相册 / 档案夹 ------------------------------- */
+function currentWhispers() {
+  if (cloudEnabled && whispersRemote) return cloudWhispers.map((w) => ({ ...w, sample: false }));
+  const samples = SAMPLE_WHISPERS.filter((w) => !hiddenWhisperIds.includes(w.id));
+  return [...localWhispers.filter((w) => !hiddenWhisperIds.includes(w.id)), ...samples]
+    .sort((a, b) => new Date(b.createdAt || b.created_at) - new Date(a.createdAt || a.created_at));
+}
+function whisperDate(w) {
+  const raw = w.createdAt || w.created_at || '';
+  const d = new Date(raw);
+  if (isNaN(d.getTime())) return '';
+  const b = new Date(d.getTime() + 8 * 3600 * 1000);
+  return `${b.getUTCMonth() + 1}/${b.getUTCDate()}`;
+}
+function whisperTone(w) { return WHISPER_TONES[Number(w.tone) || 0] ? Number(w.tone) || 0 : 0; }
+function whisperRot(id) {
+  let h = 0; const s = String(id || '');
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973;
+  return ((h % 38) / 10 - 1.9).toFixed(2);
+}
+function currentGallery() {
+  if (cloudEnabled && galleryRemote) return cloudGallery.slice();
+  return SAMPLE_GALLERY.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+}
+function galleryTypeOf(item) {
+  if (item.type === 'video' || item.type === 'gif') return item.type;
+  const u = String(item.url || '');
+  if (/\.(mp4|webm|mov|ogv)(\?|#|$)/i.test(u)) return 'video';
+  if (/\.gif(\?|#|$)/i.test(u)) return 'gif';
+  return 'image';
+}
+/* 档案夹内容：出厂默认 ← now 里的 __file（站长可编辑，走 Realtime 同步、零迁移） */
+function profileFile() {
+  let saved = {};
+  try {
+    const raw = nowMeta('file');
+    if (raw) saved = JSON.parse(raw) || {};
+  } catch (e) { saved = {}; }
+  const base = DEFAULT_PROFILE_FILE;
+  const pick = (k) => (saved[k] === undefined || saved[k] === null || String(saved[k]).trim() === '' ? base[k] : saved[k]);
+  let skills = base.skills;
+  if (Array.isArray(saved.skills)) {
+    const list = saved.skills.filter((s) => s && s.name).map((s) => ({ name: String(s.name), note: String(s.note || '') }));
+    if (list.length) skills = list;
+  }
+  return {
+    kicker: String(pick('kicker')),
+    sub: String(pick('sub')),
+    stamp: String(pick('stamp')).replace(/\n/g, ' '),
+    tagline: String(pick('tagline')),
+    skillsTitle: String(pick('skillsTitle') || base.skillsTitle),
+    skills,
+    note: String(pick('note')),
+    welcome: String(pick('welcome')),
+    quote: String(pick('quote')),
+  };
+}
 
 /* ------------------------------- toast ------------------------------- */
 let toastTimer = 0;
@@ -393,15 +474,35 @@ let cfIndex = 0;
 let cfShown = [];
 let cfActiveId = null;
 
+function postMediaList(p) {
+  const list = [];
+  if (Array.isArray(p.media) && p.media.length) {
+    p.media.forEach((m) => {
+      if (m && m.url) list.push({ url: m.url, type: galleryTypeOf(m), poster: m.poster || '' });
+    });
+  }
+  if (!list.length && p.img) list.push({ url: p.img, type: 'image', poster: '' });
+  return list;
+}
+function postCover(p) {
+  const list = postMediaList(p);
+  if (!list.length) return null;
+  return { ...list[0], count: list.length };
+}
+
 function cardHTML(p, idx, total) {
   const m = moodOf(p);
   const d = postDateInfo(p.date);
   const no = String(total - idx).padStart(2, '0');
   const colors = (p.colors && p.colors.length >= 3 ? p.colors : [m.accent, m.soft, m.sky[0]]).slice(0, 3);
-  const textOnly = !p.img;
+  const cover = postCover(p);
+  const textOnly = !cover;
+  const extraBadges = cover
+    ? `${cover.type === 'video' ? '<span class="post-badge media-play" aria-hidden="true">▶ 视频</span>' : ''}${cover.count > 1 ? `<span class="post-badge-count" aria-hidden="true">1 / ${cover.count}</span>` : ''}${p.music && p.music.url ? '<span class="post-badge-music" aria-hidden="true">♪</span>' : ''}`
+    : (p.music && p.music.url ? '<span class="post-badge-music dark" aria-hidden="true">♪</span>' : '');
   const media = textOnly
-    ? `<div class="post-media text-only" data-mood="${m.name}" style="--sky-1:${m.sky[0]};--sky-2:${m.sky[1]};--sky-3:${m.sky[2]}"><span class="post-badge">读一读</span></div>`
-    : `<div class="post-media"><img src="${esc(p.img)}" alt="${esc(p.title)}" loading="lazy" decoding="async" style="background:${colors[0]}" /><span class="post-badge">读一读</span></div>`;
+    ? `<div class="post-media text-only" data-mood="${m.name}" style="--sky-1:${m.sky[0]};--sky-2:${m.sky[1]};--sky-3:${m.sky[2]}"><span class="post-badge">读一读</span>${extraBadges}</div>`
+    : `<div class="post-media${cover.type === 'video' ? ' is-video' : ''}"><img src="${esc(cover.poster || cover.url)}" alt="${esc(p.title)}" loading="lazy" decoding="async" style="background:${colors[0]}" /><span class="post-badge">读一读</span>${extraBadges}</div>`;
   const cCount = commentsFor(p.id).length;
   const lCount = likesFor(p.id);
   const rCounts = reactionCounts(p.id);
@@ -672,6 +773,12 @@ function applyCopy() {
   });
   applyMoodCopy(copy);
   refreshMoodCopyUI();
+  document.querySelectorAll('[data-copy-placeholder]').forEach((el) => {
+    const key = el.getAttribute('data-copy-placeholder');
+    const custom = copy[key];
+    const text = (custom === undefined || custom === '') ? DEFAULT_COPY[key] : custom;
+    if (text !== undefined) el.setAttribute('placeholder', String(text));
+  });
 }
 
 function refreshMoodCopyUI() {
@@ -771,6 +878,471 @@ function renderProfile() {
   document.title = `${profile.name || '小满'} · OneDoi的日长 SOLARLOG — ${profile.tagline || '把平凡的日子，过成一种天气'}`;
   applyCopy();
   renderTicker();
+  renderFileFold();
+}
+
+/* ------------------------------- 立体个人档案夹 ------------------------------- */
+function renderFileFold() {
+  const f = profileFile();
+  const set = (sel, text) => { const el = $(sel); if (el) el.textContent = text; };
+  set('#fwKicker', f.kicker);
+  set('#fwSub', f.sub);
+  set('#fwStill', f.tagline);
+  const stamp = $('#fwStamp');
+  if (stamp) stamp.innerHTML = esc(f.stamp).replace(/\s+/g, '<br />');
+  set('#fwSkillsTitle', f.skillsTitle);
+  set('#fwNote', f.note);
+  set('#fwQuote', f.quote);
+  set('#fwName', profile.name || '小满');
+  set('#fwEn', (profile.en || '').toUpperCase());
+  set('#fwMeta', `${profile.city || '地球'} · 自 ${profile.since || '2026'} 年起记录`);
+  set('#fwBio', profile.bio || '');
+  const skills = $('#fwSkills');
+  if (skills) {
+    skills.innerHTML = f.skills.slice(0, 6).map((s, i) => `<li style="--i:${i}"><b>${String(i + 1).padStart(2, '0')}</b><span><strong>${esc(s.name)}</strong><em>${esc(s.note || '')}</em></span></li>`).join('');
+  }
+  const info = $('#fwInfo');
+  if (info) {
+    const items = nowUserItems().slice(0, 4);
+    info.innerHTML = (items.length ? items : [{ label: '最近', value: '还在发呆，很快就有新鲜事啦。' }]).map((n) => `<div><dt>${esc(n.label)}</dt><dd>${esc(n.value)}</dd></div>`).join('');
+  }
+  const welcome = $('#fwWelcomeImg');
+  if (welcome) welcome.innerHTML = `<span>${esc(f.welcome).replace(/\n/g, '<br />')}</span>`;
+  const film = $('#fwFilm');
+  if (film) {
+    const shots = currentGallery().filter((g) => galleryTypeOf(g) !== 'video').slice(0, 6);
+    film.innerHTML = shots.map((g, i) => `<span class="fw-frame" style="--i:${i}"><img src="${esc(g.url)}" alt="" loading="lazy" /></span>`).join('') || '<span class="fw-frame empty"></span><span class="fw-frame empty"></span>';
+  }
+  const portrait = $('#fwPortrait');
+  const avatarUrl = nowMeta('avatarUrl');
+  if (portrait) {
+    portrait.innerHTML = avatarUrl
+      ? `<img src="${esc(avatarUrl)}" alt="头像" />`
+      : `<span class="fw-portrait-text">${esc((nowMeta('avatarText') || profile.name || '满').trim().slice(0, 2))}</span>`;
+  }
+  const fwAv = $('#fwAvatar');
+  if (fwAv) {
+    const img = $('#fwAvatarImg'), ini = $('#fwAvatarInitial');
+    if (avatarUrl && img) { img.src = avatarUrl; img.hidden = false; if (ini) ini.hidden = true; }
+    else {
+      if (img) { img.hidden = true; img.removeAttribute('src'); }
+      if (ini) { ini.hidden = false; const nm = (nowMeta('avatarText') || profile.name || '满').trim(); ini.textContent = nm[0] || '满'; }
+    }
+  }
+}
+
+/* ------------------------------- 碎碎念便签墙 ------------------------------- */
+function whisperKey(id) { return `wsp:${id}`; }
+function renderWhisperTones() {
+  const host = $('#whisperTones');
+  if (!host) return;
+  host.innerHTML = WHISPER_TONES.map((t, i) => `<button type="button" class="wtone tone-${i}${i === composeWhisperTone ? ' is-on' : ''}" data-tone="${i}" aria-pressed="${i === composeWhisperTone}"><i></i>${t.label}</button>`).join('');
+}
+function renderWhispers() {
+  const rail = $('#whisperRail');
+  const empty = $('#whisperEmpty');
+  if (!rail) return;
+  const list = currentWhispers();
+  const admin = !cloudEnabled || isAdmin;
+  if (empty) empty.hidden = list.length > 0;
+  if (!list.length) { rail.innerHTML = ''; return; }
+  rail.innerHTML = list.map((w) => {
+    const tone = whisperTone(w);
+    const t = WHISPER_TONES[tone];
+    const label = w.mood || t.label;
+    const sample = cloudEnabled ? false : Boolean(w.sample);
+    return `<article class="wstk tone-${tone}${sample ? ' is-sample' : ''}" role="listitem" data-wid="${esc(w.id)}" style="--rot:${whisperRot(w.id)}deg">
+      <span class="wstk-tape" aria-hidden="true"></span>
+      <p class="wstk-text">${esc(w.text)}</p>
+      <footer class="wstk-foot">
+        <span class="wstk-date"><b>${esc(whisperDate(w))}</b>${esc(label)}</span>
+        <span class="wstk-tools">${miniReactionHTML('wsp', w.id, '碎碎念')}${admin ? `<button type="button" class="wstk-del" data-del-whisper="${esc(w.id)}" aria-label="撕下这张碎碎念">撕下 ×</button>` : ''}</span>
+      </footer>
+    </article>`;
+  }).join('');
+}
+
+/* ------------------------------- 最近相册 ------------------------------- */
+/* 碎碎念：展开编辑条 → 贴到墙上（云端走 whispers 表，本地走 localStorage） */
+function openWhisperForm() {
+  const form = $('#whisperForm');
+  if (!form) return;
+  form.hidden = false;
+  composeWhisperTone = 0;
+  renderWhisperTones();
+  form.classList.remove('is-drop');
+  void form.offsetWidth;
+  form.classList.add('is-drop');
+  const ta = $('#whisperText');
+  if (ta) { ta.value = ''; setTimeout(() => { if (matchMedia('(min-width: 720px)').matches) ta.focus(); }, 260); }
+}
+function closeWhisperForm() {
+  const form = $('#whisperForm');
+  if (form) form.hidden = true;
+}
+async function submitWhisper(e) {
+  e.preventDefault();
+  if (!canManage()) return;
+  const ta = $('#whisperText');
+  const text = (ta?.value || '').trim().replace(/\s+/g, ' ').slice(0, 140);
+  if (!text) { toast('写一句吧，十个字也行'); ta?.focus(); return; }
+  const tone = whisperTone({ tone: composeWhisperTone });
+  const toneInfo = WHISPER_TONES[tone];
+  const btn = $('#whisperSubmit');
+  const label = btn ? btn.innerHTML : '';
+  if (cloudEnabled && whispersRemote) {
+    if (btn) { btn.disabled = true; btn.textContent = '贴着…'; }
+    try {
+      const w = await addWhisper({ text, tone, mood: toneInfo.label });
+      if (!cloudWhispers.some((x) => x.id === w.id)) cloudWhispers.unshift(w);
+      if (ta) ta.value = '';
+      closeWhisperForm();
+      renderWhispers();
+      toast('碎碎念已经贴到墙上了');
+      const first = $('#whisperRail .wstk');
+      if (first) first.animate([{ transform: 'translateY(-16px) rotate(-3deg) scale(1.04)', opacity: 0 }, { opacity: 1 }], { duration: 480, easing: 'cubic-bezier(0.22,1,0.36,1)' });
+    } catch (err) {
+      toast(err && err.message ? err.message : '碎碎念没贴上，稍后再试');
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = label || '贴到墙上 <span>↗</span>'; }
+    }
+    return;
+  }
+  if (cloudEnabled && !whispersRemote) {
+    // 云端还没建 whispers 表：先存本机，提示同步方法
+    toast('云端碎碎念表还没建好，先帮你贴在本机（执行 schema.sql 后自动改为云端同步）');
+  }
+  const b = bjNow();
+  const nowIso = new Date().toISOString();
+  const local = { id: `w-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, text, tone, mood: toneInfo.label, createdAt: nowIso };
+  localWhispers.unshift(local);
+  localWhispers = localWhispers.slice(0, 60);
+  try { save(LS.whispers, localWhispers); } catch (err) { /* ignore */ }
+  if (ta) ta.value = '';
+  closeWhisperForm();
+  renderWhispers();
+  toast('碎碎念已经贴在本机墙上了');
+  const first = $('#whisperRail .wstk');
+  if (first) first.animate([{ transform: 'translateY(-16px) rotate(-3deg) scale(1.04)', opacity: 0 }, { opacity: 1 }], { duration: 480, easing: 'cubic-bezier(0.22,1,0.36,1)' });
+}
+function wireWhispersEvents() {
+  renderWhisperTones();
+  $('#whisperAddBtn')?.addEventListener('click', () => { if (!canManage()) return; const form = $('#whisperForm'); if (form && !form.hidden) { closeWhisperForm(); return; } openWhisperForm(); });
+  $('#whisperCancel')?.addEventListener('click', closeWhisperForm);
+  $('#whisperForm')?.addEventListener('submit', submitWhisper);
+  $('#whisperTones')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tone]');
+    if (!b) return;
+    composeWhisperTone = clamp(Number(b.dataset.tone) || 0, 0, WHISPER_TONES.length - 1);
+    renderWhisperTones();
+  });
+  $('#whisperRail')?.addEventListener('click', async (e) => {
+    const like = e.target.closest('[data-wsp-like]');
+    if (like) { onMiniReaction('wsp', like.dataset.wspLike, like); return; }
+    const del = e.target.closest('[data-del-whisper]');
+    if (!del) return;
+    const id = del.dataset.delWhisper;
+    if (cloudEnabled && whispersRemote) {
+      if (!isAdmin) { toast('只有站长可以撕下碎碎念'); return; }
+      if (!window.confirm('撕下这张碎碎念吗？所有访客都会同时看到它消失。')) return;
+      try {
+        await removeWhisper(id);
+        await clearReactionsFor(whisperKey(id));
+        cloudWhispers = cloudWhispers.filter((w) => w.id !== id);
+        renderWhispers();
+        toast('碎碎念已撕下');
+      } catch (err) {
+        toast(err && err.message ? err.message : '撕下失败，稍后再试');
+      }
+      return;
+    }
+    if (!window.confirm('撕下这张碎碎念吗？')) return;
+    await clearReactionsFor(whisperKey(id));
+    localWhispers = localWhispers.filter((w) => w.id !== id);
+    if (SAMPLE_WHISPERS.some((w) => w.id === id)) {
+      if (!hiddenWhisperIds.includes(id)) hiddenWhisperIds.push(id);
+      try { save(LS.hiddenWhispers, hiddenWhisperIds); } catch (err) { /* ignore */ }
+    }
+    try { save(LS.whispers, localWhispers); } catch (err) { /* ignore */ }
+    renderWhispers();
+    toast('碎碎念已撕下');
+  });
+}
+
+/* 相册：上传（照片 / 动图 / 视频）→ 云端 gallery 表 + Storage；本地模式用 objectURL（刷新失效，仅演示） */
+function galleryBusyToast() { toast('相册正在整理上一批，稍等一下下'); }
+async function handleGalleryFiles(fileList) {
+  const files = [...(fileList || [])];
+  if (!files.length) return;
+  if (galleryBusy) { galleryBusyToast(); return; }
+  if (!canManage()) return;
+  galleryBusy = true;
+  const btn = $('#galleryAddBtn');
+  if (btn) btn.disabled = true;
+  let okCount = 0;
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const type = String(file.type || '').toLowerCase();
+      const isVid = type.startsWith('video/') || /\.(mp4|webm|mov|ogv)$/i.test(file.name || '');
+      const isGif = type === 'image/gif' || /\.gif$/i.test(file.name || '');
+      const isImg = type.startsWith('image/');
+      if (!isVid && !isGif && !isImg) { toast(`「${file.name || '这个文件'}」不是照片、动图或视频`); continue; }
+      if (isVid && file.size > MAX_VIDEO_MB * 1024 * 1024) { toast(`视频「${file.name}」超过 ${MAX_VIDEO_MB}MB 了`); continue; }
+      if (isGif && file.size > MAX_GIF_MB * 1024 * 1024) { toast(`动图「${file.name}」超过 ${MAX_GIF_MB}MB 了`); continue; }
+      if (btn) btn.textContent = files.length > 1 ? `正在放进相册 ${i + 1}/${files.length}…` : '正在放进相册…';
+      if (cloudEnabled && galleryRemote) {
+        const url = await uploadMedia(file, `gallery/${Date.now().toString(36)}-${i}`);
+        const item = await addGalleryItem({ url, type: isVid ? 'video' : (isGif ? 'gif' : 'image'), poster: '', caption: '' });
+        if (!cloudGallery.some((x) => x.id === item.id)) cloudGallery.unshift(item);
+        okCount++;
+      } else {
+        if (cloudEnabled) toast('云端相册表还没建好，先放进本机演示（执行 schema.sql 后即可云端同步）');
+        const objectUrl = URL.createObjectURL(file);
+        const item = { id: `g-${Date.now().toString(36)}-${i}`, url: objectUrl, type: isVid ? 'video' : (isGif ? 'gif' : 'image'), poster: '', caption: '', createdAt: new Date().toISOString(), local: true };
+        localGallery.unshift(item);
+        try { save(LS.gallery, localGallery.map((g) => ({ ...g, url: g.url }))); } catch (err) { /* objectURL 存不了，刷新就没了 */ }
+        okCount++;
+      }
+      renderGallery();
+      renderFileFold();
+    }
+    if (okCount) {
+      toast(okCount > 1 ? `已把 ${okCount} 项放进相册` : '已放进相册 · 点开可以放大 / 播放');
+      const first = $('#galleryWall .gal-item');
+      if (first) first.animate([{ transform: 'translateY(-14px) scale(1.05)', opacity: 0 }, { opacity: 1 }], { duration: 460, easing: 'cubic-bezier(0.22,1,0.36,1)' });
+    }
+  } catch (err) {
+    toast(err && err.message ? err.message : '放进相册失败，稍后再试');
+  } finally {
+    galleryBusy = false;
+    if (btn) { btn.disabled = false; btn.innerHTML = '<span class="wa-plus" aria-hidden="true">＋</span>\n              <span>放进相册</span>'; }
+  }
+}
+function wireGalleryEvents() {
+  const gi = $('#galleryInput');
+  $('#galleryAddBtn')?.addEventListener('click', () => { if (!canManage()) return; gi?.click(); });
+  gi?.addEventListener('change', async () => { const fs = [...(gi.files || [])]; gi.value = ''; await handleGalleryFiles(fs); });
+  $('#galleryWall')?.addEventListener('click', async (e) => {
+    const del = e.target.closest('[data-del-gallery]');
+    if (del) {
+      e.stopPropagation();
+      const id = del.dataset.delGallery;
+      if (!window.confirm('从相册里移除这一项吗？')) return;
+      if (cloudEnabled && galleryRemote && isAdmin) {
+        try {
+          await removeGalleryItem(id);
+          cloudGallery = cloudGallery.filter((g) => g.id !== id);
+          renderGallery(); renderFileFold();
+          toast('已从相册移除');
+        } catch (err) { toast(err && err.message ? err.message : '移除失败，稍后再试'); }
+      } else {
+        localGallery = localGallery.filter((g) => g.id !== id);
+        try { save(LS.gallery, localGallery); } catch (err) { /* ignore */ }
+        renderGallery(); renderFileFold();
+        toast('已从相册移除');
+      }
+      return;
+    }
+    const fig = e.target.closest('.gal-item[data-gidx]');
+    if (fig) openLightbox(Number(fig.dataset.gidx));
+  });
+  $('#galleryWall')?.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const fig = e.target.closest('.gal-item[data-gidx]');
+    if (!fig) return;
+    e.preventDefault();
+    openLightbox(Number(fig.dataset.gidx));
+  });
+}
+
+/* ------------------------------- 立体个人档案夹（关于区） ------------------------------- */
+function openFileFold() {
+  const fold = $('#fileFold');
+  if (!fold || fold.classList.contains('is-open')) return;
+  const cover = $('#fileCover'), spread = $('#fileSpread'), close = $('#fileClose');
+  fold.classList.add('is-open');
+  if (cover) cover.setAttribute('aria-hidden', 'true');
+  if (spread) spread.hidden = false;
+  if (close) close.hidden = false;
+  renderFileFold();
+}
+function closeFileFold() {
+  const fold = $('#fileFold');
+  if (!fold || !fold.classList.contains('is-open')) return;
+  const cover = $('#fileCover'), spread = $('#fileSpread'), close = $('#fileClose');
+  fold.classList.remove('is-open');
+  if (cover) cover.removeAttribute('aria-hidden');
+  if (spread) spread.hidden = true;
+  if (close) close.hidden = true;
+}
+function fillFileForm() {
+  const f = profileFile();
+  const set = (sel, v) => { const el = $(sel); if (el) el.value = v; };
+  set('#fileKickerInput', f.kicker);
+  set('#fileSubInput', f.sub);
+  set('#fileStampInput', f.stamp);
+  set('#fileStillInput', f.tagline);
+  set('#fileSkillsInput', f.skills.map((s) => s.note ? `${s.name} | ${s.note}` : s.name).join('\n'));
+  set('#fileNoteInput', f.note);
+  set('#fileQuoteInput', f.quote);
+  set('#fileWelcomeInput', f.welcome);
+}
+function parseFileSkills(raw) {
+  return String(raw || '').split(/\n+/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    const [name, ...rest] = line.split(/\s*[|｜]\s*/);
+    return { name: (name || '').trim().slice(0, 24), note: rest.join(' | ').trim().slice(0, 60) };
+  }).filter((s) => s.name).slice(0, 6);
+}
+async function saveFileForm(e) {
+  e.preventDefault();
+  if (!canManage()) return;
+  const obj = {
+    kicker: ($('#fileKickerInput')?.value || '').trim() || DEFAULT_PROFILE_FILE.kicker,
+    sub: ($('#fileSubInput')?.value || '').trim() || DEFAULT_PROFILE_FILE.sub,
+    stamp: ($('#fileStampInput')?.value || '').trim() || DEFAULT_PROFILE_FILE.stamp,
+    tagline: ($('#fileStillInput')?.value || '').trim() || DEFAULT_PROFILE_FILE.tagline,
+    skillsTitle: DEFAULT_PROFILE_FILE.skillsTitle,
+    skills: parseFileSkills($('#fileSkillsInput')?.value),
+    note: ($('#fileNoteInput')?.value || '').trim() || DEFAULT_PROFILE_FILE.note,
+    quote: ($('#fileQuoteInput')?.value || '').trim() || DEFAULT_PROFILE_FILE.quote,
+    welcome: ($('#fileWelcomeInput')?.value || '').trim() || DEFAULT_PROFILE_FILE.welcome,
+  };
+  setNowMeta('file', JSON.stringify(obj));
+  const btn = $('#fileSaveBtn');
+  const label = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
+  try {
+    if (cloudEnabled) {
+      const saved = await saveProfile(profile);
+      profile = { ...DEFAULT_PROFILE, ...(saved || profile) };
+    } else {
+      try { save(LS.profile, profile); } catch (err) { /* ignore */ }
+    }
+    renderProfile();
+    if ($('#settingsModal')?.classList.contains('open')) openSettings();
+    closeModal('fileModal');
+    openFileFold();
+    toast('档案已更新，所有访客都会看到');
+  } catch (err) {
+    // 云端保存失败：本地先生效，提醒一下
+    renderProfile();
+    toast(err && err.message ? `云端没存上：${err.message}` : '云端没存上，先在本机生效了');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = label || '保存档案'; }
+  }
+}
+function wireFileFoldEvents() {
+  const board = $('#fileBoard'), fold = $('#fileFold');
+  if (!board || !fold) return;
+  board.addEventListener('click', (e) => {
+    if (e.target.closest('#fileClose')) { closeFileFold(); return; }
+    if (e.target.closest('#fwMailBtn')) { openLetterModal('choices'); return; }
+    if (e.target.closest('#fwEditBtn')) { if (!canManage()) return; fillFileForm(); openModal('fileModal'); return; }
+    if (e.target.closest('.fw-spread')) return; // 翻开后点内容不收起
+    if (fold.classList.contains('is-open')) closeFileFold(); else openFileFold();
+  });
+  board.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target.closest('button, a, input, textarea')) return;
+    e.preventDefault();
+    if (fold.classList.contains('is-open')) closeFileFold(); else openFileFold();
+  });
+  $('#fileForm')?.addEventListener('submit', saveFileForm);
+  // 指针轻微 3D 倾斜（仅精确指针 + 非减弱动效）
+  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (fine && !reduce) {
+    let raf = 0;
+    fold.addEventListener('pointermove', (e) => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const r = board.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width - 0.5;
+        const y = (e.clientY - r.top) / r.height - 0.5;
+        fold.style.setProperty('--ry', `${(x * 9).toFixed(2)}deg`);
+        fold.style.setProperty('--rx', `${(-y * 7).toFixed(2)}deg`);
+      });
+    });
+    fold.addEventListener('pointerleave', () => { fold.style.setProperty('--ry', '0deg'); fold.style.setProperty('--rx', '0deg'); });
+  }
+}
+
+/* 供别处调用的「滚动到某区块并闪一下」 */
+function jumpToSection(target, highlight) {
+  const map = { whispers: 'whispers', gallery: 'gallery', journal: 'journal', about: 'about' };
+  const id = map[target] || target;
+  const el = document.getElementById(id);
+  if (!el) return false;
+  el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  const flashSel = id === 'whispers' ? '#whisperRail' : (id === 'gallery' ? '#galleryWall' : null);
+  const host = flashSel ? $(flashSel) : el;
+  if (host) {
+    host.classList.remove('is-jump');
+    void host.offsetWidth;
+    host.classList.add('is-jump');
+    setTimeout(() => host.classList.remove('is-jump'), 2200);
+  }
+  return true;
+}
+
+function renderGallery() {
+  const wall = $('#galleryWall');
+  const empty = $('#galleryEmpty');
+  if (!wall) return;
+  const list = currentGallery();
+  const admin = cloudEnabled && isAdmin && galleryRemote;
+  if (empty) empty.hidden = list.length > 0;
+  if (!list.length) { wall.innerHTML = ''; return; }
+  wall.innerHTML = list.map((g, i) => {
+    const type = galleryTypeOf(g);
+    const tall = i % 5 === 0 || i % 5 === 3;
+    const pic = type === 'video'
+      ? `<video src="${esc(g.url)}"${g.poster ? ` poster="${esc(g.poster)}"` : ''} muted loop playsinline preload="metadata"></video><span class="gal-play" aria-hidden="true">▶</span>`
+      : `<img src="${esc(g.url)}" alt="${esc(g.caption || '相册照片')}" loading="lazy" decoding="async" />`;
+    return `<figure class="gal-item${tall ? ' is-tall' : ''}${type === 'video' ? ' is-video' : ''}" data-gidx="${i}" tabindex="0" role="button" aria-label="${type === 'video' ? '播放视频' : '查看大图'}：${esc(g.caption || '')}" style="--i:${i}">
+      <div class="gal-inner">
+        ${pic}
+        <figcaption class="gal-cap"><span>${esc(g.caption || '')}</span><em>${esc(whisperDate({ createdAt: g.createdAt || g.created_at }))}</em></figcaption>
+        ${type === 'gif' ? '<span class="gal-tag" aria-hidden="true">GIF</span>' : ''}
+        ${admin ? `<button type="button" class="gal-del" data-del-gallery="${esc(g.id)}" aria-label="从相册移除">移除 ×</button>` : ''}
+      </div>
+    </figure>`;
+  }).join('');
+}
+
+/* ------------------------------- lightbox ------------------------------- */
+function renderLightbox() {
+  const stage = $('#lightboxStage');
+  const item = lightboxList[lightboxIndex];
+  if (!stage || !item) return;
+  const type = galleryTypeOf(item);
+  stage.innerHTML = type === 'video'
+    ? `<video src="${esc(item.url)}"${item.poster ? ` poster="${esc(item.poster)}"` : ''} controls autoplay playsinline></video>`
+    : `<img src="${esc(item.url)}" alt="${esc(item.caption || '')}" />`;
+  const cap = $('#lightboxCap'); if (cap) cap.textContent = item.caption || '';
+  const idx = $('#lightboxIdx'); if (idx) idx.textContent = `${String(lightboxIndex + 1).padStart(2, '0')} / ${String(lightboxList.length).padStart(2, '0')}`;
+  const prev = $('#lightboxPrev'), next = $('#lightboxNext');
+  if (prev) prev.disabled = lightboxIndex <= 0;
+  if (next) next.disabled = lightboxIndex >= lightboxList.length - 1;
+}
+function openLightbox(index) {
+  lightboxList = currentGallery();
+  if (!lightboxList.length) return;
+  lightboxIndex = clamp(index, 0, lightboxList.length - 1);
+  renderLightbox();
+  openModal('lightboxModal');
+}
+function stopLightboxMedia() {
+  $$('#lightboxStage video').forEach((v) => { try { v.pause(); } catch (e) { /* ignore */ } });
+  const stage = $('#lightboxStage'); if (stage) stage.innerHTML = '';
+}
+function lightboxStep(delta) {
+  const next = clamp(lightboxIndex + delta, 0, lightboxList.length - 1);
+  if (next === lightboxIndex) return;
+  lightboxIndex = next;
+  renderLightbox();
 }
 
 function noteRot(id) {
@@ -804,6 +1376,8 @@ function renderPostsUI(animate = true) {
   renderSpectrum();
   updateHeroStats();
   renderTicker();
+  renderWhispers();
+  renderGallery();
 }
 
 /* ------------------------------- modals ------------------------------- */
@@ -832,9 +1406,15 @@ function closeModal(id) {
     if (letterView === 'inbox') markInboxSeen();
     letterView = 'choices';
   }
+  if (id === 'lightboxModal') stopLightboxMedia();
+  if (id === 'detailModal') stopDetailMedia();
+  if (id === 'composeModal') { const aud = $('#musicPreviewAudio'); if (aud) { try { aud.pause(); } catch (e) { /* ignore */ } } }
   if (!$$('.modal.open').length) document.body.classList.remove('no-scroll');
 }
 function closeAllModals() {
+  stopLightboxMedia();
+  stopDetailMedia();
+  const aud = $('#musicPreviewAudio'); if (aud) { try { aud.pause(); } catch (e) { /* ignore */ } }
   $$('.modal.open').forEach((m) => { m.classList.remove('open'); m.setAttribute('aria-hidden', 'true'); });
   document.body.classList.remove('no-scroll');
 }
@@ -921,7 +1501,7 @@ function miniReactionHTML(key, id, label) {
   const k = `${key}:${id}`;
   const on = myReactionTypes(k).has('like');
   const n = reactionCounts(k).like || 0;
-  const attr = key === 'cmt' ? `data-cmt-like="${esc(id)}"` : `data-note-like="${esc(id)}"`;
+  const attr = key === 'cmt' ? `data-cmt-like="${esc(id)}"` : (key === 'wsp' ? `data-wsp-like="${esc(id)}"` : `data-note-like="${esc(id)}"`);
   return `<button type="button" class="mini-rx${on ? ' is-on' : ''}" ${attr} aria-pressed="${on}" title="${on ? '已经比过心了' : `给这条${label}点个心`}">♡ <span>${n}</span></button>`;
 }
 
@@ -1116,6 +1696,167 @@ async function onDeleteComment(id) {
   toast('评论已删除');
 }
 
+/* ------------------------------- 阅读页：多媒体 + 唱片播放器 ------------------------------- */
+function readerMediaHTML(p, m, colors) {
+  const list = postMediaList(p);
+  if (!list.length) {
+    return `<div class="reader-media text-only" style="--sky-1:${m.sky[0]};--sky-2:${m.sky[1]};--sky-3:${m.sky[2]}"><span>${m.name}</span></div>`;
+  }
+  const first = list[0];
+  const stageItem = (it, active) => {
+    if (it.type === 'video') {
+      return `<video class="rm-video" src="${esc(it.url)}"${it.poster ? ` poster="${esc(it.poster)}"` : ''} controls playsinline preload="metadata" ${active ? 'autoplay' : ''}></video>`;
+    }
+    return `<img src="${esc(it.url)}" alt="${esc(p.title)}" style="background:${colors[0]}" />`;
+  };
+  const main = `<div class="rm-stage" data-rm-stage>${stageItem(first, false)}</div>`;
+  if (list.length === 1) {
+    return `<div class="reader-media multi${first.type === 'video' ? ' is-video' : ''}" data-rm-count="${list.length}">${main}</div>`;
+  }
+  const thumbs = list.map((it, i) => `<button type="button" class="rm-thumb${i === 0 ? ' is-on' : ''}${it.type === 'video' ? ' is-video' : ''}" data-rm-to="${i}" aria-label="第 ${i + 1} 个画面${it.type === 'video' ? '（视频）' : ''}" aria-pressed="${i === 0}">
+      ${it.type === 'video'
+        ? `<video src="${esc(it.url)}"${it.poster ? ` poster="${esc(it.poster)}"` : ''} muted playsinline preload="metadata"></video><span class="rm-thumb-play" aria-hidden="true">▶</span>`
+        : `<img src="${esc(it.url)}" alt="" loading="lazy" />`}
+    </button>`).join('');
+  return `<div class="reader-media multi" data-rm-count="${list.length}">
+    ${main}
+    <div class="rm-thumbs" role="group" aria-label="切换画面">${thumbs}</div>
+  </div>`;
+}
+function musicPlayerHTML(p, m, colors) {
+  const mu = p.music;
+  if (!mu || !mu.url) return '';
+  const title = esc(mu.title || '此刻在听');
+  const artist = esc(mu.artist || '');
+  const cover = mu.cover ? esc(mu.cover) : '';
+  return `<div class="vinyl-player" id="vinylPlayer" data-src="${esc(mu.url)}" style="--vp-1:${colors[0]};--vp-2:${colors[1]};--vp-3:${colors[2]};--vp-accent:${m.accent}">
+    <div class="vp-disc-wrap" aria-hidden="true">
+      <div class="vp-disc" style="${cover ? `background-image:url('${cover}')` : ''}">
+        <span class="vp-sheen"></span>
+        <span class="vp-label"><i></i></span>
+      </div>
+      <span class="vp-arm"></span>
+    </div>
+    <div class="vp-body">
+      <div class="vp-head">
+        <span class="vp-kicker">NOW PLAYING · 此刻在听</span>
+        <button type="button" class="vp-play" id="vpToggle" aria-label="播放" aria-pressed="false">
+          <svg class="vp-ico-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
+          <svg class="vp-ico-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5.5" width="3.6" height="13" rx="1.2"/><rect x="13.4" y="5.5" width="3.6" height="13" rx="1.2"/></svg>
+        </button>
+      </div>
+      <div class="vp-meta">
+        <span class="vp-title" id="vpTitle">${title}</span>
+        <span class="vp-artist">${artist || '也许是一首很旧的歌'}</span>
+      </div>
+      <div class="vp-bar-row">
+        <span class="vp-time" id="vpCur">0:00</span>
+        <input type="range" class="vp-seek" id="vpSeek" min="0" max="1000" value="0" step="1" aria-label="播放进度" />
+        <span class="vp-time" id="vpDur">0:00</span>
+      </div>
+      <audio id="vpAudio" preload="metadata"></audio>
+    </div>
+  </div>`;
+}
+function fmtTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const s = Math.floor(sec), mm = Math.floor(s / 60), ss = s % 60;
+  return `${mm}:${String(ss).padStart(2, '0')}`;
+}
+function stopVinylPlayer() {
+  const aud = $('#vpAudio');
+  if (aud) { try { aud.pause(); } catch (e) { /* ignore */ } }
+  if (activeAudioEl && activeAudioEl !== aud) { try { activeAudioEl.pause(); } catch (e) { /* ignore */ } }
+  activeAudioEl = null;
+  const player = $('#vinylPlayer');
+  if (player) player.classList.remove('is-playing');
+  const tg = $('#vpToggle'); if (tg) { tg.setAttribute('aria-pressed', 'false'); tg.setAttribute('aria-label', '播放'); }
+}
+function stopDetailMedia() {
+  stopVinylPlayer();
+  $$('#detailContent video').forEach((v) => { try { v.pause(); } catch (e) { /* ignore */ } });
+}
+function wireVinylPlayer() {
+  const player = $('#vinylPlayer');
+  if (!player) return;
+  const aud = $('#vpAudio');
+  const toggle = $('#vpToggle');
+  const seek = $('#vpSeek');
+  const cur = $('#vpCur');
+  const dur = $('#vpDur');
+  if (!aud || !toggle) return;
+  const src = player.dataset.src || '';
+  if (src) aud.src = src;
+  const sync = () => {
+    const playing = !aud.paused && !aud.ended;
+    player.classList.toggle('is-playing', playing);
+    toggle.setAttribute('aria-pressed', String(playing));
+    toggle.setAttribute('aria-label', playing ? '暂停' : '播放');
+  };
+  toggle.addEventListener('click', async () => {
+    if (!aud.src) { toast('这首歌还没加载出来，稍后再试'); return; }
+    if (aud.paused) {
+      if (activeAudioEl && activeAudioEl !== aud) { try { activeAudioEl.pause(); } catch (e) { /* ignore */ } }
+      activeAudioEl = aud;
+      try {
+        await aud.play();
+        toast('♪ 正在播放这一则的歌');
+      } catch (e) {
+        toast('浏览器拦住了自动播放，再点一下唱片试试');
+      }
+    } else {
+      aud.pause();
+    }
+    sync();
+  });
+  aud.addEventListener('play', () => { if (activeAudioEl && activeAudioEl !== aud) { try { activeAudioEl.pause(); } catch (e) { /* ignore */ } } activeAudioEl = aud; sync(); });
+  aud.addEventListener('pause', sync);
+  aud.addEventListener('ended', () => { sync(); if (seek) seek.value = '0'; });
+  aud.addEventListener('loadedmetadata', () => {
+    if (dur) dur.textContent = fmtTime(aud.duration);
+  });
+  aud.addEventListener('timeupdate', () => {
+    if (cur) cur.textContent = fmtTime(aud.currentTime);
+    if (seek && aud.duration && Number.isFinite(aud.duration)) {
+      seek.value = String(Math.round((aud.currentTime / aud.duration) * 1000));
+      seek.style.setProperty('--p', `${Math.round((aud.currentTime / aud.duration) * 100)}%`);
+    }
+  });
+  seek?.addEventListener('input', () => {
+    if (!aud.duration || !Number.isFinite(aud.duration)) return;
+    aud.currentTime = (Number(seek.value) / 1000) * aud.duration;
+  });
+  aud.addEventListener('error', () => {
+    player.classList.add('is-broken');
+    const t = $('#vpTitle'); if (t) t.textContent = '这首歌暂时加载不了';
+  });
+}
+function wireReaderMedia() {
+  const host = $('#detailContent .reader-media.multi');
+  if (!host) return;
+  const stage = host.querySelector('[data-rm-stage]');
+  const list = postMediaList(allPosts().find((x) => x.id === currentDetailId) || {});
+  const show = (i) => {
+    const it = list[i];
+    if (!it || !stage) return;
+    $$('#detailContent video').forEach((v) => { try { v.pause(); } catch (e) { /* ignore */ } });
+    if (it.type === 'video') {
+      stage.innerHTML = `<video class="rm-video" src="${esc(it.url)}"${it.poster ? ` poster="${esc(it.poster)}"` : ''} controls playsinline preload="metadata" autoplay></video>`;
+    } else {
+      stage.innerHTML = `<img src="${esc(it.url)}" alt="" />`;
+    }
+    host.querySelectorAll('.rm-thumb').forEach((b, j) => {
+      b.classList.toggle('is-on', j === i);
+      b.setAttribute('aria-pressed', String(j === i));
+    });
+    host.dataset.rmCurrent = String(i);
+  };
+  host.querySelectorAll('.rm-thumb').forEach((b, j) => {
+    b.addEventListener('click', (e) => { e.stopPropagation(); show(j); });
+  });
+  host.dataset.rmCurrent = '0';
+}
+
 function openDetail(id) {
   const posts = allPosts();
   const idx = posts.findIndex((p) => p.id === id);
@@ -1127,6 +1868,7 @@ function openDetail(id) {
     }
     return;
   }
+  stopDetailMedia();
   const p = posts[idx];
   const m = moodOf(p);
   const d = postDateInfo(p.date);
@@ -1138,9 +1880,8 @@ function openDetail(id) {
   const rel = relatedPost(p);
   const cCount = commentsFor(id).length;
   const canDelete = !cloudEnabled || isAdmin;
-  const media = p.img
-    ? `<div class="reader-media"><img src="${esc(p.img)}" alt="${esc(p.title)}" style="background:${colors[0]}" /></div>`
-    : `<div class="reader-media text-only" style="--sky-1:${m.sky[0]};--sky-2:${m.sky[1]};--sky-3:${m.sky[2]}"><span>${m.name}</span></div>`;
+  const media = readerMediaHTML(p, m, colors);
+  const musicPlayer = musicPlayerHTML(p, m, colors);
   /* Paper 风格阅读页：一本摊开的精装小书 —— 左页是封面/照片，右页是手记；
      书页有厚度、书脊有凹槽、整体随光标轻轻倾斜（3D）。 */
   const html = `<div class="book-scene" id="bookScene">
@@ -1149,6 +1890,7 @@ function openDetail(id) {
       <section class="book-page book-page-left" aria-label="封面">
         <div class="book-left-inner">
           ${media}
+          ${musicPlayer}
           <div class="book-cover-foot">
             <span class="book-cover-no">No.${no}</span>
             <span class="book-cover-mood"><i></i>${m.name} · ${m.en}</span>
@@ -1249,6 +1991,8 @@ function openDetail(id) {
     scene.addEventListener('pointerleave', () => { book.style.setProperty('--ry', '0deg'); book.style.setProperty('--rx', '0deg'); });
   }
   $('#detailDelete')?.addEventListener('click', () => deletePost(id));
+  wireReaderMedia();
+  wireVinylPlayer();
   $('#commentForm')?.addEventListener('submit', submitComment);
   $('#rxRow')?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-rx]');
@@ -1337,9 +2081,11 @@ const AUTO_TITLES = {
   night: ['夜深以后', '凌晨的便利店', '一些只写给自己的字'],
 };
 let composeMood = 'sunny';
-let composeImage = null;
 let composeColors = null;
-let composeSize = null;
+const MAX_MEDIA_ITEMS = 9;
+const MAX_VIDEO_MB = 30;
+const MAX_GIF_MB = 10;
+const MAX_AUDIO_MB = 12;
 
 function renderComposeMoods() {
   buildMoodPicker($('#composeMoods'), composeMood, (key) => {
@@ -1347,6 +2093,13 @@ function renderComposeMoods() {
     renderComposeMoods();
     updatePreview();
   });
+}
+
+/* 第一项媒体的预览图：图片/动图用自身，视频用封面帧（没有就露出天气底色） */
+function mediaPreviewSrc(item) {
+  if (!item) return '';
+  if (item.kind === 'video') return item.poster || '';
+  return item.dataUrl || item.objectUrl || '';
 }
 
 function updatePreview() {
@@ -1368,16 +2121,27 @@ function updatePreview() {
   $('#previewMoodCn').textContent = m.name;
   $('#previewMoodEn').textContent = m.en;
   const pImg = $('#previewImg'), pSky = $('#previewSky');
-  if (composeImage) { pImg.src = composeImage; pImg.hidden = false; pSky.style.display = 'none'; }
-  else { pImg.hidden = true; pSky.style.display = 'flex'; pImg.removeAttribute('src'); }
+  const first = composeMediaItems[0];
+  const src = mediaPreviewSrc(first);
+  if (first && src) {
+    pImg.src = src; pImg.hidden = false; pSky.style.display = 'none';
+    pImg.classList.toggle('is-video', first.kind === 'video');
+  } else {
+    pImg.hidden = true; pImg.removeAttribute('src'); pSky.style.display = 'flex';
+  }
+  const pm = $('#previewMedia');
+  if (pm) pm.classList.toggle('has-multi', composeMediaItems.length > 1);
 }
 
 function resetCompose() {
-  composeMood = todayMood; composeImage = null; composeColors = null; composeSize = null;
+  composeMood = todayMood; composeColors = null;
+  composeMediaItems.forEach((it) => { if (it.objectUrl) { try { URL.revokeObjectURL(it.objectUrl); } catch (e) { /* ignore */ } } });
+  composeMediaItems = [];
+  clearComposeMusic();
   $('#postTitle').value = ''; $('#postBody').value = ''; $('#postPlace').value = '';
   $('#postDate').value = nowInputValue();
-  $('#photoInput').value = '';
-  $('#uploadEmpty').hidden = false; $('#uploadPreview').hidden = true; $('#uploadImg').removeAttribute('src');
+  const fi = $('#photoInput'); if (fi) fi.value = '';
+  renderComposeMedia();
   renderComposeMoods();
   updatePreview();
 }
@@ -1440,34 +2204,226 @@ function extractPalette(canvas) {
   return out;
 }
 
-function handlePhoto(file) {
-  if (!file || !/^image\//.test(file.type)) { toast('请选择一张图片（JPG / PNG / WebP）'); return; }
-  const url = URL.createObjectURL(file);
-  const img = new Image();
-  img.onload = () => {
-    try {
-      const max = 1400;
-      const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-      const w = Math.max(1, Math.round(img.naturalWidth * scale)), h = Math.max(1, Math.round(img.naturalHeight * scale));
-      const c = document.createElement('canvas'); c.width = w; c.height = h;
-      const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high';
-      ctx.fillStyle = '#f2ede3'; ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(img, 0, 0, w, h);
-      let data = c.toDataURL('image/jpeg', 0.82);
-      if (data.length > 900000) data = c.toDataURL('image/jpeg', 0.68);
-      composeImage = data;
-      composeColors = extractPalette(c);
-      $('#uploadImg').src = data;
-      $('#uploadImg').onload = () => { const z = $('#dropzone').getBoundingClientRect(); void z; };
-      $('#uploadEmpty').hidden = true;
-      $('#uploadPreview').hidden = false;
-      updatePreview();
-    } catch (e) {
-      toast('这张图片处理失败了，换一张试试');
-    } finally { URL.revokeObjectURL(url); }
-  };
-  img.onerror = () => { URL.revokeObjectURL(url); toast('这张图片打不开，换一张试试'); };
-  img.src = url;
+/* ------------------------------- 多文件媒体（照片 / 动图 / 视频） ------------------------------- */
+function mediaId() { return 'm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6); }
+
+function renderComposeMedia() {
+  const grid = $('#mediaGrid');
+  const empty = $('#uploadEmpty');
+  const wrap = $('#uploadPreview');
+  if (!grid) return;
+  const list = composeMediaItems;
+  if (empty) empty.hidden = list.length > 0;
+  if (wrap) wrap.hidden = list.length === 0;
+  grid.innerHTML = list.map((it, i) => {
+    const src = it.kind === 'video' ? (it.poster || '') : (it.dataUrl || it.objectUrl || '');
+    const badge = it.kind === 'video' ? '▶ 视频' : (it.kind === 'gif' ? 'GIF' : (it.kind === 'audio' ? '♪ 音频' : '照片'));
+    const thumb = it.kind === 'audio'
+      ? `<span class="mg-audio" aria-hidden="true">♪</span>`
+      : (it.kind === 'video' && !src)
+        ? `<span class="mg-video-ph" aria-hidden="true">▶</span>`
+        : `<img src="${esc(src)}" alt="" />`;
+    return `<figure class="mg-item${i === 0 ? ' is-first' : ''}${it.kind === 'video' ? ' is-video' : ''}" data-mid="${esc(it.id)}" style="--i:${i}">
+      ${thumb}
+      <span class="mg-badge">${badge}</span>
+      ${i === 0 ? '<span class="mg-cover">封面</span>' : `<button type="button" class="mg-up" data-mg-move="-1" aria-label="前移一位">←</button>`}
+      ${i > 1 ? `<button type="button" class="mg-down" data-mg-move="1" aria-label="后移一位">→</button>` : ''}
+      <button type="button" class="mg-del" data-mg-del="${esc(it.id)}" aria-label="移除这项媒体">×</button>
+      <figcaption class="mg-name">${esc(it.name || '')}</figcaption>
+    </figure>`;
+  }).join('');
+}
+
+function addComposeImageFile(file, index) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const max = 1400;
+        const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.max(1, Math.round(img.naturalWidth * scale)), h = Math.max(1, Math.round(img.naturalHeight * scale));
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high';
+        ctx.fillStyle = '#f2ede3'; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        let data = c.toDataURL('image/jpeg', 0.82);
+        if (data.length > 900000) data = c.toDataURL('image/jpeg', 0.68);
+        const item = { id: mediaId(), kind: 'image', name: file.name || `photo-${index + 1}.jpg`, dataUrl: data, size: data.length, mime: 'image/jpeg' };
+        if (index === 0) {
+          const palette = extractPalette(c);
+          if (palette && palette.length === 3) composeColors = palette;
+        }
+        composeMediaItems.push(item);
+        resolve(item);
+      } catch (e) {
+        toast('这张图片处理失败了，换一张试试');
+        resolve(null);
+      } finally { URL.revokeObjectURL(url); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); toast('这张图片打不开，换一张试试'); resolve(null); };
+    img.src = url;
+  });
+}
+
+/* 视频封面：把第一帧画到 canvas（失败就留空，用天气底色兜底） */
+function grabVideoPoster(url) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'metadata'; v.crossOrigin = 'anonymous';
+    const timer = setTimeout(() => finish(''), 2600);
+    v.onloadeddata = () => {
+      try {
+        const w = 720, h = Math.max(1, Math.round(w * (v.videoHeight || 9) / (v.videoWidth || 16)));
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        c.getContext('2d').drawImage(v, 0, 0, w, h);
+        const data = c.toDataURL('image/jpeg', 0.72);
+        clearTimeout(timer); finish(data);
+      } catch (e) { clearTimeout(timer); finish(''); }
+    };
+    v.onerror = () => { clearTimeout(timer); finish(''); };
+    v.src = url;
+  });
+}
+
+async function addComposeMediaFiles(fileList) {
+  const files = [...(fileList || [])];
+  if (!files.length) return;
+  let added = 0;
+  for (let i = 0; i < files.length; i++) {
+    if (composeMediaItems.length >= MAX_MEDIA_ITEMS) { toast(`一次最多 ${MAX_MEDIA_ITEMS} 项媒体，多出来的先留在本机吧`); break; }
+    const file = files[i];
+    const type = String(file.type || '').toLowerCase();
+    const name = file.name || '';
+    const idx = composeMediaItems.length;
+    if (type === 'image/gif' || /\.gif$/i.test(name)) {
+      if (file.size > MAX_GIF_MB * 1024 * 1024) { toast(`动图「${name}」超过 ${MAX_GIF_MB}MB 了，换一张小一点儿的`); continue; }
+      const objectUrl = URL.createObjectURL(file);
+      composeMediaItems.push({ id: mediaId(), kind: 'gif', name, file, objectUrl, size: file.size, mime: type || 'image/gif' });
+      added++;
+    } else if (type.startsWith('image/')) {
+      await addComposeImageFile(file, added);
+      added++;
+    } else if (type.startsWith('video/')) {
+      if (file.size > MAX_VIDEO_MB * 1024 * 1024) { toast(`视频「${name}」超过 ${MAX_VIDEO_MB}MB 了，压缩一下再放进来`); continue; }
+      const objectUrl = URL.createObjectURL(file);
+      const poster = await grabVideoPoster(objectUrl);
+      composeMediaItems.push({ id: mediaId(), kind: 'video', name, file, objectUrl, poster, size: file.size, mime: type || 'video/mp4' });
+      added++;
+    } else if (type.startsWith('audio/')) {
+      // 音频不占「动态媒体」槽位，直接当成「此刻在听」的配乐
+      setComposeMusicFromFile(file);
+      continue;
+    } else {
+      toast(`「${name || '这个文件'}」不是照片、动图或视频，先没放进来`);
+      continue;
+    }
+  }
+  if (added) {
+    renderComposeMedia();
+    updatePreview();
+    if (added > 1) toast(`收好了 ${added} 项媒体`);
+  }
+}
+
+function removeComposeMedia(id) {
+  const it = composeMediaItems.find((x) => x.id === id);
+  if (!it) return;
+  if (it.objectUrl) { try { URL.revokeObjectURL(it.objectUrl); } catch (e) { /* ignore */ } }
+  composeMediaItems = composeMediaItems.filter((x) => x.id !== id);
+  if (!composeMediaItems.length) composeColors = null;
+  renderComposeMedia();
+  updatePreview();
+}
+function moveComposeMedia(id, dir) {
+  const i = composeMediaItems.findIndex((x) => x.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= composeMediaItems.length) return;
+  const t = composeMediaItems[i];
+  composeMediaItems[i] = composeMediaItems[j];
+  composeMediaItems[j] = t;
+  renderComposeMedia();
+  updatePreview();
+}
+
+/* ------------------------------- 「此刻在听」配乐 ------------------------------- */
+function clearComposeMusic() {
+  if (composeMusic && composeMusic.objectUrl) { try { URL.revokeObjectURL(composeMusic.objectUrl); } catch (e) { /* ignore */ } }
+  composeMusic = null;
+  const nameEl = $('#musicFileName'); if (nameEl) nameEl.textContent = '还没有选音频';
+  const urlEl = $('#postMusicUrl'); if (urlEl) urlEl.value = '';
+  const fi = $('#musicFileInput'); if (fi) fi.value = '';
+  const prev = $('#musicPreview'); if (prev) prev.hidden = true;
+  const aud = $('#musicPreviewAudio'); if (aud) { try { aud.pause(); } catch (e) { /* ignore */ } aud.removeAttribute('src'); }
+  const clr = $('#musicClear'); if (clr) clr.hidden = true;
+  const box = $('#musicCoverBox'); if (box) box.classList.remove('has-file');
+}
+function clearComposeMusicFile() {
+  if (composeMusic && composeMusic.objectUrl) { try { URL.revokeObjectURL(composeMusic.objectUrl); } catch (e) { /* ignore */ } }
+  composeMusic = null;
+  const nameEl = $('#musicFileName'); if (nameEl) nameEl.textContent = '还没有选音频';
+  const fi = $('#musicFileInput'); if (fi) fi.value = '';
+  const aud = $('#musicPreviewAudio'); if (aud) { try { aud.pause(); } catch (e) { /* ignore */ } aud.removeAttribute('src'); }
+  const box = $('#musicCoverBox'); if (box) box.classList.remove('has-file');
+}
+function setComposeMusicFromFile(file) {
+  if (!file) return;
+  if (file.size > MAX_AUDIO_MB * 1024 * 1024) { toast(`音频超过 ${MAX_AUDIO_MB}MB 了，换一段小一点儿的吧`); return; }
+  if (composeMusic && composeMusic.objectUrl) { try { URL.revokeObjectURL(composeMusic.objectUrl); } catch (e) { /* ignore */ } }
+  const objectUrl = URL.createObjectURL(file);
+  composeMusic = { file, objectUrl, name: file.name || 'audio' };
+  const nameEl = $('#musicFileName'); if (nameEl) nameEl.textContent = file.name || '已载入音频';
+  const clr = $('#musicClear'); if (clr) clr.hidden = false;
+  const box = $('#musicCoverBox'); if (box) box.classList.add('has-file');
+  const prev = $('#musicPreview'); if (prev) prev.hidden = false;
+  const aud = $('#musicPreviewAudio'); if (aud) { aud.src = objectUrl; aud.load(); }
+  const urlEl = $('#postMusicUrl'); if (urlEl) urlEl.value = '';
+  updateMusicPreviewTitle();
+}
+function updateMusicPreviewTitle() {
+  const titleEl = $('#musicPreviewTitle');
+  const typed = ($('#postMusic')?.value || '').trim();
+  const url = ($('#postMusicUrl')?.value || '').trim();
+  let title = typed || '此刻在听';
+  if (composeMusic && composeMusic.name && !typed) title = composeMusic.name.replace(/\.[a-z0-9]{2,5}$/i, '');
+  if (titleEl) titleEl.textContent = title;
+  const prev = $('#musicPreview');
+  if (prev) prev.hidden = !(composeMusic || url || typed);
+  const clr = $('#musicClear');
+  if (clr) clr.hidden = !(composeMusic || url || typed);
+}
+function parseMusicTitle(str) {
+  const s = String(str || '').trim();
+  if (!s) return { title: '', artist: '' };
+  const parts = s.split(/\s*[-–—·|｜/]\s*/).filter(Boolean);
+  if (parts.length >= 2) return { title: parts[0], artist: parts.slice(1).join(' · ') };
+  return { title: s, artist: '' };
+}
+
+/* 把编辑区里的媒体 / 音乐整理成「待上传」描述；云端与本地模式通用 */
+function collectComposeExtras() {
+  const media = composeMediaItems.map((it) => ({
+    kind: it.kind, name: it.name || '', poster: it.poster || '',
+    source: (it.kind === 'image') ? it.dataUrl : it.file,
+    preview: (it.kind === 'image') ? it.dataUrl : (it.objectUrl || it.dataUrl || ''),
+  }));
+  let music = null;
+  const typed = ($('#postMusic')?.value || '').trim();
+  const urlInput = ($('#postMusicUrl')?.value || '').trim();
+  const externalUrl = /^https?:\/\//i.test(urlInput) ? urlInput : '';
+  if (composeMusic && composeMusic.file) {
+    const p = parseMusicTitle(typed);
+    music = { title: p.title || composeMusic.name.replace(/\.[a-z0-9]{2,5}$/i, ''), artist: p.artist, url: '', file: composeMusic.file, external: false };
+  } else if (externalUrl) {
+    const p = parseMusicTitle(typed);
+    music = { title: p.title || '此刻在听', artist: p.artist, url: externalUrl, file: null, external: true };
+  } else if (typed) {
+    const p = parseMusicTitle(typed);
+    music = { title: p.title, artist: p.artist, url: '', file: null, external: false };
+  }
+  return { media, music };
 }
 
 async function publishPost(e) {
@@ -1481,22 +2437,46 @@ async function publishPost(e) {
   const date = inputToISO($('#postDate').value || nowInputValue());
   const sizes = ['md', 'sm', 'lg', 'sm', 'md', 'lg', 'sm'];
   const colors = composeColors && composeColors.length === 3 ? composeColors : [m.accent, m.soft, m.sky[0]];
-  const post = { id: `u-${Date.now().toString(36)}`, title, body, mood: composeMood, place, date, img: composeImage || '', colors, size: sizes[allPosts().length % sizes.length], sample: false };
+  const postId = `u-${Date.now().toString(36)}`;
+  const extras = collectComposeExtras();
+  const post = {
+    id: postId, title, body, mood: composeMood, place, date, img: '', media: [], music: null,
+    colors, size: sizes[allPosts().length % sizes.length], sample: false,
+  };
 
   if (cloudEnabled) {
     const btn = $('#publishBtn');
     const label = btn ? btn.innerHTML : '';
-    if (btn) { btn.disabled = true; btn.textContent = '正在发布…'; }
+    if (btn) { btn.disabled = true; btn.textContent = '正在上传…'; }
     try {
-      let imgUrl = '';
-      if (composeImage) imgUrl = await uploadPhoto(composeImage, post.id);
-      const saved = await createPost({ ...post, img: imgUrl });
+      const mediaOut = [];
+      for (let i = 0; i < extras.media.length; i++) {
+        const it = extras.media[i];
+        if (btn) btn.textContent = `正在上传 ${i + 1}/${extras.media.length}…`;
+        const url = await uploadMedia(it.source, `posts/${postId}/${i}`);
+        mediaOut.push({ url, type: it.kind, poster: '', name: it.name || '' });
+      }
+      let musicOut = null;
+      if (extras.music) {
+        if (extras.music.file) {
+          if (btn) btn.textContent = '正在上传配乐…';
+          const url = await uploadMedia(extras.music.file, `music/${postId}`);
+          musicOut = { title: extras.music.title, artist: extras.music.artist || '', url, cover: '' };
+        } else if (extras.music.external) {
+          musicOut = { title: extras.music.title, artist: extras.music.artist || '', url: extras.music.url, cover: '' };
+        }
+      }
+      // 兼容旧字段 img：第一张非视频的图（封面）
+      const imgItem = mediaOut.find((x) => x.type !== 'video');
+      const payload = { ...post, img: imgItem ? imgItem.url : '', media: mediaOut, music: musicOut };
+      const saved = await createPost(payload);
       lastNewId = saved.id;
       if (!cloudPosts.some((x) => x.id === saved.id)) cloudPosts.unshift(saved);
       filterMood = 'all'; visibleLimit = Math.max(visibleLimit, 8);
       closeModal('composeModal');
       renderPostsUI();
-      toast('已发布 · 所有访客都会实时看到这一则');
+      const hadExtras = mediaOut.length > 0 || Boolean(musicOut);
+      toast(hadExtras ? '已发布 · 照片 / 视频 / 配乐都带上了' : '已发布 · 所有访客都会实时看到这一则');
       setTimeout(() => {
         const card = $(`.post-card[data-id="${saved.id}"]`);
         if (card) {
@@ -1512,13 +2492,35 @@ async function publishPost(e) {
     return;
   }
 
-  // local mode
+  // 本地演示模式：媒体用 dataURL / objectURL 存在浏览器里
+  const mediaOut = extras.media.map((it) => ({ url: it.preview, type: it.kind, poster: it.poster || '', name: it.name || '' }));
+  const imgItem = mediaOut.find((x) => x.type !== 'video');
+  let musicOut = null;
+  if (extras.music) {
+    if (extras.music.file) musicOut = { title: extras.music.title, artist: extras.music.artist || '', url: composeMusic.objectUrl, cover: '' };
+    else if (extras.music.external) musicOut = { title: extras.music.title, artist: extras.music.artist || '', url: extras.music.url, cover: '' };
+  }
+  post.img = imgItem ? imgItem.url : '';
+  post.media = mediaOut;
+  post.music = musicOut;
+  const previous = userPosts;
   const next = [...userPosts, post];
   try {
     save(LS.posts, next);
   } catch (err) {
-    toast('浏览器存储空间不够了：请先导出备份，再删除几条旧动态');
-    return;
+    // 视频 / 多图太大撑爆 localStorage：保留文字版，附上提示
+    try {
+      const light = { ...post, img: '', media: [], music: null };
+      save(LS.posts, [...previous, light]);
+      userPosts = [...previous, light];
+      toast('照片 / 视频太大，浏览器存不下：正文已收进日子，媒体只留在这一页');
+      filterMood = 'all'; visibleLimit = Math.max(visibleLimit, 8);
+      closeModal('composeModal'); renderPostsUI();
+      return;
+    } catch (e2) {
+      toast('浏览器存储空间不够了：请先导出备份，再删除几条旧动态');
+      return;
+    }
   }
   userPosts = next;
   lastNewId = post.id;
@@ -1600,6 +2602,8 @@ function exportData() {
     notes: cloudEnabled ? cloudNotes : notes,
     comments: cloudEnabled ? cloudComments : localComments,
     reactions: cloudEnabled ? cloudReactions : localReactions,
+    whispers: cloudEnabled ? cloudWhispers : localWhispers,
+    gallery: (cloudEnabled ? cloudGallery : localGallery).filter((g) => g && g.url && !String(g.url).startsWith('blob:')),
     hiddenIds, todayMood, mode,
   };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -1624,6 +2628,22 @@ function importData(file) {
       if (Array.isArray(data.userPosts)) { userPosts = data.userPosts; try { save(LS.posts, userPosts); } catch (e) { toast('动态图片太大，部分内容可能无法保存'); } }
       if (Array.isArray(data.notes)) { notes = data.notes; try { save(LS.notes, notes); } catch (e) { /* ignore */ } }
       if (Array.isArray(data.hiddenIds)) { hiddenIds = data.hiddenIds; try { save(LS.hidden, hiddenIds); } catch (e) { /* ignore */ } }
+      if (Array.isArray(data.whispers)) {
+        localWhispers = data.whispers.map((w) => ({
+          id: w.id || `w-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, text: String(w.text || '').slice(0, 140),
+          tone: Math.max(0, Math.min(4, Number(w.tone) || 0)), mood: w.mood || '',
+          createdAt: w.createdAt || w.created_at || new Date().toISOString(),
+        }));
+        try { save(LS.whispers, localWhispers); } catch (e) { /* ignore */ }
+      }
+      if (Array.isArray(data.gallery)) {
+        localGallery = data.gallery.filter((g) => g && g.url).map((g) => ({
+          id: g.id || `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`, url: String(g.url), type: g.type === 'video' || g.type === 'gif' ? g.type : 'image',
+          poster: g.poster || '', caption: g.caption || '',
+          createdAt: g.createdAt || g.created_at || new Date().toISOString(),
+        }));
+        try { save(LS.gallery, localGallery); } catch (e) { /* ignore */ }
+      }
       if (data.mode) save(LS.mode, data.mode);
       if (data.todayMood && MOODS[data.todayMood]) save(LS.mood, data.todayMood);
       toast('备份已导入，正在重新翻开日子…');
@@ -1951,11 +2971,11 @@ function initChrome() {
       const y = window.scrollY;
       header.classList.toggle('scrolled', y > 24);
       const zc = document.getElementById('chroma');
-      const za = document.getElementById('about');
-      const zf = document.querySelector('.site-footer');
-      if (zc && za && zf) {
+      const zf = document.querySelector('.site-footer') || document.querySelector('.colophon');
+      if (zc && zf) {
         const probe = y + 30;
-        const dark = (probe >= zc.offsetTop && probe < za.offsetTop) || probe >= zf.offsetTop;
+        // 深色区域：光谱（深蓝）开始，一直到页脚
+        const dark = probe >= zc.offsetTop && probe < zf.offsetTop + 80;
         header.classList.toggle('on-dark', dark);
       }
     });
@@ -1970,10 +2990,11 @@ function initChrome() {
       entries.forEach((en) => {
         if (!en.isIntersecting) return;
         const id = en.target.id;
+        if (!links.some((a) => a.dataset.nav === id)) return;
         links.forEach((a) => a.classList.toggle('is-active', a.dataset.nav === id));
       });
     }, { rootMargin: '-42% 0px -52% 0px', threshold: 0 });
-    ['today', 'journal', 'chroma', 'about'].forEach((id) => { const el = document.getElementById(id); if (el) io.observe(el); });
+    ['today', 'about', 'fileFold', 'journal', 'whispers', 'gallery', 'chroma'].forEach((id) => { const el = document.getElementById(id); if (el) io.observe(el); });
   }
 
   // mobile menu
@@ -2039,12 +3060,19 @@ function initChrome() {
       if (open.length) closeModal(open[open.length - 1].id);
       else if (document.body.classList.contains('menu-open')) setMenu(false);
     }
+    if ($('#lightboxModal')?.classList.contains('open') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      lightboxStep(e.key === 'ArrowRight' ? 1 : -1);
+      return;
+    }
     if ($('#detailModal')?.classList.contains('open') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       const posts = allPosts(); const i = posts.findIndex((p) => p.id === currentDetailId);
       const nx = posts[i + (e.key === 'ArrowRight' ? 1 : -1)];
       if (nx) openDetail(nx.id);
     }
   });
+  // 灯箱里的左右按钮
+  $('#lightboxPrev')?.addEventListener('click', (e) => { e.stopPropagation(); lightboxStep(-1); });
+  $('#lightboxNext')?.addEventListener('click', (e) => { e.stopPropagation(); lightboxStep(1); });
 }
 
 /* ------------------------------- event wiring ------------------------------- */
@@ -2362,27 +3390,62 @@ function initEvents() {
   $('#exportBtn')?.addEventListener('click', exportData);
   $('#importInput')?.addEventListener('change', (e) => { importData(e.target.files[0]); e.target.value = ''; });
 
-  // compose
+  // compose · 多媒体（照片 / 动图 / 视频）
   $('#composeForm')?.addEventListener('submit', publishPost);
   ['#postTitle', '#postBody', '#postPlace', '#postDate'].forEach((s) => $(s)?.addEventListener('input', updatePreview));
   const dz = $('#dropzone'), fileInput = $('#photoInput');
-  dz?.addEventListener('click', (e) => { if (e.target.closest('#uploadRemove')) return; fileInput.click(); });
-  dz?.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } });
-  fileInput?.addEventListener('change', () => { if (fileInput.files[0]) handlePhoto(fileInput.files[0]); });
+  dz?.addEventListener('click', (e) => { if (e.target.closest('#uploadRemove') || e.target.closest('.mg-del') || e.target.closest('[data-mg-move]')) return; fileInput.click(); });
+  dz?.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === dz) { e.preventDefault(); fileInput.click(); } });
+  fileInput?.addEventListener('change', async () => { const fs = [...(fileInput.files || [])]; fileInput.value = ''; if (fs.length) await addComposeMediaFiles(fs); });
   ['dragenter', 'dragover'].forEach((ev) => dz?.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('dragover'); }));
   ['dragleave', 'drop'].forEach((ev) => dz?.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('dragover'); }));
-  dz?.addEventListener('drop', (e) => { const f = e.dataTransfer?.files?.[0]; if (f) handlePhoto(f); });
+  dz?.addEventListener('drop', async (e) => { const fs = [...(e.dataTransfer?.files || [])]; if (fs.length) { toast(`接住了 ${fs.length} 个文件`); await addComposeMediaFiles(fs); } });
+  $('#mediaGrid')?.addEventListener('click', (e) => {
+    const del = e.target.closest('[data-mg-del]');
+    if (del) { e.stopPropagation(); removeComposeMedia(del.dataset.mgDel); return; }
+    const mv = e.target.closest('[data-mg-move]');
+    if (mv) { e.stopPropagation(); const fig = mv.closest('.mg-item'); if (fig) moveComposeMedia(fig.dataset.mid, Number(mv.dataset.mgMove)); }
+  });
   $('#uploadRemove')?.addEventListener('click', (e) => {
     e.stopPropagation();
-    composeImage = null; composeColors = null; fileInput.value = '';
-    $('#uploadEmpty').hidden = false; $('#uploadPreview').hidden = true; updatePreview();
+    composeMediaItems.forEach((it) => { if (it.objectUrl) { try { URL.revokeObjectURL(it.objectUrl); } catch (err) { /* ignore */ } } });
+    composeMediaItems = []; composeColors = null;
+    if (fileInput) fileInput.value = '';
+    renderComposeMedia(); updatePreview();
   });
-  // paste image anywhere while compose is open
+  // 配乐：此刻在听
+  $('#postMusic')?.addEventListener('input', () => { updateMusicPreviewTitle(); });
+  $('#postMusicUrl')?.addEventListener('input', () => {
+    const url = ($('#postMusicUrl')?.value || '').trim();
+    // 用户改用外链时，把之前载入的音频文件放掉，以最后一次输入为准
+    if (/^https?:\/\//i.test(url) && composeMusic && composeMusic.file) clearComposeMusicFile();
+    updateMusicPreviewTitle();
+    const prev = $('#musicPreview');
+    if (prev && /^https?:\/\//i.test(url)) prev.hidden = false;
+    const clr = $('#musicClear'); if (clr) clr.hidden = !(url || ($('#postMusic')?.value || '').trim() || composeMusic);
+  });
+  $('#musicFileInput')?.addEventListener('change', (e) => {
+    const f = e.target.files?.[0];
+    if (f) { setComposeMusicFromFile(f); toast('音频已载入，发布后访客就能听到'); }
+    e.target.value = '';
+  });
+  $('#musicClear')?.addEventListener('click', () => {
+    clearComposeMusic();
+    const t = $('#postMusic'); if (t) t.value = '';
+    updateMusicPreviewTitle();
+  });
+  // paste image anywhere while compose is open（可一次接住多张）
   document.addEventListener('paste', (e) => {
     if (!$('#composeModal')?.classList.contains('open')) return;
-    const item = [...(e.clipboardData?.items || [])].find((x) => x.type.startsWith('image/'));
-    if (item) { const f = item.getAsFile(); if (f) { handlePhoto(f); toast('已从剪贴板接住这张图'); } }
+    const items = [...(e.clipboardData?.items || [])].filter((x) => x.type && x.type.startsWith('image/'));
+    const fs = items.map((x) => x.getAsFile()).filter(Boolean);
+    if (fs.length) { addComposeMediaFiles(fs); toast(fs.length > 1 ? `已从剪贴板接住 ${fs.length} 张图` : '已从剪贴板接住这张图'); }
   });
+
+  // ---------- 碎碎念便签墙 / 最近相册 / 立体档案夹 ----------
+  wireWhispersEvents();
+  wireGalleryEvents();
+  wireFileFoldEvents();
 
   // ---------- 写信（私密留言 / Email） ----------
   $('#profileMail')?.addEventListener('click', () => openLetterModal('choices'));
@@ -2486,6 +3549,8 @@ async function handleLogin(e) {
     if (currentDetailId) openDetail(currentDetailId);
     renderNotes();
     renderFeed(false);
+    renderWhispers();
+    renderGallery();
     // 站长登录后：拉取私密留言收件箱
     letterInboxLoaded = false;
     loadOwnerLetters();
@@ -2508,6 +3573,8 @@ async function handleLogout() {
   if (currentDetailId) openDetail(currentDetailId);
   renderNotes();
   renderFeed(false);
+  renderWhispers();
+  renderGallery();
 }
 
 function updateCopyForCloud() {
@@ -2599,6 +3666,51 @@ function setupRealtime() {
         renderFeed(false);
       }
     },
+    whispers: (payload) => {
+      const t = payload.eventType;
+      if (t === 'INSERT') {
+        const w = mapWhisper(payload.new);
+        whispersRemote = true;
+        if (cloudWhispers.some((x) => x.id === w.id)) return;
+        cloudWhispers.unshift(w);
+        renderWhispers();
+        toast('墙上多了一张新的碎碎念');
+      } else if (t === 'DELETE') {
+        const id = payload.old && payload.old.id;
+        if (!id) return;
+        cloudWhispers = cloudWhispers.filter((w) => w.id !== id);
+        renderWhispers();
+      } else if (t === 'UPDATE') {
+        const w = mapWhisper(payload.new);
+        const i = cloudWhispers.findIndex((x) => x.id === w.id);
+        if (i >= 0) cloudWhispers[i] = w; else cloudWhispers.unshift(w);
+        renderWhispers();
+      }
+    },
+    gallery: (payload) => {
+      const t = payload.eventType;
+      if (t === 'INSERT') {
+        const g = mapGalleryItem(payload.new);
+        galleryRemote = true;
+        if (cloudGallery.some((x) => x.id === g.id)) return;
+        cloudGallery.unshift(g);
+        renderGallery();
+        renderFileFold();
+        toast('相册里多了一张新画面');
+      } else if (t === 'DELETE') {
+        const id = payload.old && payload.old.id;
+        if (!id) return;
+        cloudGallery = cloudGallery.filter((g) => g.id !== id);
+        renderGallery();
+        renderFileFold();
+      } else if (t === 'UPDATE') {
+        const g = mapGalleryItem(payload.new);
+        const i = cloudGallery.findIndex((x) => x.id === g.id);
+        if (i >= 0) cloudGallery[i] = g; else cloudGallery.unshift(g);
+        renderGallery();
+        renderFileFold();
+      }
+    },
     profile: (payload) => {
       if ((payload.eventType === 'UPDATE' || payload.eventType === 'INSERT') && payload.new) {
         profile = { ...DEFAULT_PROFILE, ...payload.new };
@@ -2625,7 +3737,15 @@ async function initCloud() {
     cloudNotes = data.notes;
     cloudReactions = data.reactions;
     if (data.profile) profile = { ...DEFAULT_PROFILE, ...data.profile };
-    try { save(LS.cache, { posts: cloudPosts, comments: cloudComments, notes: cloudNotes, reactions: cloudReactions, profile }); } catch (e) { /* ignore */ }
+    // 碎碎念 / 相册：表在就用云端的；表还没建（null）就沿用本机 / 内置示例
+    if (Array.isArray(data.whispers)) { cloudWhispers = data.whispers; whispersRemote = true; }
+    if (Array.isArray(data.gallery)) { cloudGallery = data.gallery; galleryRemote = true; }
+    try {
+      save(LS.cache, {
+        posts: cloudPosts, comments: cloudComments, notes: cloudNotes, reactions: cloudReactions, profile,
+        whispers: whispersRemote ? cloudWhispers : undefined, gallery: galleryRemote ? cloudGallery : undefined,
+      });
+    } catch (e) { /* ignore */ }
     online = true;
   } catch (err) {
     console.warn('[solarlog] cloud load failed:', err);
@@ -2720,6 +3840,7 @@ function boot() {
   initCursor();
   startPointerLoop();
   initCloud();
+  initJournalBridge();
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('ready')));
 
   // weather click toast (first time)
@@ -2732,14 +3853,45 @@ function boot() {
   window.__richang = {
     get posts() { return allPosts(); },
     openDetail, openCompose, openLogin, openLetter: openLetterModal, cfGo, cfStep,
+    addComposeMediaFiles, publishPost,
+    openLightbox, openFileFold, closeFileFold, jumpToSection,
     get letters() { return { token: letterToken, mine: myLetters, owner: ownerLetters, admin: cloudEnabled && isAdmin }; },
     get identity() { return { visitor: myVisitor, name: guestName }; },
     get cf() { return { index: cfIndex, total: cfShown.length, active: cfActiveId }; },
     get state() { return { todayMood, mode, filterMood }; },
+    get compose() { return { media: composeMediaItems.map((m) => ({ id: m.id, kind: m.kind, name: m.name })), music: composeMusic ? composeMusic.name : null, colors: composeColors }; },
+    get whispers() { return currentWhispers(); },
+    get gallery() { return currentGallery(); },
+    get fileFold() { return { open: $('#fileFold')?.classList.contains('is-open'), file: profileFile() }; },
     get cloud() {
-      return { enabled: cloudEnabled, admin: isAdmin, realtimeReady, posts: cloudPosts.length, comments: cloudComments.length, notes: cloudNotes.length, reactions: cloudReactions.length };
+      return {
+        enabled: cloudEnabled, admin: isAdmin, realtimeReady,
+        posts: cloudPosts.length, comments: cloudComments.length, notes: cloudNotes.length, reactions: cloudReactions.length,
+        whisperList: cloudWhispers, galleryList: cloudGallery, whispersRemote, galleryRemote,
+      };
     },
   };
+}
+
+/* 与主站 / 外层的桥：接收「跳到某个区块」的消息（主站预览卡点击后发来） */
+function initJournalBridge() {
+  const notifyReady = () => {
+    if (window.parent && window.parent !== window) {
+      try { window.parent.postMessage({ type: 'solarlog:ready' }, '*'); } catch (e) { /* ignore */ }
+    }
+  };
+  window.addEventListener('message', (e) => {
+    const data = e && e.data;
+    if (!data) return;
+    if (data.type === 'solarlog:jump' && data.target) {
+      // 等页面完成首屏布局再滚，避免被 boot 幕布或懒加载打断
+      const run = () => { jumpToSection(String(data.target)); };
+      if (document.body.classList.contains('booting')) setTimeout(run, 620); else run();
+    }
+  });
+  // 嵌在主站 iframe 里时，告诉外层「我这边布局好了，可以发跳转目标了」
+  setTimeout(notifyReady, 700);
+  setTimeout(notifyReady, 1800);
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

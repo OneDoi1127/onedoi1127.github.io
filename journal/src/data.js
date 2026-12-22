@@ -85,6 +85,21 @@ export const DEFAULT_COPY = {
   weatherTip: '点一下天气',
   commentEmpty: '还没有评论。说第一句话吧，不用登录，留个名字就行。',
   notesEmpty: '墙还是空的，来贴第一张便签吧。',
+  whispersTitle: '碎碎念',
+  whispersSub: 'some small thoughts, pinned with tape.',
+  whispersEmpty: '还没有碎碎念。第一句话，写给今天吧。',
+  galleryTitle: '最近相册',
+  gallerySub: 'recent frames — photos, gifs & tiny videos.',
+  galleryEmpty: '相册还空着。等下一个值得按快门的瞬间。',
+  fileTitle: '个人档案',
+  fileSub: 'a file about me, still being written.',
+  composeMusicLabel: '此刻在听',
+  composeMusicPlaceholder: '歌名 · 歌手（可选）',
+  composeMusicHint: '可以上传一段音频，或者粘贴一个音频直链；访客读到这一则时就能听到',
+  composeMediaHint: '照片 / 动图 / 视频都可以，一次可以选多个',
+  detailMediaHint: '点缩略图切换，视频可播放声音',
+  whispersHint: '只存一句话，轻一点。所有人可见，实时更新。',
+  galleryHint: '照片、动图、视频都在这里；点开可以放大、播放声音。',
 };
 
 /* 六种天气的文案（描述 / 宜 / 忌）也允许站长在「编辑我的资料 → 页面文案」里改，
@@ -163,6 +178,55 @@ export const SAMPLE_NOTES = [
   { id: 'n3', name: '匿名', text: '下雨天那篇，像极了我昨晚的房间。', date: '12.16' },
   { id: 'n4', name: '海盐苏打', text: '明天也记得看天气。', date: '12.12' },
 ];
+
+/* 碎碎念：比日子更轻的一句话。站长在日长的「碎碎念」区随手贴，
+ * 存在 whispers 表（没有迁移时自动退回本机 / 内置示例）。
+ * tone 0..4 决定便签的粉彩颜色（黄 / 米 / 粉 / 薄荷 / 白）。 */
+export const WHISPER_TONES = [
+  { key: 'butter', name: '奶油黄', label: '平静' },
+  { key: 'peach', name: '蜜桃粉', label: '开心' },
+  { key: 'mint', name: '薄荷绿', label: '松弛' },
+  { key: 'sky', name: '雾霾蓝', label: '想事' },
+  { key: 'cream', name: '米白', label: '发呆' },
+];
+
+export const SAMPLE_WHISPERS = [
+  { id: 'w-sample-1', text: '今天的光太好了，舍不得开窗帘。', tone: 0, mood: '平静', created_at: '2026-12-20T10:20:00+08:00', sample: true },
+  { id: 'w-sample-2', text: '便利店的热牛奶，是冬天的续命水。', tone: 1, mood: '开心', created_at: '2026-12-19T23:10:00+08:00', sample: true },
+  { id: 'w-sample-3', text: '把待办清单划掉一半，剩下的明天再说。', tone: 2, mood: '松弛', created_at: '2026-12-18T18:40:00+08:00', sample: true },
+  { id: 'w-sample-4', text: '想给两年前的自己回一封信：别急，都会好的。', tone: 3, mood: '想事', created_at: '2026-12-17T21:05:00+08:00', sample: true },
+  { id: 'w-sample-5', text: '阳台的薄荷冒了两片新叶，像在打招呼。', tone: 4, mood: '发呆', created_at: '2026-12-16T09:15:00+08:00', sample: true },
+];
+
+/* 最近相册：照片 / 动图 / 短视频 混排。sample 项引用仓库里已有的示例照；
+ * 站长在日长上传自己的照片、Live 动图和视频（云端 Storage 放开限制后生效）。 */
+export const SAMPLE_GALLERY = [
+  { id: 'g-sample-1', url: 'assets/photos/sunset.jpg', type: 'image', caption: '傍晚六点的天桥', created_at: '2026-12-20T18:12:00+08:00', sample: true },
+  { id: 'g-sample-2', url: 'assets/photos/rain-room.jpg', type: 'image', caption: '下雨天的房间', created_at: '2026-12-15T21:05:00+08:00', sample: true },
+  { id: 'g-sample-3', url: 'assets/photos/persimmon.jpg', type: 'image', caption: '霜打过的柿子', created_at: '2026-12-12T10:26:00+08:00', sample: true },
+  { id: 'g-sample-4', url: 'assets/photos/night-store.jpg', type: 'image', caption: '凌晨的便利店', created_at: '2026-12-03T23:17:00+08:00', sample: true },
+  { id: 'g-sample-5', url: 'assets/photos/wildflowers.jpg', type: 'image', caption: '河边的野花', created_at: '2026-11-29T16:32:00+08:00', sample: true },
+  { id: 'g-sample-6', url: 'assets/photos/cat-window.jpg', type: 'image', caption: '窗台上的猫', created_at: '2026-12-18T15:40:00+08:00', sample: true },
+];
+
+/* 关于区「立体个人档案夹」的出厂内容：站长资料（profile）+ 这几项组成档案。
+ * 站长可在「编辑我的资料 → 档案夹」里改（存进 now 的 __file JSON，无需迁移）。 */
+export const DEFAULT_PROFILE_FILE = {
+  kicker: 'PERSONAL FILE',
+  sub: 'A HUMAN IN PROGRESS',
+  stamp: 'WORK IN PROGRESS',
+  tagline: 'still exploring.',
+  skillsTitle: 'THINGS I CAN DO',
+  skills: [
+    { name: 'Design Engineering', note: '把想法做成能点、能动的界面' },
+    { name: 'Front-end / WebGL', note: '用代码给网页加上温度和触感' },
+    { name: 'AI Exploration', note: '和模型一起把小事做得更好' },
+    { name: 'Daily Archiving', note: '认真记录每一件容易被忘掉的小事' },
+  ],
+  note: '慢慢来，比较快。',
+  welcome: 'WELCOME TO MY LITTLE WORLD',
+  quote: '把平凡的日子，过成一种天气。',
+};
 
 export const WEATHER_LABEL = {
   sunny: '晴 · 宜晒太阳',

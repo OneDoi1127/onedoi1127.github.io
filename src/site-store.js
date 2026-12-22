@@ -350,6 +350,39 @@ export async function saveRemoteCopy(copyObj) {
   return await r2.json().catch(() => null);
 }
 
+/* -------------------- 云端：日长「碎碎念 / 最近相册」只读预览 -------------------- */
+/* 主站不加载日长的 bundle，但两者共用同一个 Supabase 项目：用 anon key 直接读
+ * 公开可读的 whispers / gallery 两表，把最新几条做成首页预览卡。表还没建时返回 null，
+ * 前端退回内置示例（和日长本地模式一致），不会报错。 */
+export async function fetchRemoteWhispers(limit = 5) {
+  const { url, anonKey, enabled } = cloudCfg();
+  if (!enabled) return null;
+  const n = Math.max(1, Math.min(12, Number(limit) || 5));
+  try {
+    const r = await fetch(`${url}/rest/v1/whispers?select=id,text,tone,mood,created_at&order=created_at.desc&limit=${n}`, {
+      headers: { apikey: anonKey, Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (!r.ok) return null;
+    const rows = await r.json();
+    return Array.isArray(rows) && rows.length ? rows : null;
+  } catch (e) { return null; }
+}
+export async function fetchRemoteGallery(limit = 6) {
+  const { url, anonKey, enabled } = cloudCfg();
+  if (!enabled) return null;
+  const n = Math.max(1, Math.min(18, Number(limit) || 6));
+  try {
+    const r = await fetch(`${url}/rest/v1/gallery?select=id,url,type,poster,caption,created_at&order=created_at.desc&limit=${n}`, {
+      headers: { apikey: anonKey, Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (!r.ok) return null;
+    const rows = await r.json();
+    return Array.isArray(rows) && rows.length ? rows : null;
+  } catch (e) { return null; }
+}
+
 /* ------------------------------ 实时同步（轮询） ------------------------------ */
 export function watchRemoteCopy(onChange, intervalMs = 8000) {
   const { enabled } = cloudCfg();
