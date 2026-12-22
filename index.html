@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-mode="day">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>日长 · SOLARLOG — 把平凡的日子，过成一种天气</title>
+  <meta name="description" content="日长 SOLARLOG：一个把日常过成天气的个人气象站。记录生活、照片、心情与那些容易被忘记的小事。" />
+  <meta name="theme-color" content="#F2EDE3" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <div class="grain" aria-hidden="true"></div>
+
+  <!-- ============================== HEADER ============================== -->
+  <header class="site-header" id="siteHeader">
+    <a class="brand" href="#today" aria-label="日长 SOLARLOG — 回到此刻">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 36 36" fill="none">
+          <circle cx="18" cy="14" r="6.2" fill="currentColor"/>
+          <g stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M18 2.5v3.2M7.6 6.4l2.2 2.2M28.4 6.4l-2.2 2.2M3 15h3.2M29.8 15H33"/>
+          </g>
+          <path d="M3 27c4.2 0 4.2-3 8.4-3s4.2 3 8.4 3 4.2-3 8.4-3 4.2 3 5.8 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <span class="brand-cn">日长</span>
+      <span class="brand-en">SOLARLOG</span>
+    </a>
+
+    <nav class="nav" aria-label="主导航">
+      <a href="#today" data-nav="today" class="is-active">此刻</a>
+      <a href="#journal" data-nav="journal">日子</a>
+      <a href="#chroma" data-nav="chroma">光谱</a>
+      <a href="#about" data-nav="about">关于</a>
+    </nav>
+
+    <div class="header-tools">
+      <button class="icon-btn admin-btn" id="adminBtn" type="button" aria-label="站长登录" aria-pressed="false" title="站长登录">
+        <svg class="ico-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7"/><circle cx="12" cy="15.2" r="1.2" fill="currentColor" stroke="none"/></svg>
+        <svg class="ico-unlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.2-1.6"/><circle cx="12" cy="15.2" r="1.2" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button class="icon-btn" id="soundBtn" type="button" aria-label="打开环境声" aria-pressed="false" title="环境声">
+        <span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+      </button>
+      <button class="icon-btn" id="modeBtn" type="button" aria-label="切换白昼 / 夜读" title="白昼 / 夜读">
+        <svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.4M12 19v2.4M2.6 12h2.4M19 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7"/></svg>
+        <svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8.2 8.2 0 1 0 9.7 9.7Z"/></svg>
+      </button>
+      <button class="btn btn-primary header-write" id="writeBtn" type="button">
+        <span>写一则</span>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>
+      </button>
+      <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开菜单" aria-expanded="false"><span></span><span></span></button>
+    </div>
+  </header>
+
+  <!-- mobile menu -->
+  <div class="mobile-menu" id="mobileMenu" aria-hidden="true">
+    <nav aria-label="移动端导航">
+      <a href="#today" data-menu-link><span>01</span>此刻</a>
+      <a href="#journal" data-menu-link><span>02</span>日子</a>
+      <a href="#chroma" data-menu-link><span>03</span>光谱</a>
+      <a href="#about" data-menu-link><span>04</span>关于</a>
+    </nav>
+    <div class="mobile-menu-foot">
+      <button class="btn btn-primary" id="writeBtnMobile" type="button">写一则日常</button>
+      <p>把平凡的日子，过成一种天气。</p>
+    </div>
+  </div>
+
+  <main>
+    <!-- ============================== HERO / 此刻 ============================== -->
+    <section class="hero" id="today">
+      <div class="hero-sun" id="heroSun" aria-hidden="true"></div>
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <p class="kicker reveal">
+            <span id="todayDate">2026.12.21 / MONDAY</span>
+            <span class="kicker-dot"></span>
+            <span id="dayCount">DAY 355 OF 365</span>
+          </p>
+
+          <h1 class="hero-title">
+            <span class="line"><span>把平凡的日子，</span></span>
+            <span class="line"><span>过成一种<em>天气</em>。</span></span>
+          </h1>
+
+          <p class="hero-en reveal">A small, sunlit archive of ordinary days.</p>
+
+          <p class="hero-lede reveal">这里收留一些容易被忘记的小事：<br />一顿饭、一场雨、一次准时的日落，和当时的心情。</p>
+
+          <div class="hero-actions reveal">
+            <button class="btn btn-ink" id="heroWriteBtn" type="button">
+              <span>记下今天</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/><path d="M13.5 7.5l3 3"/></svg>
+            </button>
+            <a class="text-link" href="#journal">先随便看看 <span>↓</span></a>
+          </div>
+
+          <p class="hero-note reveal" id="heroNote">今日签：宜 把窗户全部打开，忌 反复刷新消息。</p>
+
+          <dl class="hero-stats reveal">
+            <div><dt>已经收留</dt><dd><span id="statPosts">7</span> 则日常</dd></div>
+            <div><dt>连续记录</dt><dd><span id="statStreak">4</span> 天</dd></div>
+            <div><dt>此刻</dt><dd><span id="heroClock">--:--:--</span></dd></div>
+          </dl>
+        </div>
+
+        <aside class="weather-wrap reveal" aria-label="今日气象">
+          <div class="stamp-orbit" aria-hidden="true">
+            <svg viewBox="0 0 140 140">
+              <defs><path id="circlePath" d="M70,70 m-52,0 a52,52 0 1,1 104,0 a52,52 0 1,1 -104,0"/></defs>
+              <text><textPath href="#circlePath" startOffset="0%">RICHANG · SOLARLOG · ORDINARY DAYS, WELL KEPT · EST. 2026 · </textPath></text>
+              <circle cx="70" cy="70" r="24" fill="none" stroke="currentColor" stroke-width="1"/>
+              <circle cx="70" cy="70" r="6" fill="currentColor"/>
+            </svg>
+          </div>
+
+          <div class="weather-card">
+            <div class="weather-top">
+              <span class="mono-label">TODAY'S WEATHER</span>
+              <span class="mono-label" id="weatherDate">12 / 21</span>
+            </div>
+            <div class="weather-canvas-wrap">
+              <canvas id="weatherCanvas" aria-label="今日心情天气动画"></canvas>
+              <div class="weather-overlay">
+                <span class="weather-cn" id="weatherName">晴</span>
+                <span class="weather-en" id="weatherEn">SUNNY</span>
+              </div>
+              <span class="weather-tip">点一下天气</span>
+            </div>
+            <div class="weather-body">
+              <p class="weather-desc" id="weatherDesc">把被子晒得鼓鼓的，像接住了一整个下午的太阳。</p>
+              <div class="mood-picker" id="heroMoodPicker" role="group" aria-label="选择今天的心情"></div>
+            </div>
+          </div>
+
+          <div class="almanac">
+            <div class="almanac-head">
+              <span class="mono-label">今日签 · DAILY NOTE</span>
+              <button class="almanac-draw" id="drawAlmanac" type="button">换一支签 ↻</button>
+            </div>
+            <div class="almanac-body">
+              <div class="almanac-row"><span class="seal seal-yi">宜</span><p id="almanacYi">晒被子、走远一点的路</p></div>
+              <div class="almanac-row"><span class="seal seal-ji">忌</span><p id="almanacJi">反复刷新消息</p></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <div class="scroll-cue" aria-hidden="true"><span>SCROLL</span><i></i></div>
+    </section>
+
+    <!-- ============================== TICKER ============================== -->
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker-track" id="tickerTrack"></div>
+    </div>
+
+    <!-- ============================== JOURNAL / 日子 ============================== -->
+    <section class="journal" id="journal">
+      <div class="container">
+        <header class="sec-head reveal">
+          <div class="sec-title-wrap">
+            <p class="sec-label"><span>01</span> 日子 / JOURNAL</p>
+            <h2 class="sec-title">最近的日子</h2>
+            <p class="sec-sub"><em>lately, in small pieces.</em></p>
+          </div>
+          <div class="sec-tools">
+            <button class="chip-btn shuffle-btn" id="shuffleBtn" type="button" title="随机回到过去的某一天">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3.2c4.8 0 6.4 10 11.2 10H21"/><path d="M3 17h3.2c1.6 0 2.8-1.1 3.8-2.5M14 8.5c1-1 2-1.5 3.4-1.5H21"/><path d="M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>
+              <span>拾光 · 随机一天</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="day-ribbon-wrap reveal">
+          <div class="ribbon-head">
+            <span class="mono-label">LAST 30 DAYS</span>
+            <span class="ribbon-hint">每一个小方格，是一天的心情颜色</span>
+          </div>
+          <div class="day-ribbon" id="dayRibbon" role="list" aria-label="最近 30 天"></div>
+        </div>
+
+        <div class="filters reveal" id="moodFilters" role="group" aria-label="按心情筛选"></div>
+
+        <div class="feed" id="feed"></div>
+        <p class="feed-empty" id="feedEmpty" hidden>这一种天气里，还没有故事。</p>
+
+        <div class="journal-more reveal">
+          <button class="btn btn-outline" id="loadAllBtn" type="button" hidden>看更早的日子</button>
+          <p class="feed-count" id="feedCount">共 7 则日常</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== CHROMA / 光谱 ============================== -->
+    <section class="chroma" id="chroma">
+      <div class="container">
+        <header class="sec-head sec-head-light reveal">
+          <div class="sec-title-wrap">
+            <p class="sec-label"><span>02</span> 光谱 / CHROMA</p>
+            <h2 class="sec-title">日子有它自己的颜色。</h2>
+            <p class="sec-sub"><em>every ordinary day leaves a little pigment behind.</em></p>
+          </div>
+          <p class="chroma-note">每一则日常上传后，会从照片里取走三种颜色。<br />它们按时间排在一起，就是这个月的生活底色。</p>
+        </header>
+
+        <div class="spectrum-layout">
+          <div class="spectrum-main reveal">
+            <div class="spectrum-bars" id="spectrumBars" role="list" aria-label="日子的颜色光谱"></div>
+            <div class="spectrum-axis"><span>更早</span><span>今天</span></div>
+          </div>
+          <aside class="spectrum-side reveal">
+            <div class="month-color">
+              <span class="mono-label">MONTHLY BASE · 本月底色</span>
+              <div class="month-swatch-row">
+                <span class="month-swatch" id="monthSwatch"></span>
+                <div>
+                  <strong id="monthColorName">柿子橙</strong>
+                  <span class="mono-label" id="monthColorHex">#E2572B</span>
+                </div>
+              </div>
+              <p id="monthColorText">这个月的日子，像一颗被霜打过的柿子：外面冷，里面甜。</p>
+            </div>
+            <div class="mood-stats" id="moodStats"></div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== ABOUT ============================== -->
+    <section class="about" id="about">
+      <div class="container">
+        <header class="sec-head reveal">
+          <div class="sec-title-wrap">
+            <p class="sec-label"><span>03</span> 关于 / ABOUT</p>
+            <h2 class="sec-title">一个普通人，<br />和他的天气。</h2>
+            <p class="sec-sub"><em>hello, nice to meet you.</em></p>
+          </div>
+        </header>
+
+        <div class="about-grid">
+          <div class="profile-col">
+            <div class="profile-card reveal">
+              <div class="avatar-stamp" id="avatarStamp" aria-hidden="true">
+                <span id="avatarInitial">满</span>
+                <svg viewBox="0 0 160 160" fill="none">
+                  <defs><path id="avatarCircle" d="M80,80 m-62,0 a62,62 0 1,1 124,0 a62,62 0 1,1 -124,0"/></defs>
+                  <text><textPath href="#avatarCircle" startOffset="0%">XIAOMAN · SOLARLOG · ORDINARY DAYS · </textPath></text>
+                </svg>
+              </div>
+              <div class="profile-info">
+                <h3><span id="profileName">小满</span> <span class="profile-en" id="profileEn">XIAOMAN</span></h3>
+                <p class="profile-meta"><span id="profileCity">杭州</span> · 自 <span id="profileSince">2026</span> 年起记录</p>
+                <p class="profile-bio" id="profileBio">住在城市边缘的普通人。白天和代码打交道，傍晚散步，偶尔做饭。在这里收留一些容易被忘记的小事。</p>
+                <div class="profile-actions">
+                  <button class="text-link" id="editProfileBtn" type="button">编辑我的资料 <span>↗</span></button>
+                  <a class="text-link" id="profileMail" href="mailto:hello@example.com">给我写信 <span>↗</span></a>
+                </div>
+              </div>
+            </div>
+
+            <div class="now-card reveal">
+              <p class="mono-label">NOW / 最近在做的事</p>
+              <dl class="now-list" id="nowList"></dl>
+            </div>
+          </div>
+
+          <div class="notes-col">
+            <div class="notes-head reveal">
+              <div>
+                <h3 class="notes-title">留言墙</h3>
+                <p class="notes-sub">路过的话，留一句话再走。<span class="mono-label" id="notesHint">（只保存在你的浏览器里）</span></p>
+              </div>
+              <span class="notes-count" id="notesCount">4 张便签</span>
+            </div>
+            <form class="note-form reveal" id="noteForm" autocomplete="off">
+              <input type="text" id="noteName" name="name" maxlength="12" placeholder="怎么称呼你" aria-label="你的名字" />
+              <input type="text" id="noteText" name="text" maxlength="60" placeholder="写一句想说的话……" aria-label="留言内容" required />
+              <button class="btn btn-ink btn-sm" type="submit">贴上去</button>
+            </form>
+            <div class="notes-wall" id="notesWall" aria-live="polite"></div>
+            <div class="colophon reveal">
+              <p id="colophonText"><strong>COLOPHON</strong> 这个站叫「日长」，取自“日长如小年”。没有服务器，没有算法推荐；你写下的每一则日常，都只存在这台设备的浏览器里。记得偶尔导出备份。</p>
+              <div class="colophon-actions">
+                <button class="text-link" id="exportBtn" type="button">导出全部数据 <span>↓</span></button>
+                <label class="text-link" for="importInput">导入备份 <span>↑</span></label>
+                <input type="file" id="importInput" accept="application/json" hidden />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============================== FOOTER ============================== -->
+  <footer class="site-footer">
+    <div class="footer-orbit" aria-hidden="true">
+      <svg viewBox="0 0 140 140">
+        <defs><path id="footerCircle" d="M70,70 m-52,0 a52,52 0 1,1 104,0 a52,52 0 1,1 -104,0"/></defs>
+        <text><textPath href="#footerCircle" startOffset="0%">SEE YOU TOMORROW · 记得看天气 · SEE YOU TOMORROW · 记得看天气 · </textPath></text>
+        <circle cx="70" cy="70" r="20" fill="none" stroke="currentColor" stroke-width="1"/>
+        <path d="M56 70c4.6 0 4.6-4 9.2-4s4.6 4 9.2 4 4.6-4 9.2-4 4.6 4 6.4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="footer-big">
+      <p class="footer-line"><span>明天见，</span></p>
+      <p class="footer-line footer-line-2"><em>see you tomorrow.</em></p>
+    </div>
+    <div class="footer-bottom">
+      <span>© <span id="footerYear">2026</span> 日长 SOLARLOG · <span id="footerName">小满</span></span>
+      <span class="footer-mid">把平凡的日子，过成一种天气。</span>
+      <span>GMT+8 <span id="footerTime">--:--</span> · <span id="footerCity">杭州</span></span>
+    </div>
+  </footer>
+
+  <!-- ============================== COMPOSE MODAL ============================== -->
+  <div class="modal" id="composeModal" aria-hidden="true">
+    <div class="modal-backdrop" data-close="composeModal"></div>
+    <div class="sheet compose-sheet" role="dialog" aria-modal="true" aria-labelledby="composeTitle">
+      <header class="sheet-head">
+        <div>
+          <p class="mono-label">NEW ENTRY · 写一则</p>
+          <h2 id="composeTitle">今天发生了什么？</h2>
+        </div>
+        <button class="icon-btn sheet-close" type="button" data-close="composeModal" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+
+      <form class="compose-form" id="composeForm" autocomplete="off">
+        <div class="compose-fields">
+          <div class="upload-zone" id="dropzone" tabindex="0" role="button" aria-label="上传一张照片">
+            <input type="file" id="photoInput" accept="image/*" hidden />
+            <div class="upload-empty" id="uploadEmpty">
+              <span class="upload-ico" aria-hidden="true">
+                <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="9" width="36" height="30" rx="5"/><circle cx="17" cy="19" r="3.2"/><path d="M8 34l10.5-9 7.5 6.5 6-4.5L42 35"/></svg>
+              </span>
+              <p><strong>放一张照片在这里</strong>，或点击选择</p>
+              <p class="upload-hint">JPG / PNG / WebP · 会自动压缩并提取三种颜色 · 也可以只写文字</p>
+            </div>
+            <div class="upload-preview" id="uploadPreview" hidden>
+              <img id="uploadImg" alt="照片预览" />
+              <button class="upload-remove" id="uploadRemove" type="button" aria-label="移除照片">移除照片 ×</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="postTitle">标题 <span>（可以不填，我会替你起一个）</span></label>
+            <input type="text" id="postTitle" maxlength="40" placeholder="比如：傍晚六点的橘子汽水" />
+          </div>
+
+          <div class="field">
+            <label for="postBody">正文</label>
+            <textarea id="postBody" rows="5" maxlength="1200" placeholder="今天有什么值得记下来的？一个画面、一句话、一顿饭都可以。" required></textarea>
+          </div>
+
+          <div class="field">
+            <label>今天是什么天气 / 心情</label>
+            <div class="mood-picker mood-picker-form" id="composeMoods" role="group" aria-label="选择心情"></div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="postPlace">地点</label>
+              <input type="text" id="postPlace" maxlength="16" placeholder="家 / 河边 / 天桥" />
+            </div>
+            <div class="field">
+              <label for="postDate">时间</label>
+              <input type="datetime-local" id="postDate" />
+            </div>
+          </div>
+        </div>
+
+        <aside class="compose-side">
+          <p class="mono-label">LIVE PREVIEW · 它将来的样子</p>
+          <div class="preview-card" id="previewCard">
+            <div class="preview-media" id="previewMedia">
+              <img id="previewImg" alt="" hidden />
+              <div class="preview-sky" id="previewSky" aria-hidden="true"><span id="previewMoodCn">晴</span><em id="previewMoodEn">SUNNY</em></div>
+            </div>
+            <div class="preview-meta"><span id="previewDate">12.21 · 13:26</span><span id="previewMoodLabel">晴</span></div>
+            <h3 id="previewTitle">还没有标题</h3>
+            <p id="previewText">右边的文字会随着你的输入，慢慢长成一张卡片。</p>
+          </div>
+          <p class="compose-tip" id="composeTip">发布后会立刻出现在「日子」里，也会被算进本月的光谱。</p>
+          <div class="compose-actions">
+            <button class="btn btn-ghost" type="button" data-close="composeModal">先不写了</button>
+            <button class="btn btn-primary" type="submit" id="publishBtn">收进日子 <span>↗</span></button>
+          </div>
+        </aside>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================== DETAIL MODAL ============================== -->
+  <div class="modal" id="detailModal" aria-hidden="true">
+    <div class="modal-backdrop" data-close="detailModal"></div>
+    <div class="sheet reader-sheet" role="dialog" aria-modal="true" aria-label="日常详情">
+      <button class="icon-btn sheet-close reader-close" type="button" data-close="detailModal" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div class="reader" id="detailContent"></div>
+    </div>
+  </div>
+
+  <!-- ============================== SETTINGS MODAL ============================== -->
+  <div class="modal" id="settingsModal" aria-hidden="true">
+    <div class="modal-backdrop" data-close="settingsModal"></div>
+    <div class="sheet settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <header class="sheet-head">
+        <div>
+          <p class="mono-label">PROFILE · 关于我</p>
+          <h2 id="settingsTitle">把这里变成你的样子</h2>
+        </div>
+        <button class="icon-btn sheet-close" type="button" data-close="settingsModal" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <form class="settings-form" id="settingsForm" autocomplete="off">
+        <div class="field-row">
+          <div class="field"><label for="setName">名字</label><input id="setName" type="text" maxlength="12" required /></div>
+          <div class="field"><label for="setEn">英文名 / 拼音</label><input id="setEn" type="text" maxlength="16" /></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="setCity">所在城市</label><input id="setCity" type="text" maxlength="12" /></div>
+          <div class="field"><label for="setEmail">邮箱</label><input id="setEmail" type="email" maxlength="40" /></div>
+        </div>
+        <div class="field"><label for="setBio">简介</label><textarea id="setBio" rows="3" maxlength="140"></textarea></div>
+        <div class="field"><label for="setTagline">一句话签名</label><input id="setTagline" type="text" maxlength="40" /></div>
+        <div class="compose-actions">
+          <button class="btn btn-ghost" type="button" data-close="settingsModal">取消</button>
+          <button class="btn btn-primary" type="submit">保存资料</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================== OWNER LOGIN MODAL ============================== -->
+  <div class="modal" id="loginModal" aria-hidden="true">
+    <div class="modal-backdrop" data-close="loginModal"></div>
+    <div class="sheet login-sheet" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+      <header class="sheet-head">
+        <div>
+          <p class="mono-label">OWNER · 站长入口</p>
+          <h2 id="loginTitle">只有写日常的人需要登录</h2>
+        </div>
+        <button class="icon-btn sheet-close" type="button" data-close="loginModal" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <p class="login-note">访客不用登录：直接读日子、留评论、贴便签、点喜欢就可以。这里只是给站长用来发布和删除内容的入口。</p>
+      <form class="login-form" id="loginForm" autocomplete="on">
+        <div class="field">
+          <label for="loginEmail">站长邮箱</label>
+          <input type="email" id="loginEmail" name="email" autocomplete="username" placeholder="you@example.com" required />
+        </div>
+        <div class="field">
+          <label for="loginPassword">密码</label>
+          <input type="password" id="loginPassword" name="password" autocomplete="current-password" placeholder="在 Supabase 创建站长账号时设置的密码" required />
+        </div>
+        <p class="login-error" id="loginError" role="alert" hidden></p>
+        <div class="compose-actions">
+          <button class="btn btn-ghost" type="button" data-close="loginModal">先不登录</button>
+          <button class="btn btn-primary" type="submit" id="loginSubmit">登录</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="cursor" id="cursor" aria-hidden="true"><span class="cursor-label" id="cursorLabel"></span></div>
+
+  <script src="cloud-config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

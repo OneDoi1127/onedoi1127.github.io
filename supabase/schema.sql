@@ -1,0 +1,284 @@
+-- ============================================================================
+--  日长 · SOLARLOG — Supabase 初始化脚本（一次性执行，可重复执行）
+--
+--  在哪里执行：Supabase Dashboard → SQL Editor → New query → 粘贴全文 → Run
+--
+--  它会创建：
+--    · 5 张业务表：posts（日常）/ comments（评论）/ notes（留言便签）/
+--      reactions（喜欢）/ site_profile（站长资料）
+--    · 1 张权限表：admins（站长名单，只允许通过 is_owner() 间接查询）
+--    · 行级安全策略 RLS：
+--        所有人（含未登录访客）可读；
+--        访客（anon）可评论、贴便签、点喜欢，但只能写不能改删；
+--        只有站长（admins 里的账号）能发布/删除日常、删除评论和便签、改资料；
+--    · Realtime 发布：上述 5 张表加入 supabase_realtime，前端才能实时收到新内容；
+--    · Storage bucket「photos」：公开读、上限 5MB、仅站长可上传/覆盖/删除。
+--
+--  执行完还要做两件事（见本文末尾注释）：
+--    1) 在 Authentication → Users 里创建站长账号（邮箱 + 密码）；
+--    2) 把该账号的 user_id 插入 public.admins。
+-- ============================================================================
+
+create extension if not exists pgcrypto;
+
+-- ---------------------------------------------------------------------------
+-- 0. 站长名单
+-- ---------------------------------------------------------------------------
+create table if not exists public.admins (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.admins enable row level security;
+-- 不建任何 policy：anon / authenticated 都读不到这张表，只有下面的 is_owner() 能查。
+
+create or replace function public.is_owner()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from public.admins a where a.user_id = auth.uid());
+$$;
+revoke all on function public.is_owner() from public;
+grant execute on function public.is_owner() to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 1. 业务表
+-- ---------------------------------------------------------------------------
+
+-- 1.1 日常（id 由前端生成，形如 u-lxxxxxxx，保持 text）
+create table if not exists public.posts (
+  id         text primary key,
+  title      text not null default '无题' check (char_length(btrim(title)) between 1 and 80),
+  body       text not null check (char_length(btrim(body)) between 1 and 2000),
+  mood       text not null default 'sunny'
+             check (mood in ('sunny', 'mist', 'rain', 'wind', 'dusk', 'night')),
+  place      text not null default '日常' check (char_length(place) <= 40),
+  date       timestamptz not null default now(),
+  img        text not null default '',
+  colors     jsonb not null default '[]'::jsonb,
+  size       text not null default 'md' check (size in ('sm', 'md', 'lg')),
+  sample     boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists posts_date_idx on public.posts (date desc);
+
+-- 1.2 评论（post_id 故意不设外键：示例日常只存在于前端，也要允许被评论）
+create table if not exists public.comments (
+  id         uuid primary key default gen_random_uuid(),
+  post_id    text not null,
+  name       text not null default '匿名' check (char_length(btrim(name)) between 1 and 40),
+  body       text not null check (char_length(btrim(body)) between 1 and 1000),
+  created_at timestamptz not null default now()
+);
+create index if not exists comments_post_idx on public.comments (post_id, created_at);
+
+-- 1.3 留言墙便签
+create table if not exists public.notes (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null default '匿名' check (char_length(btrim(name)) between 1 and 40),
+  text       text not null check (char_length(btrim(text)) between 1 and 300),
+  created_at timestamptz not null default now()
+);
+create index if not exists notes_created_idx on public.notes (created_at desc);
+
+-- 1.4 喜欢（同一访客对同一则只算一次）
+create table if not exists public.reactions (
+  id         uuid primary key default gen_random_uuid(),
+  post_id    text not null,
+  visitor    text not null check (char_length(visitor) between 4 and 80),
+  created_at timestamptz not null default now(),
+  unique (post_id, visitor)
+);
+create index if not exists reactions_post_idx on public.reactions (post_id);
+
+-- 1.5 站长资料（永远只有 id = 1 这一行）
+create table if not exists public.site_profile (
+  id         integer primary key default 1 check (id = 1),
+  name       text not null default '小满',
+  en         text not null default 'XIAOMAN',
+  city       text not null default '杭州',
+  bio        text not null default '',
+  tagline    text not null default '',
+  email      text not null default '',
+  since      text not null default '2026',
+  now        jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now()
+);
+insert into public.site_profile (id, name, en, city, bio, tagline, email, since, now)
+values (
+  1, '小满', 'XIAOMAN', '杭州',
+  '住在城市边缘的普通人。白天和代码打交道，傍晚散步，偶尔做饭。在这里收留一些容易被忘记的小事。',
+  '把平凡的日子，过成一种天气。', 'hello@example.com', '2026',
+  '[
+    {"label": "正在读", "value": "《我与地坛》· 史铁生"},
+    {"label": "正在听", "value": "坂本龙一《Merry Christmas Mr. Lawrence》"},
+    {"label": "最近迷上", "value": "在阳台种薄荷，和等它发芽"},
+    {"label": "今年想去", "value": "看一次冬天的海"}
+  ]'::jsonb
+)
+on conflict (id) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- 2. 行级安全策略 RLS
+-- ---------------------------------------------------------------------------
+alter table public.posts        enable row level security;
+alter table public.comments     enable row level security;
+alter table public.notes        enable row level security;
+alter table public.reactions    enable row level security;
+alter table public.site_profile enable row level security;
+
+-- 2.1 posts：所有人可读，只有站长可写 / 改 / 删
+drop policy if exists "posts: public read" on public.posts;
+create policy "posts: public read" on public.posts
+  for select using (true);
+
+drop policy if exists "posts: owner insert" on public.posts;
+create policy "posts: owner insert" on public.posts
+  for insert to authenticated with check (public.is_owner());
+
+drop policy if exists "posts: owner update" on public.posts;
+create policy "posts: owner update" on public.posts
+  for update to authenticated using (public.is_owner()) with check (public.is_owner());
+
+drop policy if exists "posts: owner delete" on public.posts;
+create policy "posts: owner delete" on public.posts
+  for delete to authenticated using (public.is_owner());
+
+-- 2.2 comments：所有人可读；任何人（含匿名访客）可评论；只有站长能删；谁都不能改
+drop policy if exists "comments: public read" on public.comments;
+create policy "comments: public read" on public.comments
+  for select using (true);
+
+drop policy if exists "comments: anyone insert" on public.comments;
+create policy "comments: anyone insert" on public.comments
+  for insert to anon, authenticated with check (true);
+
+drop policy if exists "comments: owner delete" on public.comments;
+create policy "comments: owner delete" on public.comments
+  for delete to authenticated using (public.is_owner());
+
+-- 2.3 notes：同上
+drop policy if exists "notes: public read" on public.notes;
+create policy "notes: public read" on public.notes
+  for select using (true);
+
+drop policy if exists "notes: anyone insert" on public.notes;
+create policy "notes: anyone insert" on public.notes
+  for insert to anon, authenticated with check (true);
+
+drop policy if exists "notes: owner delete" on public.notes;
+create policy "notes: owner delete" on public.notes
+  for delete to authenticated using (public.is_owner());
+
+-- 2.4 reactions：所有人可读；任何人可点喜欢；只有站长能删
+drop policy if exists "reactions: public read" on public.reactions;
+create policy "reactions: public read" on public.reactions
+  for select using (true);
+
+drop policy if exists "reactions: anyone insert" on public.reactions;
+create policy "reactions: anyone insert" on public.reactions
+  for insert to anon, authenticated with check (true);
+
+drop policy if exists "reactions: owner delete" on public.reactions;
+create policy "reactions: owner delete" on public.reactions
+  for delete to authenticated using (public.is_owner());
+
+-- 2.5 site_profile：所有人可读，只有站长能新增 / 更新，不允许删除
+drop policy if exists "profile: public read" on public.site_profile;
+create policy "profile: public read" on public.site_profile
+  for select using (true);
+
+drop policy if exists "profile: owner insert" on public.site_profile;
+create policy "profile: owner insert" on public.site_profile
+  for insert to authenticated with check (public.is_owner());
+
+drop policy if exists "profile: owner update" on public.site_profile;
+create policy "profile: owner update" on public.site_profile
+  for update to authenticated using (public.is_owner()) with check (public.is_owner());
+
+-- ---------------------------------------------------------------------------
+-- 3. 表级权限（在 RLS 之外再加一层最小权限）
+-- ---------------------------------------------------------------------------
+grant usage on schema public to anon, authenticated;
+
+revoke all on public.admins from anon, authenticated;
+
+grant select on public.posts, public.comments, public.notes, public.reactions, public.site_profile
+  to anon, authenticated;
+
+grant insert, update, delete on public.posts to authenticated;
+grant insert on public.comments, public.notes, public.reactions to anon, authenticated;
+grant delete on public.comments, public.notes, public.reactions to authenticated;
+grant insert, update on public.site_profile to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 4. Realtime：把 5 张表加入 supabase_realtime 发布
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  t text;
+begin
+  if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    create publication supabase_realtime;
+  end if;
+  foreach t in array array['posts', 'comments', 'notes', 'reactions', 'site_profile'] loop
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 5. Storage：照片桶「photos」
+-- ---------------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('photos', 'photos', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update
+  set public             = excluded.public,
+      file_size_limit    = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "photos: public read" on storage.objects;
+create policy "photos: public read" on storage.objects
+  for select using (bucket_id = 'photos');
+
+drop policy if exists "photos: owner upload" on storage.objects;
+create policy "photos: owner upload" on storage.objects
+  for insert to authenticated with check (bucket_id = 'photos' and public.is_owner());
+
+drop policy if exists "photos: owner update" on storage.objects;
+create policy "photos: owner update" on storage.objects
+  for update to authenticated using (bucket_id = 'photos' and public.is_owner())
+  with check (bucket_id = 'photos' and public.is_owner());
+
+drop policy if exists "photos: owner delete" on storage.objects;
+create policy "photos: owner delete" on storage.objects
+  for delete to authenticated using (bucket_id = 'photos' and public.is_owner());
+
+-- ============================================================================
+--  执行完之后（必须手动做，SQL 无法替你创建登录账号）：
+--
+--  A. 关闭公开注册：Authentication → Sign In / Providers（或 User Signups）
+--     → 关掉 “Allow new users to sign up”。（不然任何人都能注册账号，虽然进不了 admins、
+--        写不了内容，但没必要开放。）
+--
+--  B. 创建站长账号：Authentication → Users → Add user → Create new user
+--     填你的邮箱和密码，勾选 “Auto Confirm User”。不需要收验证邮件。
+--
+--  C. 把站长加入名单（把邮箱换成你自己的，然后去掉下面两行开头的 -- 再执行一次）：
+--
+--     insert into public.admins (user_id)
+--     select id from auth.users where email = 'you@example.com'
+--     on conflict do nothing;
+--
+--     可以用 select * from public.admins; 确认是否插入成功。
+--
+--  D. 去 Project Settings → API 复制 Project URL 和 anon public key，
+--     填进站点根目录的 cloud-config.js（或部署后在 GitHub 网页直接改那个文件）。
+-- ============================================================================
