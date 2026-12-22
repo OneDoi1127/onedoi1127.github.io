@@ -88,9 +88,18 @@ python -m http.server 8080
 - **断网兜底**：上次同步的内容缓存在本机 `richang:cloud-cache:v1`，云端暂时连不上时先展示缓存并提示；写操作会明确报错，不会假装成功。
 - **防滥用**：数据库层强制每条评论 / 便签 / 喜欢的长度上限；`reactions` 表对 `(post_id, visitor)` 唯一，同一位访客对同一则只能喜欢一次；只有 `admins` 表里的账号能写内容（由行级安全 RLS 强制执行，不是前端藏按钮）。浏览器的访客 ID 只用于“是否已喜欢”的本地判断。
 
+### HAOQI 联动皮肤（与 haoqi-clone 共用一套视觉语言）
+
+博客被嵌套进 haoqi-clone 后，追加了一段位于 `css/style.css` 末尾的 **HAOQI SKIN** 覆盖层（不改动原结构与脚本，可整段删除还原）：
+
+- **色板**：暖白点阵纸 `#FBFAF4` / 墨黑 `#0A0A0A` / **荧光青柠 `#C0FE04`**；夜读模式 `#0F1111`；`chroma` 光谱区改为 haoqi Manifesto 同款深蓝 `#071021` + 青紫极光晕 + 点阵；页脚 `#0F1111`，第二行大字换成青柠色 `SEE YOU TOMORROW.`。
+- **字体**：引入 TikTok Sans（`assets/fonts/TikTokSans.ttf`）替换原 Fraunces / 宋体，标题改为粗黑 grotesk；标签、导航英文小标、说明文字切换为 Departure Mono 像素等宽（`此刻 NOW / 日子 DAYS / 光谱 COLOR / 关于 ABOUT`）。
+- **交互语言**：导航变成胶囊，当前区块是青柠底黑字（随滚动切换）；主按钮墨黑胶囊 + 青柠加号，悬停变青柠；首屏「天气」改为青柠荧光高亮条；天气卡背后垫一张青柠色卡片；宜/忌印章、便签胶带、头像章、光标「读/写/拾/换」圆点统一青柠；卡片标题悬停出现青柠下划线；底色是 88px 点阵网格。
+- 顶部嵌套条（haoqi-clone `css/effects.css`）：`JOURNAL` 入口加青柠圆点提示、黑色条与 `BACK TO HAOQI` 胶囊统一为像素等宽字，iframe 底色同步为 `#FBFAF4`。
+
 ### 其他细节
 
-- **白昼 / 夜读**：整站切换暖纸白与深夜墨绿；`chroma` 与页脚始终是深色画廊，顶部导航经过时自动变为奶油色。
+- **白昼 / 夜读**：整站切换暖白 `#FBFAF4` 与深夜 `#0F1111`；`chroma` 与页脚始终是深色画廊，顶部导航经过时自动切换到深色模式（奶白字 + 青柠胶囊）。
 - **环境声**：纯 WebAudio 合成（无音频文件）—— 雨是带通噪声、风是低频噪声 + 慢 LFO、晴 / 暮是暖垫音；随当前心情改变音色。只在点击后启动。
 - **自定义光标**：桌面端圆形镜头跟随指针，悬停卡片显示「读」、写按钮显示「写」、随机按钮显示「拾」、心情按钮显示「换」；靠近深色画廊自动反色。
 - **响应式**：手机端单列英雄、2 列 / 4 列自适应网格、全屏菜单、底部弹层式写作面板；支持 `prefers-reduced-motion`。
@@ -104,7 +113,7 @@ python -m http.server 8080
 
 | 维度 | 参考站 | 日长 SOLARLOG（本站） |
 | --- | --- | --- |
-| 气质 | 暗绿、电影感、粉丝向互动小站 | 暖纸、油墨、柿子橙的独立杂志 / 生活年鉴 |
+| 气质 | 暗绿、电影感、粉丝向互动小站 | 暖白点阵纸、墨黑、荧光青柠的独立杂志 / 生活年鉴（与 haoqi-clone 同一套视觉语言） |
 | 核心隐喻 | 视频、相框、水波、留言与画板 | **心情 = 天气**；每一天是一种天气，全站随心情换季 |
 | 内容组织 | 活动、视频、音乐、画板等模块 | 个人博客：写日常 → 情绪日历 → 颜色光谱 → 关于 / 留言 |
 | 动态 | 欢迎视频、WebGL 过渡 | 六种会呼吸的天气场景、点击星火、旋转的太阳与日签 |
@@ -130,7 +139,7 @@ richang/
 │   └── main.js                 # 状态、渲染、写作、阅读、评论、留言、备份、光标
 ├── supabase/schema.sql         # ★ Supabase 一次性初始化：建表 + RLS + Realtime + Storage 桶
 ├── assets/
-│   ├── fonts/                  # Fraunces（可变衬线）/ Geist Mono / Departure Mono
+│   ├── fonts/                  # TikTok Sans（粗黑）/ Fraunces / Geist Mono / Departure Mono
 │   ├── photos/                 # 7 张 AI 生成的原创示例照片（压缩后共 ~1.4MB）
 │   └── favicon.svg
 ├── docs/screenshots/           # 桌面 / 移动端效果截图
@@ -222,31 +231,31 @@ window.SOLARLOG_CLOUD = {
 
 ---
 
-## 7. 部署到 GitHub Pages
+## 7. 部署到 GitHub Pages（当前线上：`haoqi-clone/` 作为根目录）
 
-两个目录都准备好了同一份工作流（`richang/.github/workflows/pages.yml` 与 `haoqi-clone/.github/workflows/pages.yml`）：推送到 `main` 后自动把整个目录发布到 GitHub Pages，不需要构建步骤。
+**当前线上地址：<https://jacksonw1127.github.io/solarlog/>** —— 仓库 `JacksonW1127/solarlog` 的 `main` 根目录是 **`haoqi-clone/`**（内含 `journal/` 嵌套副本）：
 
-### 方案 A（推荐）：把纯博客 `richang/` 发布上线
+- 打开域名 → **先进入 haoqi-clone**（3D Hello、光束、贴纸雨、卷页、Manifesto…）；
+- 点顶部导航 **JOURNAL**（移动端菜单里的 Journal）→ 博客从下方滑入覆盖整屏（iframe），顶部条可 `BACK TO HAOQI` 或按 `Esc` 返回；
+- 博客已套用上面的 HAOQI 联动皮肤；云端配置在 `journal/cloud-config.js`，线上已联通 Supabase。
 
-1. 在 GitHub 新建一个**空仓库**（不要勾选 README / .gitignore），例如 `solarlog`。
-2. 本地 `richang/` 已初始化 git 并完成首次提交，直接关联并推送（用户名 / 仓库名换成你的）：
+**重新部署 / 迁移到别的账号：**
+
+1. 在 GitHub 新建一个**空仓库**（不要勾选 README / .gitignore）。
+2. 本地推送（用户名 / 仓库名换成你的）：
 
 ```bash
-cd richang
+cd haoqi-clone
 git remote add origin https://github.com/<你的用户名>/<仓库名>.git
 git push -u origin main
 ```
 
-3. 打开仓库 **Settings → Pages → Build and deployment → Source**，选 **GitHub Actions**。
-4. 等 Actions 里的 “Deploy static site to GitHub Pages” 跑完，访问 `https://<用户名>.github.io/<仓库名>/`（如果仓库名是 `<用户名>.github.io`，地址就是 `https://<用户名>.github.io/`）。
+3. 打开仓库 **Settings → Pages → Build and deployment → Source**，选 **GitHub Actions**。工作流 `.github/workflows/pages.yml` 会先 `node --check` 校验脚本，再把整个目录上传发布。
+4. 等 Actions 的 “Deploy static site to GitHub Pages” 跑完，访问 `https://<用户名>.github.io/<仓库名>/`（仓库名若为 `<用户名>.github.io`，地址就是 `https://<用户名>.github.io/`）。
 
-### 方案 B：把「原站效果 + JOURNAL 嵌套」完整版 `haoqi-clone/` 发布上线
+**只想单独部署纯博客？** 把 `richang/` 当作仓库根目录（同样带 `.github/workflows/pages.yml`），`git push` 后开启 Pages 即可；`cloud-config.js` 需位于仓库根。
 
-步骤与方案 A 相同，只是 `cd haoqi-clone` 再推送（该目录同样已初始化 git 并提交）。
-
-> ⚠️ **请先读这段**：`haoqi-clone/` 是对 haoqi.design 的学习型复刻，`assets/` 下的作品图、贴纸、3D 模型与文案来自原站，其 README 明确写着“请勿公开部署或二次分发”。GitHub 免费账号只能对**公开仓库**使用 Pages，公开仓库等于公开传播这些素材。如果确实想上线组合版，建议二选一：
-> - 用**私有仓库 + Cloudflare Pages / Vercel 免费层**（构建命令留空，输出目录填 `.`，同样填 `cloud-config.js` 即可云端实时）；或
-> - 先把 `haoqi-clone/assets/` 里的作品图、贴纸、模型、字体换成你自己的素材，并改写文案后再公开。
+> ⚠️ 版权提醒：`haoqi-clone/` 是对 haoqi.design 的学习型复刻，`assets/` 中的作品图、贴纸、模型与文案来自原站。当前仓库是公开的（GitHub 免费账号的 Pages 需要公开仓库）；若要长期公开运营，建议把复刻素材替换为自有内容，或改用私有仓库 + Cloudflare Pages / Vercel 免费层（输出目录填 `.`，`cloud-config.js` 照样生效）。
 
 ### 部署后怎么更新
 
@@ -268,5 +277,5 @@ git push -u origin main
 ## 9. 资产与版权
 
 - **示例照片**：7 张均由 AI 生成的原创图片（暖调胶片日常），可自由替换为你的生活照。
-- **字体**：Fraunces、Geist Mono、Departure Mono，均为 SIL Open Font License 开源字体，已本地化。
+- **字体**：TikTok Sans（同样取自原站公开的 OFL 字体，用于 HAOQI 联动皮肤）、Fraunces、Geist Mono、Departure Mono，均为 SIL Open Font License 开源字体，已本地化。
 - **文案与代码**：本站示例文案与实现为原创；参考站仅作气质与交互思路参考，未使用其任何图片、视频、文案或代码。
