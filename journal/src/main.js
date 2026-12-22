@@ -1,12 +1,13 @@
 import {
   MOODS, MOOD_ORDER, DEFAULT_PROFILE, DEFAULT_COPY, SAMPLE_POSTS, SAMPLE_NOTES, WEATHER_LABEL,
+  REACTIONS, moodCopyFallback,
 } from './data.js';
 import { WeatherScene } from './weather.js';
 import { Ambience } from './audio.js';
 import {
   cloudEnabled, fetchAll, getSession, signIn, signOut, checkOwner,
   uploadPhoto, uploadAvatar, createPost, removePost, addComment, removeComment,
-  addNote, removeNote, addReaction, saveProfile, subscribe,
+  addNote, removeNote, addReaction, removeReaction, saveProfile, subscribe,
   mapPost, mapComment, mapNote, mapReaction,
 } from './cloud.js';
 
@@ -131,8 +132,36 @@ function commentsFor(postId) {
   return allComments().filter((c) => c.postId === postId).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
 }
 function allReactions() { return cloudEnabled ? cloudReactions : localReactions; }
-function likesFor(postId) { return allReactions().filter((r) => r.postId === postId).length; }
-function likedByMe(postId) { return allReactions().some((r) => r.postId === postId && r.visitor === myVisitor); }
+
+/* ---- 互动反应 ----
+ * reactions 表结构不变：类型编码在 visitor 里（v-xxx~warm），旧数据没有 ~ 后缀，一律算「喜欢」。
+ * 同一张表还复用给评论点赞（post_id = cmt:<id>）与便签喜欢（post_id = note:<id>）。 */
+function parseReaction(r) {
+  const v = String((r && r.visitor) || '');
+  const i = v.lastIndexOf('~');
+  if (i > 0) {
+    const type = v.slice(i + 1);
+    if (REACTIONS.some((x) => x.key === type)) return { type, base: v.slice(0, i) };
+  }
+  return { type: 'like', base: v };
+}
+function reactionsFor(key) { return allReactions().filter((r) => r.postId === key); }
+function reactionCounts(key) {
+  const counts = {};
+  REACTIONS.forEach((x) => { counts[x.key] = 0; });
+  reactionsFor(key).forEach((r) => { const p = parseReaction(r); counts[p.type] = (counts[p.type] || 0) + 1; });
+  return counts;
+}
+function reactionTotal(key) { return reactionsFor(key).length; }
+function myReactionTypes(key) {
+  const set = new Set();
+  reactionsFor(key).forEach((r) => { const p = parseReaction(r); if (p.base === myVisitor) set.add(p.type); });
+  return set;
+}
+function likesFor(postId) { return reactionTotal(postId); }
+function likedByMe(postId) { return myReactionTypes(postId).has('like'); }
+function commentKey(id) { return `cmt:${id}`; }
+function noteKey(id) { return `note:${id}`; }
 function currentNotes() {
   if (!cloudEnabled) return notes;
   return cloudNotes.map((n) => ({ ...n, date: postDateInfo(n.createdAt).md }));
@@ -258,7 +287,7 @@ function renderTicker() {
   const m = MOODS[todayMood];
   const items = [
     `<span class="ticker-item"><em>${m.name}</em> ${m.desc}</span>`,
-    `<span class="ticker-item">把平凡的日子，过成一种天气。</span>`,
+    `<span class="ticker-item">${esc(copyText('tickerTagline'))}</span>`,
     ...posts.slice(0, 4).map((p) => { const d = postDateInfo(p.date); return `<span class="ticker-item">${d.md} · ${esc(p.title)}</span>`; }),
     `<span class="ticker-item">已经收留了 ${posts.length} 则日常</span>`,
     ...nowUserItems().slice(0, 2).map((n) => `<span class="ticker-item">${esc(n.label)}：${esc(n.value)}</span>`),
@@ -322,8 +351,10 @@ function cardHTML(p, idx, total) {
   const excerpt = p.body.replace(/\s+/g, ' ').trim().slice(0, 92);
   const cCount = commentsFor(p.id).length;
   const lCount = likesFor(p.id);
+  const rCounts = reactionCounts(p.id);
+  const rxTop = REACTIONS.filter((t) => rCounts[t.key]).sort((a, b) => (rCounts[b.key] || 0) - (rCounts[a.key] || 0)).slice(0, 2);
   const social = (cCount || lCount)
-    ? `<span class="post-social">${cCount ? `<span title="评论">评 ${cCount}</span>` : ''}${lCount ? `<span title="喜欢">♡ ${lCount}</span>` : ''}</span>`
+    ? `<span class="post-social">${cCount ? `<span title="评论">评 ${cCount}</span>` : ''}${rxTop.map((t) => `<span title="${t.label}">${t.icon} ${rCounts[t.key]}</span>`).join('')}</span>`
     : '';
   return `<article class="post-card size-${p.size || 'md'}${p.id === lastNewId ? ' is-new' : ''}" data-id="${esc(p.id)}" data-mood="${p.mood}" tabindex="0" role="button" aria-label="阅读：${esc(p.title)}" style="--mood-color:${m.accent};--i:${idx}">
     <div class="post-top">
@@ -439,6 +470,11 @@ function nowUserItems() {
 function samplesHiddenGlobally() { return nowMeta('hideSamples') === '1'; }
 
 // ---- 页面文案（存进 now 里的 __copy，JSON 对象；走 Realtime 实时同步） ----
+function copyText(key) {
+  if (!(key in DEFAULT_COPY)) return '';
+  const v = getCopy()[key];
+  return (v === undefined || v === '') ? DEFAULT_COPY[key] : v;
+}
 function getCopy() {
   try {
     const raw = nowMeta('copy');
@@ -472,9 +508,36 @@ function applyCopy() {
       }
     } else if (key === 'colophon') {
       el.innerHTML = '<strong>COLOPHON</strong> ' + copyToHtml(text);
+    } else if (key === 'heroWrite' || key === 'heroLook') {
+      // 带箭头的按钮/链接：只替换文字，保留箭头
+      const arrow = key === 'heroLook' ? ' <span>↓</span>' : '';
+      el.innerHTML = copyToHtml(text) + arrow;
     } else {
       el.innerHTML = copyToHtml(text);
     }
+  });
+  applyMoodCopy(copy);
+  refreshMoodCopyUI();
+}
+
+function refreshMoodCopyUI() {
+  const m = MOODS[todayMood];
+  const desc = $('#weatherDesc');
+  if (desc && m) desc.textContent = m.desc;
+  renderAlmanac(false);
+}
+
+// 六种天气的文案覆写：直接写回 MOODS（desc / yi / ji），全站渲染自然跟着变
+function applyMoodCopy(copy = getCopy()) {
+  MOOD_ORDER.forEach((key) => {
+    const m = MOODS[key];
+    const fb = moodCopyFallback(key);
+    const pick = (k, def) => { const v = copy[k]; return (v === undefined || String(v).trim() === '') ? def : String(v).trim(); };
+    m.desc = pick(`moodDesc_${key}`, fb.desc);
+    m.yi = pick(`moodYi_${key}`, fb.yi).split(/\n+/).map((s) => s.trim()).filter(Boolean);
+    m.ji = pick(`moodJi_${key}`, fb.ji).split(/\n+/).map((s) => s.trim()).filter(Boolean);
+    if (!m.yi.length) m.yi = fb.yi.split('\n');
+    if (!m.ji.length) m.ji = fb.ji.split('\n');
   });
 }
 
@@ -565,12 +628,12 @@ function renderNotes() {
   if (cnt) cnt.textContent = `${list.length} 张便签`;
   if (!wall) return;
   if (!list.length) {
-    wall.innerHTML = `<p style="font-family:var(--font-cn);color:var(--ink-2);grid-column:1/-1">墙还是空的，来贴第一张便签吧。</p>`;
+    wall.innerHTML = `<p style="font-family:var(--font-cn);color:var(--ink-2);grid-column:1/-1">${esc(copyText('notesEmpty'))}</p>`;
     return;
   }
   wall.innerHTML = list.map((n) => `<div class="note" style="--rot:${n.rot || noteRot(n.id)}" data-note="${esc(n.id)}">
     <p class="note-text">${esc(n.text)}</p>
-    <div class="note-foot"><b>${esc(n.name || '匿名')}</b><span>${esc(n.date || '')} ${canDelete ? `<button type="button" class="note-del" data-del-note="${esc(n.id)}" aria-label="撕下这张便签">撕下 ×</button>` : ''}</span></div>
+    <div class="note-foot"><b>${esc(n.name || '匿名')}</b><span>${esc(n.date || '')} ${miniReactionHTML('note', n.id, '便签')}${canDelete ? `<button type="button" class="note-del" data-del-note="${esc(n.id)}" aria-label="撕下这张便签">撕下 ×</button>` : ''}</span></div>
   </div>`).join('');
 }
 
@@ -621,10 +684,11 @@ function commentTime(iso) {
 
 function commentsHTML(postId) {
   const list = commentsFor(postId);
-  if (!list.length) return `<p class="comments-empty">还没有评论。说第一句话吧，不用登录，留个名字就行。</p>`;
+  if (!list.length) return `<p class="comments-empty">${esc(copyText('commentEmpty'))}</p>`;
   return list.map((c) => `<article class="comment${c.id === lastOwnCommentId ? ' is-new' : ''}" data-comment="${esc(c.id)}">
     <div class="comment-head"><b>${esc(c.name)}</b><span>${esc(commentTime(c.createdAt))}</span>${(cloudEnabled && isAdmin) ? `<button type="button" class="comment-del" data-del-comment="${esc(c.id)}">删除</button>` : ''}</div>
     <p>${esc(c.body).replace(/\n/g, '<br />')}</p>
+    <div class="comment-foot-row">${miniReactionHTML('cmt', c.id, '评论')}</div>
   </article>`).join('');
 }
 
@@ -637,12 +701,23 @@ function refreshCommentsUI() {
 }
 
 function refreshLikeUI() {
-  const btn = $('#likeBtn');
-  if (!btn || !currentDetailId) return;
-  const liked = likedByMe(currentDetailId);
-  btn.classList.toggle('is-liked', liked);
-  btn.setAttribute('aria-pressed', String(liked));
-  btn.innerHTML = `♡ 喜欢 <b>${likesFor(currentDetailId)}</b>`;
+  const row = $('#rxRow');
+  if (row && currentDetailId) row.innerHTML = reactionsHTML(currentDetailId);
+  refreshCommentsUI();
+  renderNotes();
+  renderFeed(false);
+}
+
+/* 阅读器里的互动反应条：喜欢 / 被治愈 / 心动 / 抱抱（可各送一次） */
+function reactionsHTML(postId) {
+  const counts = reactionCounts(postId);
+  const mine = myReactionTypes(postId);
+  const tip = (ct) => (ct ? `已经送出「${ct.label}」了` : `送出「${ct.label}」`);
+  return REACTIONS.map((t) => {
+    const on = mine.has(t.key);
+    const n = counts[t.key] || 0;
+    return `<button type="button" class="rx-btn rx-${t.key}${on ? ' is-on' : ''}" data-rx="${t.key}"${t.key === 'like' ? ' id="likeBtn"' : ''} aria-pressed="${on}" title="${tip(t)}" data-cursor="送">${t.icon} <span>${t.label}</span> <b>${n}</b></button>`;
+  }).join('');
 }
 
 function pushComment(c) {
@@ -666,6 +741,41 @@ function pushReaction(r) {
   }
   refreshLikeUI();
   renderFeed(false);
+}
+
+/* 评论 / 便签上的小爱心：同一条只算一次，点过的人会亮起来。
+ * 存在 reactions 表里：post_id = cmt:<评论id> 或 note:<便签id>，visitor 与阅读器反应同一套（默认类型 like）。 */
+function miniReactionHTML(key, id, label) {
+  const k = `${key}:${id}`;
+  const on = myReactionTypes(k).has('like');
+  const n = reactionCounts(k).like || 0;
+  const attr = key === 'cmt' ? `data-cmt-like="${esc(id)}"` : `data-note-like="${esc(id)}"`;
+  return `<button type="button" class="mini-rx${on ? ' is-on' : ''}" ${attr} aria-pressed="${on}" title="${on ? '已经比过心了' : `给这条${label}点个心`}">♡ <span>${n}</span></button>`;
+}
+
+/* 把互动反应同步到云端 / 本地：key 是帖子 id，或 cmt:<评论id> / note:<便签id> */
+async function addReactionTo(key, type) {
+  if (myReactionTypes(key).has(type)) return;
+  const rc = REACTIONS.find((x) => x.key === type) || REACTIONS[0];
+  const visitor = type === 'like' ? myVisitor : `${myVisitor}~${type}`;
+  if (cloudEnabled) {
+    const r = await addReaction({ postId: key, visitor });
+    if (r) pushReaction(r);
+  } else {
+    pushReaction({ id: `r-${Date.now().toString(36)}`, postId: key, visitor });
+  }
+  return rc;
+}
+
+async function onMiniReaction(key, id, hostEl) {
+  const k = `${key}:${id}`;
+  if (myReactionTypes(k).has('like')) { toast('已经比过心啦'); return; }
+  try {
+    await addReactionTo(k, 'like');
+    if (hostEl) hostEl.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' });
+  } catch (err) {
+    toast(err && err.message ? err.message : '操作没成功，稍后再试');
+  }
 }
 
 async function submitComment(e) {
@@ -702,20 +812,48 @@ async function submitComment(e) {
   }
 }
 
-async function onLikeClick() {
+function flyReaction(icon, el) {
+  if (!el) return;
+  try {
+    const r = el.getBoundingClientRect();
+    const span = document.createElement('span');
+    span.className = 'rx-fly';
+    span.textContent = icon;
+    span.style.left = `${r.left + r.width / 2}px`;
+    span.style.top = `${r.top}px`;
+    document.body.appendChild(span);
+    setTimeout(() => span.remove(), 950);
+  } catch (e) { /* ignore */ }
+}
+
+async function onLikeClick(type = 'like', btn = null) {
   const id = currentDetailId;
   if (!id) return;
-  if (likedByMe(id)) { toast('已经喜欢过这一则了'); return; }
+  const t = REACTIONS.find((x) => x.key === type) || REACTIONS[0];
+  if (myReactionTypes(id).has(t.key)) { toast(`已经送出「${t.label}」了`); return; }
   try {
-    if (cloudEnabled) {
-      const r = await addReaction({ postId: id, visitor: myVisitor });
-      if (r) pushReaction(r);
-      else { toast('已经喜欢过这一则了'); refreshLikeUI(); }
-    } else {
-      pushReaction({ id: `r-${Date.now().toString(36)}`, postId: id, visitor: myVisitor });
+    await addReactionTo(id, t.key);
+    toast(`已${t.say}`);
+    flyReaction(t.icon, btn);
+    if (btn) {
+      btn.classList.add('is-burst');
+      setTimeout(() => btn.classList.remove('is-burst'), 520);
     }
   } catch (err) {
     toast(err && err.message ? err.message : '操作没成功，稍后再试');
+  }
+}
+
+/* 评论 / 便签删除时，顺手清掉挂在它们上面的小爱心 */
+async function clearReactionsFor(key) {
+  const ids = allReactions().filter((r) => r.postId === key).map((r) => r.id);
+  if (!ids.length) return;
+  if (cloudEnabled) {
+    await Promise.all(ids.map((rid) => removeReaction(rid).catch(() => {})));
+    cloudReactions = cloudReactions.filter((r) => r.postId !== key);
+  } else {
+    localReactions = localReactions.filter((r) => r.postId !== key);
+    try { save(LS.reactions, localReactions); } catch (e) { /* ignore */ }
   }
 }
 
@@ -726,6 +864,7 @@ async function onDeleteComment(id) {
     if (!window.confirm('删除这条评论吗？所有访客都会同时看到它消失。')) return;
     try {
       await removeComment(id);
+      await clearReactionsFor(commentKey(id));
       cloudComments = cloudComments.filter((c) => c.id !== id);
       refreshCommentsUI();
       renderFeed(false);
@@ -735,6 +874,7 @@ async function onDeleteComment(id) {
     }
     return;
   }
+  await clearReactionsFor(commentKey(id));
   localComments = localComments.filter((c) => c.id !== id);
   try { save(LS.comments, localComments); } catch (e) { /* ignore */ }
   refreshCommentsUI();
@@ -763,8 +903,6 @@ function openDetail(id) {
   const older = posts[idx + 1];
   const rel = relatedPost(p);
   const cCount = commentsFor(id).length;
-  const lCount = likesFor(id);
-  const liked = likedByMe(id);
   const canDelete = !cloudEnabled || isAdmin;
   const media = p.img
     ? `<div class="reader-media"><img src="${esc(p.img)}" alt="${esc(p.title)}" style="background:${colors[0]}" /></div>`
@@ -791,10 +929,10 @@ function openDetail(id) {
           ${older ? `<button type="button" class="text-link" data-open="${esc(older.id)}">更早的一则 →</button>` : ''}
         </div>
         <div class="reader-tools">
-          <button type="button" class="like-btn${liked ? ' is-liked' : ''}" id="likeBtn" aria-pressed="${liked}" title="喜欢这一则">♡ 喜欢 <b>${lCount}</b></button>
           ${canDelete ? `<button type="button" class="reader-del" id="detailDelete">${p.sample ? (cloudEnabled && isAdmin ? '移除全部示例（全站）' : '隐藏这则示例') : '删除这则日常'}</button>` : ''}
         </div>
       </div>
+      <div class="reader-reactions" id="rxRow" role="group" aria-label="给这一则一点回应">${reactionsHTML(id)}</div>
       <section class="reader-comments" id="readerComments" aria-label="评论">
         <header class="comments-head">
           <h3>评论 <span id="commentCount">${cCount}</span></h3>
@@ -817,9 +955,24 @@ function openDetail(id) {
   openModal('detailModal');
   const txt = $('.reader-text', content);
   if (txt) txt.scrollTop = 0;
+  const prog = $('#readerProgress');
+  if (prog) {
+    prog.style.width = '0%';
+    if (txt) {
+      const onScroll = () => {
+        const max = txt.scrollHeight - txt.clientHeight;
+        prog.style.width = `${max > 0 ? Math.min(100, Math.round((txt.scrollTop / max) * 100)) : 100}%`;
+      };
+      txt.onscroll = onScroll;
+      onScroll();
+    }
+  }
   $('#detailDelete')?.addEventListener('click', () => deletePost(id));
   $('#commentForm')?.addEventListener('submit', submitComment);
-  $('#likeBtn')?.addEventListener('click', onLikeClick);
+  $('#rxRow')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rx]');
+    if (b) onLikeClick(b.dataset.rx, b);
+  });
 }
 
 async function deletePost(id) {
@@ -848,7 +1001,9 @@ async function deletePost(id) {
     const ok = window.confirm('确定删除这则日常吗？所有访客都会同时看到它消失，且无法恢复。');
     if (!ok) return;
     try {
+      const goneComments = cloudComments.filter((c) => c.postId === id).map((c) => c.id);
       await removePost(id);
+      await Promise.all(goneComments.map((cid) => clearReactionsFor(commentKey(cid))));
       cloudPosts = cloudPosts.filter((x) => x.id !== id);
       cloudComments = cloudComments.filter((c) => c.postId !== id);
       cloudReactions = cloudReactions.filter((r) => r.postId !== id);
@@ -1111,6 +1266,14 @@ function withUserNow(userItems) {
   return [...(userItems || []), ...meta];
 }
 
+// 取某个文案字段的默认值（去强调标记），供设置面板回填与「是否改过」比较
+function copyFallback(key) {
+  if (key.startsWith('moodDesc_')) return moodCopyFallback(key.slice(9)).desc;
+  if (key.startsWith('moodYi_')) return moodCopyFallback(key.slice(7)).yi;
+  if (key.startsWith('moodJi_')) return moodCopyFallback(key.slice(7)).ji;
+  return String(DEFAULT_COPY[key] ?? '').replace(/\*([^*\n]+)\*/g, '$1');
+}
+
 function openSettings() {
   $('#setName').value = profile.name || '';
   $('#setEn').value = profile.en || '';
@@ -1126,8 +1289,7 @@ function openSettings() {
   const copy = getCopy();
   document.querySelectorAll('[data-copy-input]').forEach((el) => {
     const key = el.getAttribute('data-copy-input');
-    const fallback = String(DEFAULT_COPY[key] ?? '').replace(/\*([^*\n]+)\*/g, '$1');
-    el.value = (copy[key] !== undefined ? copy[key] : fallback);
+    el.value = (copy[key] !== undefined ? copy[key] : copyFallback(key));
   });
   renderAvatarPreview();
   openModal('settingsModal');
@@ -1310,6 +1472,23 @@ function initChrome() {
   });
   $('#loginForm')?.addEventListener('submit', handleLogin);
   $('#drawAlmanac')?.addEventListener('click', () => { almanacOffset++; renderAlmanac(true); toast('换了一支签'); });
+  $('#copyAlmanac')?.addEventListener('click', async () => {
+    const yi = $('#almanacYi')?.textContent || '';
+    const ji = $('#almanacJi')?.textContent || '';
+    const b = bjNow();
+    const text = `${b.y}.${pad2(b.m)}.${pad2(b.d)} 今日签：宜 ${yi}，忌 ${ji}。 —— OneDoi 的日长`;
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; }
+    catch (e) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        ok = document.execCommand('copy'); ta.remove();
+      } catch (err) { ok = false; }
+    }
+    toast(ok ? '今日签已抄进剪贴板，去分享吧' : '复制没成功，手动长按抄一下吧');
+  });
 
   // modal closing
   $$('[data-close]').forEach((el) => el.addEventListener('click', () => closeModal(el.dataset.close)));
@@ -1369,6 +1548,8 @@ function initEvents() {
     if (open) { openDetail(open.dataset.open); return; }
     const del = e.target.closest('[data-del-comment]');
     if (del) onDeleteComment(del.dataset.delComment);
+    const cl = e.target.closest('[data-cmt-like]');
+    if (cl) onMiniReaction('cmt', cl.dataset.cmtLike, cl);
   });
 
   // notes (cloud: shared + realtime; local: browser only)
@@ -1410,6 +1591,8 @@ function initEvents() {
     if (first) first.animate([{ transform: 'translateY(-14px) rotate(-4deg) scale(1.04)', opacity: 0 }, { opacity: 1 }], { duration: 520, easing: 'cubic-bezier(0.22,1,0.36,1)' });
   });
   $('#notesWall')?.addEventListener('click', async (e) => {
+    const heart = e.target.closest('[data-note-like]');
+    if (heart) { onMiniReaction('note', heart.dataset.noteLike, heart); return; }
     const del = e.target.closest('[data-del-note]');
     if (!del) return;
     const id = del.dataset.delNote;
@@ -1418,6 +1601,7 @@ function initEvents() {
       if (!window.confirm('撕下这张便签吗？所有访客都会同时看到它消失。')) return;
       try {
         await removeNote(id);
+        await clearReactionsFor(noteKey(id));
         cloudNotes = cloudNotes.filter((n) => n.id !== id);
         renderNotes();
         toast('便签已撕下');
@@ -1429,6 +1613,7 @@ function initEvents() {
     const note = notes.find((n) => n.id === id);
     if (!note) return;
     if (!window.confirm('撕下这张便签吗？')) return;
+    await clearReactionsFor(noteKey(id));
     notes = notes.filter((n) => n.id !== id);
     try { save(LS.notes, notes); } catch (err) { /* ignore */ }
     renderNotes();
@@ -1491,7 +1676,7 @@ function initEvents() {
     document.querySelectorAll('[data-copy-input]').forEach((el) => {
       const key = el.getAttribute('data-copy-input');
       const val = el.value.trim();
-      const fallback = String(DEFAULT_COPY[key] ?? '').replace(/\*([^*\n]+)\*/g, '$1').trim();
+      const fallback = copyFallback(key).trim();
       if (val && val !== fallback) copy[key] = el.value; // 保留原始换行；空值=恢复默认
     });
     setNowMeta('copy', JSON.stringify(copy));
@@ -1535,6 +1720,8 @@ function initEvents() {
     avatarPendingUrl = ''; avatarPendingFile = null;
     try { save(LS.profile, next); } catch (err) { /* ignore */ }
     renderProfile();
+    updateHeroMoodUI();
+    renderAlmanac(false);
     closeModal('settingsModal');
     toast('资料已更新，这里更像你了');
   });

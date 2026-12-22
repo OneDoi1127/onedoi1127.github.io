@@ -1,4 +1,7 @@
 /* Project / case-study pages — data + renderer (study recreation) */
+import { mergeCopy, loadLocalCopy, fetchRemoteCopy, watchRemoteCopy } from './site-store.js';
+
+let siteCopy = mergeCopy(loadLocalCopy());
 
 const PROJECTS = {
   tbd: {
@@ -63,12 +66,30 @@ function renderBlock(b, idx) {
   }
 }
 
+function projectFromCopy() {
+  const c = siteCopy;
+  const body = String(c.projBody || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const blocks = [{ type: 'p', lead: true, html: escapeHtml(c.projLead || 'TBD — 待补充') }];
+  body.forEach((line) => blocks.push({ type: 'p', html: escapeHtml(line) }));
+  return {
+    title: c.projTitle || 'TBD',
+    date: c.projDate || 'TBD',
+    year: c.projYear || 'TBD',
+    kind: c.projKind || 'TBD',
+    image: '',
+    imageAlt: c.projTitle || 'TBD',
+    links: [{ label: '← 返回作品列表', href: 'index.html#selected-work' }],
+    blocks,
+    note: String(c.projNote || '').trim(),
+  };
+}
+
 function renderProject() {
   const root = document.getElementById('projectRoot');
   if (!root) return;
   const params = new URLSearchParams(location.search);
   const key = params.get('p') || 'tbd';
-  const p = PROJECTS[key] || PROJECTS.tbd;
+  const p = key === 'tbd' ? projectFromCopy() : (PROJECTS[key] || projectFromCopy());
   document.title = `${p.title} — OneDoi's Vivid Circle`;
 
   const links = (p.links || []).map((l) => `<a class="project-link${l.primary ? ' primary' : ''}" href="${l.href}"${/^https?:/.test(l.href) ? ' target="_blank" rel="noopener noreferrer"' : ''}>${l.label}</a>`).join('');
@@ -87,7 +108,7 @@ function renderProject() {
       </div>
       <div class="project-body">${body}</div>
       <div class="project-links">${links}</div>
-      <div class="study-note">Study recreation · 内容为基于原站公开项目页的摘要改写，仅用于设计学习与版式参考；请以原站 haoqi.design 为准。</div>
+      ${p.note ? `<div class="study-note">${escapeHtml(p.note)}</div>` : ''}
       <div class="project-footer">
         <a href="index.html">← Back to home</a>
         <a href="index.html#contact">Get in touch ↗</a>
@@ -192,6 +213,16 @@ function setMenu(open) {
 
 function boot() {
   renderProject();
+  // 云端项目页文案（站长在首页「编辑页面 → 项目详情页」改的）
+  const pull = async () => {
+    const res = await fetchRemoteCopy().catch(() => null);
+    if (res && res.copy) {
+      siteCopy = mergeCopy(res.copy);
+      renderProject();
+    }
+  };
+  pull();
+  watchRemoteCopy((copy) => { siteCopy = mergeCopy(copy); renderProject(); });
   buildGridOverlay();
   updateThemeUI();
   updateClock();

@@ -6,8 +6,8 @@
   <title>OneDoi's Vivid Circle</title>
   <meta name="description" content="OneDoi's Vivid Circle — design engineering and AI exploration, with a personal journal." />
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/style.css?v=10" />
-  <link rel="stylesheet" href="css/effects.css?v=10" />
+  <link rel="stylesheet" href="css/style.css?v=11" />
+  <link rel="stylesheet" href="css/effects.css?v=11" />
 </head>
 <body data-zone="hero" class="loading">
 
@@ -119,7 +119,7 @@
         <p class="jl-quip" id="jlQuip">正在把日子一页页翻开…</p>
         <p class="jl-wait" id="jlWait" hidden>啊久等了，似乎网速有点慢，让我们再等等吧，千万别离开！！！</p>
       </div>
-      <iframe class="journal-frame" id="journalFrame" title="OneDoi的日长 SOLARLOG — 个人博客" data-src="journal/index.html?v=9"></iframe>
+      <iframe class="journal-frame" id="journalFrame" title="OneDoi的日长 SOLARLOG — 个人博客" data-src="journal/index.html?v=10"></iframe>
     </div>
   </div>
 
@@ -154,17 +154,17 @@
       <div class="hero-inner">
         <div class="hero-meta">
           <div class="hero-col hero-design">
-            <span class="line"><span>TBD</span></span>
+            <span class="line"><span data-site="heroDesign">TBD</span></span>
           </div>
-          <div class="hero-col hero-systems">
+          <div class="hero-col hero-systems" data-site="heroSystems">
             TBD
           </div>
           <div class="hero-col hero-intro">
-            <span class="intro-en">Hello, hello, I'm OneDoi. Welcome to my small website. Hahahaha, this is something I've wanted to do for two years. Today, it was finally deployed by me. Although there are many social platforms now, it is also very convenient. But I always feel that there must be a way of daily recording that belongs to "me and us".</span>
-            <span class="intro-zh">哈喽哈喽，我是大胃王。非常欢迎来到我的小网站。哈哈哈哈，这是我从两年前就想做的一件事情。今天它终于被我部署了。虽然现在的社交平台很多也很方便。但是我总觉得得有一个属于“我和我们”的日常记录方式。</span>
+            <span class="intro-en" data-site="introEn">Hello, hello, I'm OneDoi. Welcome to my small website. Hahahaha, this is something I've wanted to do for two years. Today, it was finally deployed by me. Although there are many social platforms now, it is also very convenient. But I always feel that there must be a way of daily recording that belongs to "me and us".</span>
+            <span class="intro-zh" data-site="introZh">哈喽哈喽，我是大胃王。非常欢迎来到我的小网站。哈哈哈哈，这是我从两年前就想做的一件事情。今天它终于被我部署了。虽然现在的社交平台很多也很方便。但是我总觉得得有一个属于“我和我们”的日常记录方式。</span>
           </div>
         </div>
-        <h1 class="hero-title">
+        <h1 class="hero-title" data-site="heroTitle">
           <span class="line"><span>TBD</span></span>
         </h1>
       </div>
@@ -184,13 +184,13 @@
           </svg>
         </span>
         <span class="jp-body">
-          <span class="jp-kicker"><i class="jp-dot" aria-hidden="true"></i> ONEDOI'S VIVID CIRCLE · ENTER</span>
-          <span class="jp-title"><span class="jp-t1">OneDoi's</span><span class="jp-t2">Vivid Circle</span></span>
+          <span class="jp-kicker"><i class="jp-dot" aria-hidden="true"></i> <span data-site="portalKicker">ONEDOI'S VIVID CIRCLE · ENTER</span></span>
+          <span class="jp-title"><span class="jp-t1" data-site="portalTitle1">OneDoi's</span><span class="jp-t2" data-site="portalTitle2">Vivid Circle</span></span>
           <span class="jp-meta">
             <span class="jp-weathers" aria-hidden="true">
               <i style="--c:#EF6A2E"></i><i style="--c:#7E9089"></i><i style="--c:#4F7392"></i><i style="--c:#6F8F5E"></i><i style="--c:#B4597E"></i><i style="--c:#5A63B8"></i>
             </span>
-            <span class="jp-caption">日长 · 把日子过成一种天气 · 点我进去</span>
+            <span class="jp-caption" data-site="portalCaption">日长 · 把日子过成一种天气 · 点我进去</span>
           </span>
         </span>
         <span class="jp-go" aria-hidden="true">
@@ -222,8 +222,8 @@
     <section class="paper work" id="selected-work" aria-label="Selected work">
       <div class="work-grid">
 
-        <article class="work-card curl card-reunimos">
-          <div class="card-link" aria-label="TBD — 待补充">
+        <article class="work-card curl card-reunimos" data-card="1">
+          <div class="card-link" data-card-link aria-label="TBD — 待补充">
             <div class="card-media" style="aspect-ratio:1332 / 750">
               <span class="card-tag">TBD</span>
             </div>
@@ -234,8 +234,8 @@
           </div>
         </article>
 
-        <article class="work-card curl card-inspire">
-          <div class="card-link" aria-label="TBD — 待补充">
+        <article class="work-card curl card-inspire" data-card="2">
+          <div class="card-link" data-card-link aria-label="TBD — 待补充">
             <div class="card-media" style="aspect-ratio:3840 / 2160">
               <span class="card-tag">TBD</span>
             </div>
@@ -246,8 +246,8 @@
           </div>
         </article>
 
-        <article class="work-card curl card-wasm">
-          <div class="card-link" aria-label="TBD — 待补充">
+        <article class="work-card curl card-wasm" data-card="3">
+          <div class="card-link" data-card-link aria-label="TBD — 待补充">
             <div class="card-media" style="aspect-ratio:3840 / 2160">
               <span class="card-tag">TBD</span>
             </div>
@@ -258,8 +258,8 @@
           </div>
         </article>
 
-        <article class="work-card curl card-vs">
-          <div class="card-link" aria-label="TBD — 待补充">
+        <article class="work-card curl card-vs" data-card="4">
+          <div class="card-link" data-card-link aria-label="TBD — 待补充">
             <div class="card-media" style="aspect-ratio:1440 / 936">
               <span class="card-tag">TBD</span>
             </div>
@@ -270,8 +270,8 @@
           </div>
         </article>
 
-        <article class="work-card curl card-ds">
-          <div class="card-link" aria-label="TBD — 待补充">
+        <article class="work-card curl card-ds" data-card="5">
+          <div class="card-link" data-card-link aria-label="TBD — 待补充">
             <div class="card-media" style="aspect-ratio:1440 / 936">
               <span class="card-tag">TBD</span>
             </div>
@@ -282,8 +282,8 @@
           </div>
         </article>
 
-        <article class="work-card curl card-adrive">
-          <div class="card-link" aria-label="TBD — 待补充">
+        <article class="work-card curl card-adrive" data-card="6">
+          <div class="card-link" data-card-link aria-label="TBD — 待补充">
             <div class="card-media" style="aspect-ratio:1064 / 1496">
               <span class="card-tag">TBD</span>
             </div>
@@ -294,8 +294,8 @@
           </div>
         </article>
 
-        <article class="work-card curl card-shore">
-          <div class="card-link" aria-label="TBD — 待补充">
+        <article class="work-card curl card-shore" data-card="7">
+          <div class="card-link" data-card-link aria-label="TBD — 待补充">
             <div class="card-media" style="aspect-ratio:2160 / 2160">
               <span class="card-tag">TBD</span>
             </div>
@@ -306,8 +306,8 @@
           </div>
         </article>
 
-        <article class="work-card curl card-teambition">
-          <div class="card-link" aria-label="TBD — 待补充">
+        <article class="work-card curl card-teambition" data-card="8">
+          <div class="card-link" data-card-link aria-label="TBD — 待补充">
             <div class="card-media" style="aspect-ratio:1200 / 1200">
               <span class="card-tag">TBD</span>
             </div>
@@ -318,8 +318,8 @@
           </div>
         </article>
 
-        <article class="work-card curl card-fof1">
-          <div class="card-link" aria-label="TBD — 待补充">
+        <article class="work-card curl card-fof1" data-card="9">
+          <div class="card-link" data-card-link aria-label="TBD — 待补充">
             <div class="card-media" style="aspect-ratio:1000 / 1000">
               <span class="card-tag">TBD</span>
             </div>
@@ -330,8 +330,8 @@
           </div>
         </article>
 
-        <article class="work-card curl card-fof2">
-          <div class="card-link" aria-label="TBD — 待补充">
+        <article class="work-card curl card-fof2" data-card="10">
+          <div class="card-link" data-card-link aria-label="TBD — 待补充">
             <div class="card-media" style="aspect-ratio:1000 / 1000">
               <span class="card-tag">TBD</span>
             </div>
@@ -407,14 +407,14 @@
 
       <div class="footer-title curl" aria-label="TBD — 待补充">
         <div class="f-row">
-          <span class="f-let">TBD</span>
-          <span class="f-create">TBD</span>
+          <span class="f-let" data-site="footLet">TBD</span>
+          <span class="f-create" data-site="footCreate">TBD</span>
         </div>
         <div class="f-row">
-          <span class="f-something">TBD</span>
+          <span class="f-something" data-site="footSomething">TBD</span>
         </div>
         <div class="f-row">
-          <span class="f-extra">TBD</span>
+          <span class="f-extra" data-site="footExtra">TBD</span>
         </div>
       </div>
 
@@ -427,6 +427,50 @@
 
   </main>
 
-  <script src="js/bundle.js?v=10"></script>
+
+  <!-- ============================== OWNER EDIT / 站长编辑入口 ============================== -->
+  <button type="button" class="owner-edit-btn" id="ownerEditBtn" aria-haspopup="dialog" title="站长编辑：改页面上的文字">
+    <span class="oeb-ico" aria-hidden="true">✎</span><span class="oeb-txt">编辑页面</span>
+  </button>
+  <div class="owner-modal" id="ownerModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="站长编辑">
+    <div class="owner-backdrop" data-owner-close></div>
+    <div class="owner-sheet">
+      <header class="owner-head">
+        <div>
+          <p class="owner-kicker">OWNER · 站长编辑</p>
+          <h2 id="ownerTitle">改这里的文字</h2>
+        </div>
+        <button type="button" class="owner-x" data-owner-close aria-label="关闭">×</button>
+      </header>
+
+      <div class="owner-login" id="ownerLogin">
+        <p class="owner-note">和日长共用一个站长账号。登录后在这里改的文字会存进云端，所有访客实时同步；访客不用登录。</p>
+        <form id="ownerLoginForm" autocomplete="on">
+          <label class="owner-field"><span>站长邮箱</span><input type="email" id="ownerEmail" autocomplete="username" placeholder="you@example.com" required /></label>
+          <label class="owner-field"><span>密码</span><input type="password" id="ownerPass" autocomplete="current-password" placeholder="站长账号密码" required /></label>
+          <p class="owner-err" id="ownerErr" role="alert" hidden></p>
+          <div class="owner-actions">
+            <button type="button" class="owner-btn ghost" data-owner-close>先不登录</button>
+            <button type="submit" class="owner-btn ink" id="ownerLoginSubmit">登录</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="owner-editor" id="ownerEditor" hidden>
+        <div class="owner-tabs" id="ownerTabs" role="tablist"></div>
+        <div class="owner-panel" id="ownerPanel"></div>
+        <div class="owner-foot">
+          <span class="owner-status" id="ownerStatus">留空 = 恢复默认文字；保存后立刻同步给所有访客</span>
+          <div class="owner-actions">
+            <button type="button" class="owner-btn ghost" id="ownerReset">全部恢复默认</button>
+            <button type="button" class="owner-btn ghost" id="ownerLogout">退出站长</button>
+            <button type="button" class="owner-btn ink" id="ownerSave">保存并同步</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/bundle.js?v=11"></script>
 </body>
 </html>

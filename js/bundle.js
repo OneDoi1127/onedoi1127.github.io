@@ -24622,6 +24622,396 @@
     return { resize, draw };
   }
 
+  // haoqi-clone/src/site-store.js
+  var LS_COPY = "onedoi:haoqi:copy:v1";
+  var AUTH_KEY = "richang:auth:v1";
+  var CLOUD_FALLBACK = { url: "https://gdgsgehqiwqkbcswnuvo.supabase.co", anonKey: "sb_publishable_G-g79qahCprWve_hCVBgDA_L2cYZ8eG" };
+  function cloudCfg() {
+    const hasExplicit = typeof window !== "undefined" && window.SOLARLOG_CLOUD && typeof window.SOLARLOG_CLOUD === "object";
+    const raw = hasExplicit ? window.SOLARLOG_CLOUD : CLOUD_FALLBACK;
+    const url = String(raw.url || "").trim().replace(/\/+$/, "");
+    const anonKey = String(raw.anonKey || "").trim();
+    return { url, anonKey, enabled: Boolean(url && anonKey) };
+  }
+  var DEFAULT_SITE = {
+    heroDesign: "TBD",
+    heroSystems: "TBD",
+    introEn: `Hello, hello, I'm OneDoi. Welcome to my small website. Hahahaha, this is something I've wanted to do for two years. Today, it was finally deployed by me. Although there are many social platforms now, it is also very convenient. But I always feel that there must be a way of daily recording that belongs to "me and us".`,
+    introZh: "\u54C8\u55BD\u54C8\u55BD\uFF0C\u6211\u662F\u5927\u80C3\u738B\u3002\u975E\u5E38\u6B22\u8FCE\u6765\u5230\u6211\u7684\u5C0F\u7F51\u7AD9\u3002\u54C8\u54C8\u54C8\u54C8\uFF0C\u8FD9\u662F\u6211\u4ECE\u4E24\u5E74\u524D\u5C31\u60F3\u505A\u7684\u4E00\u4EF6\u4E8B\u60C5\u3002\u4ECA\u5929\u5B83\u7EC8\u4E8E\u88AB\u6211\u90E8\u7F72\u4E86\u3002\u867D\u7136\u73B0\u5728\u7684\u793E\u4EA4\u5E73\u53F0\u5F88\u591A\u4E5F\u5F88\u65B9\u4FBF\u3002\u4F46\u662F\u6211\u603B\u89C9\u5F97\u5F97\u6709\u4E00\u4E2A\u5C5E\u4E8E\u201C\u6211\u548C\u6211\u4EEC\u201D\u7684\u65E5\u5E38\u8BB0\u5F55\u65B9\u5F0F\u3002",
+    heroTitle: "TBD",
+    portalKicker: "ONEDOI'S VIVID CIRCLE \xB7 ENTER",
+    portalTitle1: "OneDoi's",
+    portalTitle2: "Vivid Circle",
+    portalCaption: "\u65E5\u957F \xB7 \u628A\u65E5\u5B50\u8FC7\u6210\u4E00\u79CD\u5929\u6C14 \xB7 \u70B9\u6211\u8FDB\u53BB",
+    manPrimary: "TBD",
+    manSecondary: "TBD",
+    manEnd: "TBD",
+    note1: "TBD",
+    note2: "TBD",
+    note3: "TBD",
+    note4: "TBD",
+    footLet: "TBD",
+    footCreate: "TBD",
+    footSomething: "TBD",
+    footExtra: "TBD",
+    projTitle: "TBD",
+    projDate: "TBD",
+    projYear: "TBD",
+    projKind: "TBD",
+    projLead: "TBD \u2014 \u5F85\u8865\u5145",
+    projBody: "",
+    projNote: ""
+  };
+  var CARD_DEFAULTS = Array.from({ length: 10 }, (_, i) => ({
+    title: "TBD",
+    meta: "TBD",
+    tag: "TBD",
+    href: ""
+  }));
+  var SITE_GROUPS = (() => {
+    const cardFields = [];
+    CARD_DEFAULTS.forEach((_, i) => {
+      cardFields.push(
+        { key: `card${i + 1}Title`, label: `\u5361\u7247 ${i + 1} \xB7 \u6807\u9898`, type: "text" },
+        { key: `card${i + 1}Meta`, label: `\u5361\u7247 ${i + 1} \xB7 \u5C0F\u6807\uFF08\u65E5\u671F/\u7C7B\u578B\uFF09`, type: "text" },
+        { key: `card${i + 1}Tag`, label: `\u5361\u7247 ${i + 1} \xB7 \u89D2\u6807`, type: "text" },
+        { key: `card${i + 1}Href`, label: `\u5361\u7247 ${i + 1} \xB7 \u94FE\u63A5\uFF08\u53EF\u7A7A / project.html?p=tbd / https://\u2026\uFF09`, type: "text" }
+      );
+    });
+    return [
+      { key: "hero", label: "\u9996\u5C4F Hello", fields: [
+        { key: "heroDesign", label: "\u5DE6\u5217\u5C0F\u6807\uFF08Design / Engineering\uFF09", type: "text" },
+        { key: "heroSystems", label: "\u4E2D\u5217\u6587\u5B57\uFF08Systems / AI\uFF09", type: "text" },
+        { key: "heroTitle", label: "\u5927\u6807\u9898\uFF08\u4E00\u884C\u4E00\u884C\uFF0C\u6700\u591A 3 \u884C\uFF09", type: "textarea", hint: "\u6362\u884C\u5C31\u5206\u6210\u591A\u884C\u5927\u5B57\uFF1B\u7559\u7A7A\u6062\u590D\u9ED8\u8BA4 TBD" },
+        { key: "introEn", label: "\u82F1\u6587\u81EA\u6211\u4ECB\u7ECD", type: "textarea" },
+        { key: "introZh", label: "\u4E2D\u6587\u81EA\u6211\u4ECB\u7ECD", type: "textarea" }
+      ] },
+      { key: "portal", label: "\u5165\u53E3\u8F66\u7968", fields: [
+        { key: "portalKicker", label: "\u9876\u90E8\u5C0F\u5B57", type: "text" },
+        { key: "portalTitle1", label: "\u5927\u6807\u9898 \xB7 \u7B2C\u4E00\u884C", type: "text" },
+        { key: "portalTitle2", label: "\u5927\u6807\u9898 \xB7 \u7B2C\u4E8C\u884C\uFF08\u8367\u5149\u8272\uFF09", type: "text" },
+        { key: "portalCaption", label: "\u8BF4\u660E\u5C0F\u5B57", type: "text" }
+      ] },
+      { key: "manifesto", label: "Manifesto \u533A", fields: [
+        { key: "manPrimary", label: "\u7B2C\u4E00\u6BB5\u4E3B\u6807\u9898\uFF08\u4E00\u884C\u4E00\u884C\uFF09", type: "textarea" },
+        { key: "manSecondary", label: "\u7B2C\u4E8C\u6BB5\u4E3B\u6807\u9898\uFF08\u4E00\u884C\u4E00\u884C\uFF09", type: "textarea" },
+        { key: "manEnd", label: "\u7ED3\u5C3E\u5927\u5B57\uFF08\u4E00\u884C\u4E00\u884C\uFF09", type: "textarea" },
+        { key: "note1", label: "\u6F02\u6D6E\u5C0F\u5B57 1", type: "text" },
+        { key: "note2", label: "\u6F02\u6D6E\u5C0F\u5B57 2", type: "text" },
+        { key: "note3", label: "\u6F02\u6D6E\u5C0F\u5B57 3", type: "text" },
+        { key: "note4", label: "\u6F02\u6D6E\u5C0F\u5B57 4", type: "text" }
+      ] },
+      { key: "work", label: "\u4F5C\u54C1\u5361\u7247", fields: cardFields },
+      { key: "footer", label: "\u9875\u811A\u5927\u5B57", fields: [
+        { key: "footLet", label: "\u7B2C 1 \u884C \xB7 \u5DE6\uFF08LET'S\uFF09", type: "text" },
+        { key: "footCreate", label: "\u7B2C 1 \u884C \xB7 \u53F3\uFF08CREATE\uFF09", type: "text" },
+        { key: "footSomething", label: "\u7B2C 2 \u884C\uFF08SOMETHING\uFF09", type: "text" },
+        { key: "footExtra", label: "\u7B2C 3 \u884C\uFF08EXTRA\uFF09", type: "text" }
+      ] },
+      { key: "project", label: "\u9879\u76EE\u8BE6\u60C5\u9875", fields: [
+        { key: "projTitle", label: "\u9879\u76EE\u6807\u9898", type: "text" },
+        { key: "projDate", label: "\u65E5\u671F", type: "text" },
+        { key: "projYear", label: "\u5E74\u4EFD", type: "text" },
+        { key: "projKind", label: "\u7C7B\u578B / \u89D2\u8272", type: "text" },
+        { key: "projLead", label: "\u7B2C\u4E00\u6BB5\u5BFC\u8BED", type: "textarea" },
+        { key: "projBody", label: "\u6B63\u6587\u6BB5\u843D\uFF08\u4E00\u884C\u4E00\u6BB5\uFF09", type: "textarea", hint: "\u6BCF\u884C\u4F1A\u6210\u4E3A\u4E00\u4E2A\u6B63\u6587\u6BB5\u843D" },
+        { key: "projNote", label: "\u5E95\u90E8\u5C0F\u6CE8\uFF08\u53EF\u7A7A\uFF09", type: "text", hint: "\u7559\u7A7A\u5C31\u4E0D\u663E\u793A\u8FD9\u884C\u5C0F\u6CE8" }
+      ] }
+    ];
+  })();
+  function defaultSiteCopy() {
+    const out = { ...DEFAULT_SITE };
+    CARD_DEFAULTS.forEach((c, i) => {
+      out[`card${i + 1}Title`] = c.title;
+      out[`card${i + 1}Meta`] = c.meta;
+      out[`card${i + 1}Tag`] = c.tag;
+      out[`card${i + 1}Href`] = c.href;
+    });
+    return out;
+  }
+  function defaultForKey(key) {
+    if (key in DEFAULT_SITE) return DEFAULT_SITE[key];
+    const m = /^card(\d+)(Title|Meta|Tag|Href)$/.exec(key);
+    if (m) {
+      const c = CARD_DEFAULTS[Number(m[1]) - 1];
+      if (c) return c[m[2].toLowerCase()];
+    }
+    return "";
+  }
+  function loadLocalCopy() {
+    try {
+      const v = JSON.parse(localStorage.getItem(LS_COPY) || "null");
+      return v && typeof v === "object" ? v : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function saveLocalCopy(obj) {
+    try {
+      localStorage.setItem(LS_COPY, JSON.stringify(obj));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  function mergeCopy(raw) {
+    const out = defaultSiteCopy();
+    if (raw && typeof raw === "object") {
+      Object.keys(raw).forEach((k) => {
+        if (k in out && raw[k] !== void 0 && raw[k] !== null && String(raw[k]) !== "") out[k] = String(raw[k]);
+      });
+    }
+    return out;
+  }
+  function escapeText(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function applySiteCopy(rawCopy, hooks = {}) {
+    const copy = mergeCopy(rawCopy);
+    document.querySelectorAll("[data-site]").forEach((el) => {
+      const key = el.getAttribute("data-site");
+      if (key === "heroTitle") return;
+      if (key.startsWith("card")) return;
+      if (!(key in copy)) return;
+      const val = copy[key];
+      el.textContent = val;
+    });
+    const ht = document.querySelector('[data-site="heroTitle"]');
+    if (ht) {
+      const lines = String(copy.heroTitle || "TBD").split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 3);
+      const prev = [...ht.querySelectorAll(".line > span")].map((s) => s.textContent);
+      if (lines.length && prev.join("\n") !== lines.join("\n")) {
+        ht.innerHTML = lines.map((l) => `<span class="line"><span>${escapeText(l)}</span></span>`).join("");
+      }
+    }
+    document.querySelectorAll(".work-card").forEach((card, i) => {
+      const n = i + 1;
+      const title = copy[`card${n}Title`];
+      const meta = copy[`card${n}Meta`];
+      const tag = copy[`card${n}Tag`];
+      const href = copy[`card${n}Href`];
+      const titleEl = card.querySelector(".card-title");
+      if (titleEl && title !== void 0) titleEl.textContent = title;
+      const metaEl = card.querySelector(".card-meta > span:first-child");
+      if (metaEl && meta !== void 0) metaEl.textContent = meta;
+      const tagEl = card.querySelector(".card-tag");
+      if (tagEl && tag !== void 0) tagEl.textContent = tag;
+      if (href !== void 0) {
+        const link = card.querySelector(".card-link");
+        if (link) {
+          if (href && href.trim()) {
+            link.setAttribute("data-href", href.trim());
+            link.setAttribute("role", "link");
+            link.setAttribute("tabindex", "0");
+            link.classList.add("is-linked");
+          } else {
+            link.removeAttribute("data-href");
+            link.removeAttribute("role");
+            link.removeAttribute("tabindex");
+            link.classList.remove("is-linked");
+          }
+        }
+      }
+    });
+    if (hooks.manifesto) hooks.manifesto(copy);
+    if (hooks.reveal) hooks.reveal(copy);
+    if (hooks.cards) hooks.cards(copy);
+  }
+  function splitLines(text, fallback) {
+    const arr = String(text == null ? "" : text).split("\n").map((s) => s.trim()).filter(Boolean);
+    return arr.length ? arr : String(fallback || "").split("\n");
+  }
+  function readSession() {
+    try {
+      const raw = localStorage.getItem(AUTH_KEY);
+      if (!raw) return null;
+      const s = JSON.parse(raw);
+      if (!s || !s.access_token) return null;
+      return s;
+    } catch (e) {
+      return null;
+    }
+  }
+  function writeSession(s) {
+    try {
+      if (s) localStorage.setItem(AUTH_KEY, JSON.stringify(s));
+      else localStorage.removeItem(AUTH_KEY);
+    } catch (e) {
+    }
+  }
+  function apiHeaders(token, extra = {}) {
+    const { url, anonKey } = cloudCfg();
+    const h = { apikey: anonKey, "Content-Type": "application/json" };
+    if (token) h.Authorization = `Bearer ${token}`;
+    return h;
+  }
+  async function ensureFreshSession() {
+    const s = readSession();
+    if (!s) return null;
+    const nowSec = Math.floor(Date.now() / 1e3);
+    if (s.expires_at && s.expires_at - 60 > nowSec) return s;
+    if (!s.refresh_token) return null;
+    const { url, anonKey } = cloudCfg();
+    try {
+      const r = await fetch(`${url}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST",
+        headers: { apikey: anonKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: s.refresh_token })
+      });
+      if (!r.ok) {
+        writeSession(null);
+        return null;
+      }
+      const j = await r.json();
+      const next = { ...s, ...j, expires_at: j.expires_at || Math.floor(Date.now() / 1e3) + (j.expires_in || 3600) };
+      writeSession(next);
+      return next;
+    } catch (e) {
+      return null;
+    }
+  }
+  async function ownerSignIn(email, password) {
+    const { url, anonKey } = cloudCfg();
+    const r = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: { apikey: anonKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.access_token) throw new Error(j && (j.error_description || j.msg || j.error) || "\u767B\u5F55\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u90AE\u7BB1\u548C\u5BC6\u7801");
+    const session = {
+      access_token: j.access_token,
+      token_type: j.token_type || "bearer",
+      expires_in: j.expires_in,
+      expires_at: j.expires_at || Math.floor(Date.now() / 1e3) + (j.expires_in || 3600),
+      refresh_token: j.refresh_token,
+      user: j.user
+    };
+    writeSession(session);
+    const ok = await checkOwner(session.access_token);
+    if (!ok) {
+      writeSession(null);
+      throw new Error("\u8FD9\u4E2A\u8D26\u53F7\u4E0D\u5728\u7AD9\u957F\u540D\u5355\u91CC");
+    }
+    return session;
+  }
+  async function ownerSignOut() {
+    const s = readSession();
+    writeSession(null);
+    const { url, anonKey } = cloudCfg();
+    if (s && s.access_token) {
+      try {
+        await fetch(`${url}/auth/v1/logout`, { method: "POST", headers: apiHeaders(s.access_token) });
+      } catch (e) {
+      }
+    }
+  }
+  async function checkOwner(token) {
+    const { url } = cloudCfg();
+    if (!token) return false;
+    try {
+      const r = await fetch(`${url}/rest/v1/rpc/is_owner`, {
+        method: "POST",
+        headers: apiHeaders(token),
+        body: "{}"
+      });
+      if (!r.ok) return false;
+      const j = await r.json();
+      return j === true;
+    } catch (e) {
+      return false;
+    }
+  }
+  async function fetchRemoteCopy() {
+    const { url, anonKey, enabled } = cloudCfg();
+    if (!enabled) return null;
+    try {
+      const r = await fetch(`${url}/rest/v1/site_profile?id=eq.1&select=now,updated_at`, {
+        headers: { apikey: anonKey, Accept: "application/json" },
+        cache: "no-store"
+      });
+      if (!r.ok) return null;
+      const rows = await r.json();
+      const row = Array.isArray(rows) ? rows[0] : null;
+      if (!row || !Array.isArray(row.now)) return null;
+      const item = row.now.find((n) => n && n.label === "__haoqi");
+      if (!item || !item.value) return { copy: null, updatedAt: row.updated_at || null };
+      let copy = null;
+      try {
+        copy = JSON.parse(item.value);
+      } catch (e) {
+        copy = null;
+      }
+      return { copy: copy && typeof copy === "object" ? copy : null, updatedAt: row.updated_at || null };
+    } catch (e) {
+      return null;
+    }
+  }
+  async function saveRemoteCopy(copyObj) {
+    const { url } = cloudCfg();
+    const s = await ensureFreshSession();
+    if (!s) throw new Error("\u8BF7\u5148\u767B\u5F55\u7AD9\u957F\u8D26\u53F7");
+    const r1 = await fetch(`${url}/rest/v1/site_profile?id=eq.1&select=now`, { headers: apiHeaders(s.access_token), cache: "no-store" });
+    if (!r1.ok) throw new Error("\u8BFB\u53D6\u4E91\u7AEF\u8D44\u6599\u5931\u8D25");
+    const rows = await r1.json();
+    const now2 = Array.isArray(rows) && rows[0] && Array.isArray(rows[0].now) ? rows[0].now.slice() : [];
+    const rest = now2.filter((n) => !(n && n.label === "__haoqi"));
+    rest.push({ label: "__haoqi", value: JSON.stringify(copyObj) });
+    const r2 = await fetch(`${url}/rest/v1/site_profile?id=eq.1`, {
+      method: "PATCH",
+      headers: { ...apiHeaders(s.access_token), Prefer: "return=representation" },
+      body: JSON.stringify({ now: rest, updated_at: (/* @__PURE__ */ new Date()).toISOString() })
+    });
+    if (!r2.ok) {
+      const t = await r2.text().catch(() => "");
+      throw new Error(`\u4FDD\u5B58\u5931\u8D25\uFF08${r2.status}\uFF09${t.slice(0, 80)}`);
+    }
+    return await r2.json().catch(() => null);
+  }
+  function watchRemoteCopy(onChange, intervalMs = 8e3) {
+    const { enabled } = cloudCfg();
+    if (!enabled) return () => {
+    };
+    let last = "";
+    let stop = false;
+    let timer = 0;
+    const tick = async () => {
+      if (stop) return;
+      if (typeof document !== "undefined" && document.hidden) {
+        timer = setTimeout(tick, intervalMs);
+        return;
+      }
+      const res = await fetchRemoteCopy();
+      if (res && res.copy) {
+        const sig = JSON.stringify(res.copy);
+        if (sig !== last) {
+          last = sig;
+          onChange(res.copy, res.updatedAt);
+        }
+      }
+      if (!stop) timer = setTimeout(tick, intervalMs);
+    };
+    timer = setTimeout(tick, 1500);
+    const onVis = () => {
+      if (!document.hidden && !stop) {
+        clearTimeout(timer);
+        tick();
+      }
+    };
+    try {
+      document.addEventListener("visibilitychange", onVis);
+    } catch (e) {
+    }
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+      try {
+        document.removeEventListener("visibilitychange", onVis);
+      } catch (e) {
+      }
+    };
+  }
+
   // haoqi-clone/src/app.js
   var $ = (sel, root = document) => root.querySelector(sel);
   var $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -24844,6 +25234,18 @@
   function captureNotesTemplate() {
     const notes = $("#mNotes");
     if (notes && !notesTemplate) notesTemplate = notes.innerHTML;
+  }
+  var NOTE_SLOTS = [2, 4, 6, 10];
+  function rebuildNotesTemplate(copy) {
+    const mNotes = $("#mNotes");
+    if (!mNotes) return;
+    const rings = [...mNotes.querySelectorAll(".m-ring")].map((el) => el.outerHTML).join("");
+    let html = rings;
+    for (let i = 0; i < 4; i++) {
+      const txt = String(copy[`note${i + 1}`] || "TBD");
+      html += `<div class="m-note n${i + 1}"><span class="m-line">${charSpans(txt, NOTE_SLOTS[i])}</span></div>`;
+    }
+    mNotes.innerHTML = html;
   }
   var rayState = { energy: 0.72, speed: 0.72, targetEnergy: 0.72, targetSpeed: 0.72, scrollBoost: 0 };
   function charSpans(text, lineIndex, base = 0) {
@@ -25315,9 +25717,334 @@
     window.__journal = { open: () => setJournal(true), close: () => setJournal(false), isOpen: () => open };
     return { isOpen: () => open };
   }
+  var activeSiteCopy = null;
+  function applyCopyAll(rawCopy) {
+    activeSiteCopy = mergeCopy(rawCopy);
+    applySiteCopy(activeSiteCopy, {
+      reveal: () => {
+        const ml = $("#mLines");
+        if (ml && currentKind && currentKind !== "notes" && ml.style.display !== "none") {
+          ml.innerHTML = buildLines(LINE_SETS[currentKind] || []);
+        }
+        const notes = $("#mNotes");
+        if (notes && currentKind === "notes" && notes.classList.contains("active")) {
+          notes.innerHTML = notesTemplate;
+          notes.querySelectorAll(".m-ring ellipse").forEach((el) => {
+            const len = Math.ceil(el.getTotalLength());
+            el.style.setProperty("--len", len);
+          });
+        }
+      },
+      manifesto: (copy) => {
+        LINE_SETS.primary = splitLines(copy.manPrimary, DEFAULT_SITE.manPrimary);
+        LINE_SETS.secondary = splitLines(copy.manSecondary, DEFAULT_SITE.manSecondary);
+        LINE_SETS.end = splitLines(copy.manEnd, DEFAULT_SITE.manEnd);
+        rebuildNotesTemplate(copy);
+        notesTemplate = "";
+        captureNotesTemplate();
+        if (currentKind && currentKind !== "notes") {
+          const ml = $("#mLines");
+          if (ml && ml.style.display !== "none") ml.innerHTML = buildLines(LINE_SETS[currentKind]);
+        }
+        const notes = $("#mNotes");
+        if (notes && notes.classList.contains("active")) {
+          notes.innerHTML = notesTemplate;
+          notes.querySelectorAll(".m-ring ellipse").forEach((el) => {
+            const len = Math.ceil(el.getTotalLength());
+            el.style.setProperty("--len", len);
+          });
+        }
+      }
+    });
+    measure();
+  }
+  function initSiteCopy() {
+    applyCopyAll(loadLocalCopy());
+    const pull = async () => {
+      const res = await fetchRemoteCopy();
+      if (res && res.copy) {
+        saveLocalCopy(res.copy);
+        applyCopyAll(res.copy);
+        if (ownerState.open && !ownerState.dirty) {
+          ownerState.draft = null;
+          renderOwnerPanel();
+        }
+      }
+    };
+    pull();
+    watchRemoteCopy((copy) => {
+      saveLocalCopy(copy);
+      applyCopyAll(copy);
+      if (ownerState.open && !ownerState.dirty) {
+        ownerState.draft = null;
+        renderOwnerPanel();
+      }
+    });
+    $$(".work-card").forEach((card) => {
+      const link = card.querySelector(".card-link[data-card-link]");
+      if (!link) return;
+      const go = () => {
+        const href = link.getAttribute("data-href");
+        if (!href) return;
+        window.location.href = href;
+      };
+      link.addEventListener("click", (e) => {
+        if (!link.getAttribute("data-href")) return;
+        if (link.getAttribute("data-href").startsWith("#")) {
+          e.preventDefault();
+          scrollToSelector(link.getAttribute("data-href"));
+          return;
+        }
+        e.preventDefault();
+        go();
+      });
+      link.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          go();
+        }
+      });
+    });
+  }
+  var ownerState = { open: false, authed: false, tab: "hero", dirty: false, busy: false, draft: null };
+  function ownerToast(text, kind) {
+    const st = $("#ownerStatus");
+    if (!st) return;
+    st.textContent = text;
+    st.classList.toggle("ok", kind === "ok");
+    st.classList.toggle("bad", kind === "bad");
+  }
+  function ownerErr(text) {
+    const e = $("#ownerErr");
+    if (!e) return;
+    if (!text) {
+      e.hidden = true;
+      e.textContent = "";
+      return;
+    }
+    e.hidden = false;
+    e.textContent = text;
+  }
+  function setOwnerMode(authed) {
+    ownerState.authed = !!authed;
+    const login = $("#ownerLogin");
+    const editor = $("#ownerEditor");
+    if (login) login.hidden = ownerState.authed;
+    if (editor) editor.hidden = !ownerState.authed;
+    $("#ownerEditBtn")?.classList.toggle("is-owner", ownerState.authed);
+    if (ownerState.authed) {
+      renderOwnerPanel();
+    }
+  }
+  function ownerTabs() {
+    const host = $("#ownerTabs");
+    if (!host) return;
+    host.innerHTML = SITE_GROUPS.map((g) => `<button type="button" class="owner-tab${g.key === ownerState.tab ? " is-on" : ""}" role="tab" aria-selected="${g.key === ownerState.tab}" data-owner-tab="${g.key}">${g.label}</button>`).join("");
+  }
+  function renderOwnerPanel() {
+    ownerTabs();
+    const host = $("#ownerPanel");
+    const group = SITE_GROUPS.find((g) => g.key === ownerState.tab) || SITE_GROUPS[0];
+    if (!host || !group) return;
+    if (!ownerState.draft) ownerState.draft = { ...activeSiteCopy || mergeCopy(loadLocalCopy()) };
+    const copy = ownerState.draft;
+    const wide = group.fields.some((f) => f.type === "textarea") || group.key === "work";
+    host.innerHTML = `<div class="owner-grid${wide ? "" : ""}">${group.fields.map((f) => {
+      const val = copy[f.key] !== void 0 && copy[f.key] !== null ? copy[f.key] : defaultForKey(f.key);
+      const full = f.type === "textarea" || group.key === "work" ? " full" : "";
+      const hint = f.hint ? `<p class="owner-hint">${escapeHtml(f.hint)}</p>` : "";
+      if (f.type === "textarea") {
+        return `<label class="owner-field${full}"><span>${escapeHtml(f.label)}</span><textarea data-owner-input="${f.key}" rows="3" spellcheck="false">${escapeHtml(val)}</textarea>${hint}</label>`;
+      }
+      return `<label class="owner-field${full}"><span>${escapeHtml(f.label)}</span><input type="text" data-owner-input="${f.key}" value="${escapeHtml(val)}" spellcheck="false" />${hint}</label>`;
+    }).join("")}</div>`;
+    host.scrollTop = 0;
+  }
+  function escapeHtml(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function collectOwner() {
+    const draft = ownerState.draft || {};
+    const out = {};
+    Object.keys(draft).forEach((k) => {
+      const v = draft[k];
+      if (v === void 0 || v === null) return;
+      if (String(v).trim() === "") return;
+      out[k] = String(v);
+    });
+    return out;
+  }
+  function openOwner(force) {
+    if (!force && ownerState.authed === false) {
+      (async () => {
+        const s = await ensureFreshSession().catch(() => null);
+        if (s && await checkOwner(s.access_token).catch(() => false)) {
+          ownerState.draft = null;
+          setOwnerMode(true);
+        }
+      })();
+    }
+    ownerState.open = true;
+    const m = $("#ownerModal");
+    if (!m) return;
+    m.classList.add("open");
+    m.setAttribute("aria-hidden", "false");
+    document.documentElement.classList.add("owner-locked");
+    if (ownerState.authed) {
+      renderOwnerPanel();
+    } else {
+      ownerErr("");
+      setTimeout(() => $("#ownerEmail")?.focus({ preventScroll: true }), 120);
+    }
+  }
+  function closeOwner() {
+    ownerState.open = false;
+    const m = $("#ownerModal");
+    if (!m) return;
+    m.classList.remove("open");
+    m.setAttribute("aria-hidden", "true");
+    document.documentElement.classList.remove("owner-locked");
+  }
+  function initOwnerEdit() {
+    const btn = $("#ownerEditBtn");
+    const modal = $("#ownerModal");
+    if (!btn || !modal) return;
+    btn.addEventListener("click", () => {
+      if (ownerState.open) closeOwner();
+      else openOwner();
+    });
+    $$("[data-owner-close]", modal).forEach((el) => el.addEventListener("click", closeOwner));
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && ownerState.open) {
+        if (document.documentElement.classList.contains("journal-locked")) return;
+        e.preventDefault();
+        closeOwner();
+      }
+    });
+    (async () => {
+      const s = await ensureFreshSession().catch(() => null);
+      if (s && await checkOwner(s.access_token).catch(() => false)) {
+        ownerState.authed = true;
+        $("#ownerEditBtn")?.classList.add("is-owner");
+      }
+    })();
+    const form = $("#ownerLoginForm");
+    form?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (ownerState.busy) return;
+      ownerErr("");
+      const email = ($("#ownerEmail")?.value || "").trim();
+      const pass = $("#ownerPass")?.value || "";
+      if (!email || !pass) {
+        ownerErr("\u8BF7\u586B\u5199\u7AD9\u957F\u90AE\u7BB1\u548C\u5BC6\u7801");
+        return;
+      }
+      ownerState.busy = true;
+      const submit = $("#ownerLoginSubmit");
+      if (submit) {
+        submit.disabled = true;
+        submit.textContent = "\u767B\u5F55\u4E2D\u2026";
+      }
+      try {
+        await ownerSignIn(email, pass);
+        ownerState.draft = null;
+        setOwnerMode(true);
+        ownerToast("\u5DF2\u767B\u5F55\u7AD9\u957F\uFF0C\u6539\u5B8C\u70B9\u300C\u4FDD\u5B58\u5E76\u540C\u6B65\u300D", "ok");
+        if ($("#ownerPass")) $("#ownerPass").value = "";
+      } catch (err) {
+        ownerErr(err && err.message ? err.message : "\u767B\u5F55\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5");
+      } finally {
+        ownerState.busy = false;
+        if (submit) {
+          submit.disabled = false;
+          submit.textContent = "\u767B\u5F55";
+        }
+      }
+    });
+    $("#ownerTabs")?.addEventListener("click", (e) => {
+      const tab = e.target.closest("[data-owner-tab]");
+      if (!tab) return;
+      ownerState.tab = tab.getAttribute("data-owner-tab");
+      renderOwnerPanel();
+    });
+    const onInput = (e) => {
+      const el = e.target;
+      if (!el || !el.getAttribute) return;
+      const k = el.getAttribute("data-owner-input");
+      if (!k) return;
+      if (!ownerState.draft) ownerState.draft = { ...activeSiteCopy || mergeCopy(loadLocalCopy()) };
+      ownerState.draft[k] = el.value;
+      ownerState.dirty = true;
+    };
+    $("#ownerPanel")?.addEventListener("input", onInput);
+    $("#ownerPanel")?.addEventListener("change", onInput);
+    $("#ownerSave")?.addEventListener("click", async () => {
+      if (ownerState.busy) return;
+      ownerState.busy = true;
+      const saveBtn = $("#ownerSave");
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = "\u540C\u6B65\u4E2D\u2026";
+      }
+      ownerToast("\u6B63\u5728\u4FDD\u5B58\u2026");
+      try {
+        const copy = collectOwner();
+        Object.keys(copy).forEach((k) => {
+          if (copy[k] === "") delete copy[k];
+        });
+        await saveRemoteCopy(copy);
+        saveLocalCopy(copy);
+        applyCopyAll(copy);
+        ownerState.dirty = false;
+        ownerState.draft = null;
+        ownerToast("\u5DF2\u4FDD\u5B58\u5E76\u540C\u6B65\u7ED9\u6240\u6709\u8BBF\u5BA2 \u2713", "ok");
+      } catch (err) {
+        ownerToast(err && err.message ? err.message : "\u4FDD\u5B58\u5931\u8D25", "bad");
+      } finally {
+        ownerState.busy = false;
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = "\u4FDD\u5B58\u5E76\u540C\u6B65";
+        }
+      }
+    });
+    $("#ownerReset")?.addEventListener("click", async () => {
+      if (ownerState.busy) return;
+      ownerState.busy = true;
+      ownerToast("\u6B63\u5728\u6062\u590D\u9ED8\u8BA4\u2026");
+      try {
+        await saveRemoteCopy({});
+        saveLocalCopy({});
+        applyCopyAll({});
+        ownerState.dirty = false;
+        ownerState.draft = null;
+        renderOwnerPanel();
+        ownerToast("\u5DF2\u5168\u90E8\u6062\u590D\u9ED8\u8BA4\u6587\u5B57 \u2713", "ok");
+      } catch (err) {
+        ownerToast(err && err.message ? err.message : "\u6062\u590D\u9ED8\u8BA4\u5931\u8D25", "bad");
+      } finally {
+        ownerState.busy = false;
+      }
+    });
+    $("#ownerLogout")?.addEventListener("click", async () => {
+      ownerState.busy = true;
+      try {
+        await ownerSignOut();
+      } catch (e) {
+      }
+      ownerState.busy = false;
+      ownerState.authed = false;
+      setOwnerMode(false);
+      ownerToast("\u5DF2\u9000\u51FA\u7AD9\u957F");
+      ownerErr("");
+    });
+    void cloudCfg;
+  }
   function boot() {
     initLoaderScene();
     captureNotesTemplate();
+    initSiteCopy();
+    initOwnerEdit();
     buildGridOverlay();
     updateThemeUI();
     updateClock();

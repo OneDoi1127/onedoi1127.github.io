@@ -253,6 +253,12 @@ export async function addReaction({ postId, visitor }) {
   return mapReaction(data);
 }
 
+export async function removeReaction(id) {
+  const sb = getClient();
+  const { error } = await sb.from('reactions').delete().eq('id', id);
+  if (error) fail('取消回应失败', error);
+}
+
 /* ------------------------------- profile ------------------------------- */
 export async function saveProfile(profile) {
   const sb = getClient();

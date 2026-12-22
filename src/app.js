@@ -1,5 +1,11 @@
 import { createStage } from './scene.js';
 import { initFx, initCurl, createZoomRays } from './fx.js';
+import {
+  SITE_GROUPS, DEFAULT_SITE, defaultForKey, mergeCopy, splitLines,
+  loadLocalCopy, saveLocalCopy, applySiteCopy, linesHTML,
+  fetchRemoteCopy, saveRemoteCopy, watchRemoteCopy,
+  readSession, ensureFreshSession, checkOwner, ownerSignIn, ownerSignOut, cloudCfg,
+} from './site-store.js';
 
 /* ==========================================================================
    HAOQI.DESIGN study recreation — page behaviour
@@ -227,6 +233,18 @@ let notesTemplate = '';
 function captureNotesTemplate() {
   const notes = $('#mNotes');
   if (notes && !notesTemplate) notesTemplate = notes.innerHTML;
+}
+const NOTE_SLOTS = [2, 4, 6, 10];
+function rebuildNotesTemplate(copy) {
+  const mNotes = $('#mNotes');
+  if (!mNotes) return;
+  const rings = [...mNotes.querySelectorAll('.m-ring')].map((el) => el.outerHTML).join('');
+  let html = rings;
+  for (let i = 0; i < 4; i++) {
+    const txt = String(copy[`note${i + 1}`] || 'TBD');
+    html += `<div class="m-note n${i + 1}"><span class="m-line">${charSpans(txt, NOTE_SLOTS[i])}</span></div>`;
+  }
+  mNotes.innerHTML = html;
 }
 const rayState = { energy: 0.72, speed: 0.72, targetEnergy: 0.72, targetSpeed: 0.72, scrollBoost: 0 };
 
@@ -697,10 +715,309 @@ function initJournal() {
   return { isOpen: () => open };
 }
 
+/* ------------------- site copy (own words, synced) ------------------------ */
+let activeSiteCopy = null;
+function applyCopyAll(rawCopy) {
+  activeSiteCopy = mergeCopy(rawCopy);
+  applySiteCopy(activeSiteCopy, {
+    reveal: () => {
+      // 保存/同步后让当前 Manifesto 段落用上新文字
+      const ml = $('#mLines');
+      if (ml && currentKind && currentKind !== 'notes' && ml.style.display !== 'none') {
+        ml.innerHTML = buildLines(LINE_SETS[currentKind] || []);
+      }
+      const notes = $('#mNotes');
+      if (notes && currentKind === 'notes' && notes.classList.contains('active')) {
+        notes.innerHTML = notesTemplate;
+        notes.querySelectorAll('.m-ring ellipse').forEach((el) => {
+          const len = Math.ceil(el.getTotalLength());
+          el.style.setProperty('--len', len);
+        });
+      }
+    },
+    manifesto: (copy) => {
+      LINE_SETS.primary = splitLines(copy.manPrimary, DEFAULT_SITE.manPrimary);
+      LINE_SETS.secondary = splitLines(copy.manSecondary, DEFAULT_SITE.manSecondary);
+      LINE_SETS.end = splitLines(copy.manEnd, DEFAULT_SITE.manEnd);
+      rebuildNotesTemplate(copy);
+      notesTemplate = ''; // force re-capture from rebuilt DOM
+      captureNotesTemplate();
+      if (currentKind && currentKind !== 'notes') {
+        const ml = $('#mLines');
+        if (ml && ml.style.display !== 'none') ml.innerHTML = buildLines(LINE_SETS[currentKind]);
+      }
+      const notes = $('#mNotes');
+      if (notes && notes.classList.contains('active')) {
+        notes.innerHTML = notesTemplate;
+        notes.querySelectorAll('.m-ring ellipse').forEach((el) => {
+          const len = Math.ceil(el.getTotalLength());
+          el.style.setProperty('--len', len);
+        });
+      }
+    },
+  });
+  measure();
+}
+
+function initSiteCopy() {
+  // 1) 本地缓存立即可见（不闪 TBD）
+  applyCopyAll(loadLocalCopy());
+  // 2) 云端最新覆盖
+  const pull = async () => {
+    const res = await fetchRemoteCopy();
+    if (res && res.copy) {
+      saveLocalCopy(res.copy);
+      applyCopyAll(res.copy);
+      if (ownerState.open && !ownerState.dirty) { ownerState.draft = null; renderOwnerPanel(); }
+    }
+  };
+  pull();
+  // 3) 轮询同步其他设备/其他访客的修改
+  watchRemoteCopy((copy) => {
+    saveLocalCopy(copy);
+    applyCopyAll(copy);
+    if (ownerState.open && !ownerState.dirty) { ownerState.draft = null; renderOwnerPanel(); }
+  });
+  // 4) 作品卡片链接
+  $$('.work-card').forEach((card) => {
+    const link = card.querySelector('.card-link[data-card-link]');
+    if (!link) return;
+    const go = () => {
+      const href = link.getAttribute('data-href');
+      if (!href) return;
+      window.location.href = href;
+    };
+    link.addEventListener('click', (e) => {
+      if (!link.getAttribute('data-href')) return;
+      if (link.getAttribute('data-href').startsWith('#')) { e.preventDefault(); scrollToSelector(link.getAttribute('data-href')); return; }
+      e.preventDefault();
+      go();
+    });
+    link.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+    });
+  });
+}
+
+/* ------------------------- owner edit panel (站长编辑) --------------------- */
+const ownerState = { open: false, authed: false, tab: 'hero', dirty: false, busy: false, draft: null };
+function ownerToast(text, kind) {
+  const st = $('#ownerStatus');
+  if (!st) return;
+  st.textContent = text;
+  st.classList.toggle('ok', kind === 'ok');
+  st.classList.toggle('bad', kind === 'bad');
+}
+function ownerErr(text) {
+  const e = $('#ownerErr');
+  if (!e) return;
+  if (!text) { e.hidden = true; e.textContent = ''; return; }
+  e.hidden = false;
+  e.textContent = text;
+}
+function setOwnerMode(authed) {
+  ownerState.authed = !!authed;
+  const login = $('#ownerLogin');
+  const editor = $('#ownerEditor');
+  if (login) login.hidden = ownerState.authed;
+  if (editor) editor.hidden = !ownerState.authed;
+  $('#ownerEditBtn')?.classList.toggle('is-owner', ownerState.authed);
+  if (ownerState.authed) { renderOwnerPanel(); }
+}
+function ownerTabs() {
+  const host = $('#ownerTabs');
+  if (!host) return;
+  host.innerHTML = SITE_GROUPS.map((g) => `<button type="button" class="owner-tab${g.key === ownerState.tab ? ' is-on' : ''}" role="tab" aria-selected="${g.key === ownerState.tab}" data-owner-tab="${g.key}">${g.label}</button>`).join('');
+}
+function renderOwnerPanel() {
+  ownerTabs();
+  const host = $('#ownerPanel');
+  const group = SITE_GROUPS.find((g) => g.key === ownerState.tab) || SITE_GROUPS[0];
+  if (!host || !group) return;
+  if (!ownerState.draft) ownerState.draft = { ...(activeSiteCopy || mergeCopy(loadLocalCopy())) };
+  const copy = ownerState.draft;
+  const wide = group.fields.some((f) => f.type === 'textarea') || group.key === 'work';
+  host.innerHTML = `<div class="owner-grid${wide ? '' : ''}">${group.fields.map((f) => {
+    const val = copy[f.key] !== undefined && copy[f.key] !== null ? copy[f.key] : defaultForKey(f.key);
+    const full = f.type === 'textarea' || group.key === 'work' ? ' full' : '';
+    const hint = f.hint ? `<p class="owner-hint">${escapeHtml(f.hint)}</p>` : '';
+    if (f.type === 'textarea') {
+      return `<label class="owner-field${full}"><span>${escapeHtml(f.label)}</span><textarea data-owner-input="${f.key}" rows="3" spellcheck="false">${escapeHtml(val)}</textarea>${hint}</label>`;
+    }
+    return `<label class="owner-field${full}"><span>${escapeHtml(f.label)}</span><input type="text" data-owner-input="${f.key}" value="${escapeHtml(val)}" spellcheck="false" />${hint}</label>`;
+  }).join('')}</div>`;
+  host.scrollTop = 0;
+}
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function collectOwner() {
+  // 以草稿为准（切换 tab 不丢未保存的修改）；空字符串表示恢复默认，直接丢掉该键
+  const draft = ownerState.draft || {};
+  const out = {};
+  Object.keys(draft).forEach((k) => {
+    const v = draft[k];
+    if (v === undefined || v === null) return;
+    if (String(v).trim() === '') return;
+    out[k] = String(v);
+  });
+  return out;
+}
+function openOwner(force) {
+  if (!force && ownerState.authed === false) {
+    // 每次打开先看看是否已经登录过（和日长共用 session）
+    (async () => {
+      const s = await ensureFreshSession().catch(() => null);
+      if (s && await checkOwner(s.access_token).catch(() => false)) { ownerState.draft = null; setOwnerMode(true); }
+    })();
+  }
+  ownerState.open = true;
+  const m = $('#ownerModal');
+  if (!m) return;
+  m.classList.add('open');
+  m.setAttribute('aria-hidden', 'false');
+  document.documentElement.classList.add('owner-locked');
+  if (ownerState.authed) { renderOwnerPanel(); }
+  else { ownerErr(''); setTimeout(() => $('#ownerEmail')?.focus({ preventScroll: true }), 120); }
+}
+function closeOwner() {
+  ownerState.open = false;
+  const m = $('#ownerModal');
+  if (!m) return;
+  m.classList.remove('open');
+  m.setAttribute('aria-hidden', 'true');
+  document.documentElement.classList.remove('owner-locked');
+}
+function initOwnerEdit() {
+  const btn = $('#ownerEditBtn');
+  const modal = $('#ownerModal');
+  if (!btn || !modal) return;
+  btn.addEventListener('click', () => {
+    if (ownerState.open) closeOwner(); else openOwner();
+  });
+  $$('[data-owner-close]', modal).forEach((el) => el.addEventListener('click', closeOwner));
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && ownerState.open) {
+      if (document.documentElement.classList.contains('journal-locked')) return; // 日长开着时先关日长
+      e.preventDefault();
+      closeOwner();
+    }
+  });
+  // 打开页面时静默恢复站长登录态（共享 richang:auth:v1）
+  (async () => {
+    const s = await ensureFreshSession().catch(() => null);
+    if (s && await checkOwner(s.access_token).catch(() => false)) {
+      ownerState.authed = true;
+      $('#ownerEditBtn')?.classList.add('is-owner');
+    }
+  })();
+
+  const form = $('#ownerLoginForm');
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (ownerState.busy) return;
+    ownerErr('');
+    const email = ($('#ownerEmail')?.value || '').trim();
+    const pass = $('#ownerPass')?.value || '';
+    if (!email || !pass) { ownerErr('请填写站长邮箱和密码'); return; }
+    ownerState.busy = true;
+    const submit = $('#ownerLoginSubmit');
+    if (submit) { submit.disabled = true; submit.textContent = '登录中…'; }
+    try {
+      await ownerSignIn(email, pass);
+      ownerState.draft = null;
+      setOwnerMode(true);
+      ownerToast('已登录站长，改完点「保存并同步」', 'ok');
+      if ($('#ownerPass')) $('#ownerPass').value = '';
+    } catch (err) {
+      ownerErr(err && err.message ? err.message : '登录失败，请稍后再试');
+    } finally {
+      ownerState.busy = false;
+      if (submit) { submit.disabled = false; submit.textContent = '登录'; }
+    }
+  });
+
+  // tabs
+  $('#ownerTabs')?.addEventListener('click', (e) => {
+    const tab = e.target.closest('[data-owner-tab]');
+    if (!tab) return;
+    ownerState.tab = tab.getAttribute('data-owner-tab');
+    renderOwnerPanel();
+  });
+  // live edit → 写进草稿（切 tab / 关掉再开都不丢）
+  const onInput = (e) => {
+    const el = e.target;
+    if (!el || !el.getAttribute) return;
+    const k = el.getAttribute('data-owner-input');
+    if (!k) return;
+    if (!ownerState.draft) ownerState.draft = { ...(activeSiteCopy || mergeCopy(loadLocalCopy())) };
+    ownerState.draft[k] = el.value;
+    ownerState.dirty = true;
+  };
+  $('#ownerPanel')?.addEventListener('input', onInput);
+  $('#ownerPanel')?.addEventListener('change', onInput);
+  // save
+  $('#ownerSave')?.addEventListener('click', async () => {
+    if (ownerState.busy) return;
+    ownerState.busy = true;
+    const saveBtn = $('#ownerSave');
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '同步中…'; }
+    ownerToast('正在保存…');
+    try {
+      const copy = collectOwner();
+      // 清掉空字符串，真正“留空恢复默认”
+      Object.keys(copy).forEach((k) => { if (copy[k] === '') delete copy[k]; });
+      await saveRemoteCopy(copy);
+      saveLocalCopy(copy);
+      applyCopyAll(copy);
+      ownerState.dirty = false;
+      ownerState.draft = null;
+      ownerToast('已保存并同步给所有访客 ✓', 'ok');
+    } catch (err) {
+      ownerToast(err && err.message ? err.message : '保存失败', 'bad');
+    } finally {
+      ownerState.busy = false;
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '保存并同步'; }
+    }
+  });
+  // reset
+  $('#ownerReset')?.addEventListener('click', async () => {
+    if (ownerState.busy) return;
+    ownerState.busy = true;
+    ownerToast('正在恢复默认…');
+    try {
+      await saveRemoteCopy({});
+      saveLocalCopy({});
+      applyCopyAll({});
+      ownerState.dirty = false;
+      ownerState.draft = null;
+      renderOwnerPanel();
+      ownerToast('已全部恢复默认文字 ✓', 'ok');
+    } catch (err) {
+      ownerToast(err && err.message ? err.message : '恢复默认失败', 'bad');
+    } finally {
+      ownerState.busy = false;
+    }
+  });
+  // logout
+  $('#ownerLogout')?.addEventListener('click', async () => {
+    ownerState.busy = true;
+    try { await ownerSignOut(); } catch (e) { /* ignore */ }
+    ownerState.busy = false;
+    ownerState.authed = false;
+    setOwnerMode(false);
+    ownerToast('已退出站长');
+    ownerErr('');
+  });
+  void cloudCfg;
+}
+
 /* ---------------------------------- boot --------------------------------- */
 function boot() {
   initLoaderScene();
   captureNotesTemplate();
+  initSiteCopy();
+  initOwnerEdit();
   buildGridOverlay();
   updateThemeUI();
   updateClock();

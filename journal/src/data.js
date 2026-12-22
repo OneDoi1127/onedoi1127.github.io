@@ -50,6 +50,11 @@ export const MOODS = {
 
 export const MOOD_ORDER = ['sunny', 'mist', 'rain', 'wind', 'dusk', 'night'];
 
+/* 六种天气的出厂文案快照（在站长改文案之前先留一份，用于「留空恢复默认」与比较是否改过） */
+export const MOOD_COPY_DEFAULTS = Object.fromEntries(MOOD_ORDER.map((k) => [
+  k, { desc: MOODS[k].desc, yi: MOODS[k].yi.join('\n'), ji: MOODS[k].ji.join('\n') },
+]));
+
 /* 页面可编辑文案。站长在「编辑我的资料 → 页面文案」里修改，存进云端实时同步。
  * 约定：*文字* = 斜体强调；换行 = 分段；留空 = 恢复该字段默认值（aboutStory 留空=隐藏）。 */
 export const DEFAULT_COPY = {
@@ -72,7 +77,30 @@ export const DEFAULT_COPY = {
   footerBig1: '明天见，',
   footerBig2: '*see you tomorrow.*',
   footerMid: '把平凡的日子，过成一种天气。',
+  heroWrite: '记下今天',
+  heroLook: '先随便看看',
+  nowLabel: 'NOW / 最近在做的事',
+  tickerTagline: '把平凡的日子，过成一种天气。',
+  journalEmpty: '这一种天气里，还没有故事。',
+  weatherTip: '点一下天气',
+  commentEmpty: '还没有评论。说第一句话吧，不用登录，留个名字就行。',
+  notesEmpty: '墙还是空的，来贴第一张便签吧。',
 };
+
+/* 六种天气的文案（描述 / 宜 / 忌）也允许站长在「编辑我的资料 → 页面文案」里改，
+ * 键名形如 moodDesc_sunny、moodYi_sunny、moodJi_sunny；留空 = 使用 MOODS 里的默认值。 */
+export function moodCopyFallback(key) {
+  return MOOD_COPY_DEFAULTS[key] || { desc: '', yi: '', ji: '' };
+}
+
+/* 互动表情：喜欢 / 被治愈 / 心动 / 抱抱。存进 reactions 表时把类型编码在 visitor 里
+ * （形如 v-xxxx~warm），无需改动数据库结构；旧数据没有 ~ 后缀，一律当作「喜欢」。 */
+export const REACTIONS = [
+  { key: 'like', icon: '♡', label: '喜欢', say: '喜欢了这一则' },
+  { key: 'warm', icon: '☀', label: '被治愈', say: '觉得被治愈了' },
+  { key: 'wow', icon: '✦', label: '心动', say: '心动了' },
+  { key: 'hug', icon: '☁', label: '抱抱', say: '给了一个抱抱' },
+];
 
 export const DEFAULT_PROFILE = {
   name: '小满',

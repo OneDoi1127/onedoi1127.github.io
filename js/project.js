@@ -1,5 +1,198 @@
 (() => {
+  // haoqi-clone/src/site-store.js
+  var LS_COPY = "onedoi:haoqi:copy:v1";
+  var CLOUD_FALLBACK = { url: "https://gdgsgehqiwqkbcswnuvo.supabase.co", anonKey: "sb_publishable_G-g79qahCprWve_hCVBgDA_L2cYZ8eG" };
+  function cloudCfg() {
+    const hasExplicit = typeof window !== "undefined" && window.SOLARLOG_CLOUD && typeof window.SOLARLOG_CLOUD === "object";
+    const raw = hasExplicit ? window.SOLARLOG_CLOUD : CLOUD_FALLBACK;
+    const url = String(raw.url || "").trim().replace(/\/+$/, "");
+    const anonKey = String(raw.anonKey || "").trim();
+    return { url, anonKey, enabled: Boolean(url && anonKey) };
+  }
+  var DEFAULT_SITE = {
+    heroDesign: "TBD",
+    heroSystems: "TBD",
+    introEn: `Hello, hello, I'm OneDoi. Welcome to my small website. Hahahaha, this is something I've wanted to do for two years. Today, it was finally deployed by me. Although there are many social platforms now, it is also very convenient. But I always feel that there must be a way of daily recording that belongs to "me and us".`,
+    introZh: "\u54C8\u55BD\u54C8\u55BD\uFF0C\u6211\u662F\u5927\u80C3\u738B\u3002\u975E\u5E38\u6B22\u8FCE\u6765\u5230\u6211\u7684\u5C0F\u7F51\u7AD9\u3002\u54C8\u54C8\u54C8\u54C8\uFF0C\u8FD9\u662F\u6211\u4ECE\u4E24\u5E74\u524D\u5C31\u60F3\u505A\u7684\u4E00\u4EF6\u4E8B\u60C5\u3002\u4ECA\u5929\u5B83\u7EC8\u4E8E\u88AB\u6211\u90E8\u7F72\u4E86\u3002\u867D\u7136\u73B0\u5728\u7684\u793E\u4EA4\u5E73\u53F0\u5F88\u591A\u4E5F\u5F88\u65B9\u4FBF\u3002\u4F46\u662F\u6211\u603B\u89C9\u5F97\u5F97\u6709\u4E00\u4E2A\u5C5E\u4E8E\u201C\u6211\u548C\u6211\u4EEC\u201D\u7684\u65E5\u5E38\u8BB0\u5F55\u65B9\u5F0F\u3002",
+    heroTitle: "TBD",
+    portalKicker: "ONEDOI'S VIVID CIRCLE \xB7 ENTER",
+    portalTitle1: "OneDoi's",
+    portalTitle2: "Vivid Circle",
+    portalCaption: "\u65E5\u957F \xB7 \u628A\u65E5\u5B50\u8FC7\u6210\u4E00\u79CD\u5929\u6C14 \xB7 \u70B9\u6211\u8FDB\u53BB",
+    manPrimary: "TBD",
+    manSecondary: "TBD",
+    manEnd: "TBD",
+    note1: "TBD",
+    note2: "TBD",
+    note3: "TBD",
+    note4: "TBD",
+    footLet: "TBD",
+    footCreate: "TBD",
+    footSomething: "TBD",
+    footExtra: "TBD",
+    projTitle: "TBD",
+    projDate: "TBD",
+    projYear: "TBD",
+    projKind: "TBD",
+    projLead: "TBD \u2014 \u5F85\u8865\u5145",
+    projBody: "",
+    projNote: ""
+  };
+  var CARD_DEFAULTS = Array.from({ length: 10 }, (_, i) => ({
+    title: "TBD",
+    meta: "TBD",
+    tag: "TBD",
+    href: ""
+  }));
+  var SITE_GROUPS = (() => {
+    const cardFields = [];
+    CARD_DEFAULTS.forEach((_, i) => {
+      cardFields.push(
+        { key: `card${i + 1}Title`, label: `\u5361\u7247 ${i + 1} \xB7 \u6807\u9898`, type: "text" },
+        { key: `card${i + 1}Meta`, label: `\u5361\u7247 ${i + 1} \xB7 \u5C0F\u6807\uFF08\u65E5\u671F/\u7C7B\u578B\uFF09`, type: "text" },
+        { key: `card${i + 1}Tag`, label: `\u5361\u7247 ${i + 1} \xB7 \u89D2\u6807`, type: "text" },
+        { key: `card${i + 1}Href`, label: `\u5361\u7247 ${i + 1} \xB7 \u94FE\u63A5\uFF08\u53EF\u7A7A / project.html?p=tbd / https://\u2026\uFF09`, type: "text" }
+      );
+    });
+    return [
+      { key: "hero", label: "\u9996\u5C4F Hello", fields: [
+        { key: "heroDesign", label: "\u5DE6\u5217\u5C0F\u6807\uFF08Design / Engineering\uFF09", type: "text" },
+        { key: "heroSystems", label: "\u4E2D\u5217\u6587\u5B57\uFF08Systems / AI\uFF09", type: "text" },
+        { key: "heroTitle", label: "\u5927\u6807\u9898\uFF08\u4E00\u884C\u4E00\u884C\uFF0C\u6700\u591A 3 \u884C\uFF09", type: "textarea", hint: "\u6362\u884C\u5C31\u5206\u6210\u591A\u884C\u5927\u5B57\uFF1B\u7559\u7A7A\u6062\u590D\u9ED8\u8BA4 TBD" },
+        { key: "introEn", label: "\u82F1\u6587\u81EA\u6211\u4ECB\u7ECD", type: "textarea" },
+        { key: "introZh", label: "\u4E2D\u6587\u81EA\u6211\u4ECB\u7ECD", type: "textarea" }
+      ] },
+      { key: "portal", label: "\u5165\u53E3\u8F66\u7968", fields: [
+        { key: "portalKicker", label: "\u9876\u90E8\u5C0F\u5B57", type: "text" },
+        { key: "portalTitle1", label: "\u5927\u6807\u9898 \xB7 \u7B2C\u4E00\u884C", type: "text" },
+        { key: "portalTitle2", label: "\u5927\u6807\u9898 \xB7 \u7B2C\u4E8C\u884C\uFF08\u8367\u5149\u8272\uFF09", type: "text" },
+        { key: "portalCaption", label: "\u8BF4\u660E\u5C0F\u5B57", type: "text" }
+      ] },
+      { key: "manifesto", label: "Manifesto \u533A", fields: [
+        { key: "manPrimary", label: "\u7B2C\u4E00\u6BB5\u4E3B\u6807\u9898\uFF08\u4E00\u884C\u4E00\u884C\uFF09", type: "textarea" },
+        { key: "manSecondary", label: "\u7B2C\u4E8C\u6BB5\u4E3B\u6807\u9898\uFF08\u4E00\u884C\u4E00\u884C\uFF09", type: "textarea" },
+        { key: "manEnd", label: "\u7ED3\u5C3E\u5927\u5B57\uFF08\u4E00\u884C\u4E00\u884C\uFF09", type: "textarea" },
+        { key: "note1", label: "\u6F02\u6D6E\u5C0F\u5B57 1", type: "text" },
+        { key: "note2", label: "\u6F02\u6D6E\u5C0F\u5B57 2", type: "text" },
+        { key: "note3", label: "\u6F02\u6D6E\u5C0F\u5B57 3", type: "text" },
+        { key: "note4", label: "\u6F02\u6D6E\u5C0F\u5B57 4", type: "text" }
+      ] },
+      { key: "work", label: "\u4F5C\u54C1\u5361\u7247", fields: cardFields },
+      { key: "footer", label: "\u9875\u811A\u5927\u5B57", fields: [
+        { key: "footLet", label: "\u7B2C 1 \u884C \xB7 \u5DE6\uFF08LET'S\uFF09", type: "text" },
+        { key: "footCreate", label: "\u7B2C 1 \u884C \xB7 \u53F3\uFF08CREATE\uFF09", type: "text" },
+        { key: "footSomething", label: "\u7B2C 2 \u884C\uFF08SOMETHING\uFF09", type: "text" },
+        { key: "footExtra", label: "\u7B2C 3 \u884C\uFF08EXTRA\uFF09", type: "text" }
+      ] },
+      { key: "project", label: "\u9879\u76EE\u8BE6\u60C5\u9875", fields: [
+        { key: "projTitle", label: "\u9879\u76EE\u6807\u9898", type: "text" },
+        { key: "projDate", label: "\u65E5\u671F", type: "text" },
+        { key: "projYear", label: "\u5E74\u4EFD", type: "text" },
+        { key: "projKind", label: "\u7C7B\u578B / \u89D2\u8272", type: "text" },
+        { key: "projLead", label: "\u7B2C\u4E00\u6BB5\u5BFC\u8BED", type: "textarea" },
+        { key: "projBody", label: "\u6B63\u6587\u6BB5\u843D\uFF08\u4E00\u884C\u4E00\u6BB5\uFF09", type: "textarea", hint: "\u6BCF\u884C\u4F1A\u6210\u4E3A\u4E00\u4E2A\u6B63\u6587\u6BB5\u843D" },
+        { key: "projNote", label: "\u5E95\u90E8\u5C0F\u6CE8\uFF08\u53EF\u7A7A\uFF09", type: "text", hint: "\u7559\u7A7A\u5C31\u4E0D\u663E\u793A\u8FD9\u884C\u5C0F\u6CE8" }
+      ] }
+    ];
+  })();
+  function defaultSiteCopy() {
+    const out = { ...DEFAULT_SITE };
+    CARD_DEFAULTS.forEach((c, i) => {
+      out[`card${i + 1}Title`] = c.title;
+      out[`card${i + 1}Meta`] = c.meta;
+      out[`card${i + 1}Tag`] = c.tag;
+      out[`card${i + 1}Href`] = c.href;
+    });
+    return out;
+  }
+  function loadLocalCopy() {
+    try {
+      const v = JSON.parse(localStorage.getItem(LS_COPY) || "null");
+      return v && typeof v === "object" ? v : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function mergeCopy(raw) {
+    const out = defaultSiteCopy();
+    if (raw && typeof raw === "object") {
+      Object.keys(raw).forEach((k) => {
+        if (k in out && raw[k] !== void 0 && raw[k] !== null && String(raw[k]) !== "") out[k] = String(raw[k]);
+      });
+    }
+    return out;
+  }
+  async function fetchRemoteCopy() {
+    const { url, anonKey, enabled } = cloudCfg();
+    if (!enabled) return null;
+    try {
+      const r = await fetch(`${url}/rest/v1/site_profile?id=eq.1&select=now,updated_at`, {
+        headers: { apikey: anonKey, Accept: "application/json" },
+        cache: "no-store"
+      });
+      if (!r.ok) return null;
+      const rows = await r.json();
+      const row = Array.isArray(rows) ? rows[0] : null;
+      if (!row || !Array.isArray(row.now)) return null;
+      const item = row.now.find((n) => n && n.label === "__haoqi");
+      if (!item || !item.value) return { copy: null, updatedAt: row.updated_at || null };
+      let copy = null;
+      try {
+        copy = JSON.parse(item.value);
+      } catch (e) {
+        copy = null;
+      }
+      return { copy: copy && typeof copy === "object" ? copy : null, updatedAt: row.updated_at || null };
+    } catch (e) {
+      return null;
+    }
+  }
+  function watchRemoteCopy(onChange, intervalMs = 8e3) {
+    const { enabled } = cloudCfg();
+    if (!enabled) return () => {
+    };
+    let last = "";
+    let stop = false;
+    let timer = 0;
+    const tick = async () => {
+      if (stop) return;
+      if (typeof document !== "undefined" && document.hidden) {
+        timer = setTimeout(tick, intervalMs);
+        return;
+      }
+      const res = await fetchRemoteCopy();
+      if (res && res.copy) {
+        const sig = JSON.stringify(res.copy);
+        if (sig !== last) {
+          last = sig;
+          onChange(res.copy, res.updatedAt);
+        }
+      }
+      if (!stop) timer = setTimeout(tick, intervalMs);
+    };
+    timer = setTimeout(tick, 1500);
+    const onVis = () => {
+      if (!document.hidden && !stop) {
+        clearTimeout(timer);
+        tick();
+      }
+    };
+    try {
+      document.addEventListener("visibilitychange", onVis);
+    } catch (e) {
+    }
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+      try {
+        document.removeEventListener("visibilitychange", onVis);
+      } catch (e) {
+      }
+    };
+  }
+
   // haoqi-clone/src/project.js
+  var siteCopy = mergeCopy(loadLocalCopy());
   var PROJECTS = {
     tbd: {
       title: "TBD",
@@ -63,12 +256,29 @@
         return "";
     }
   }
+  function projectFromCopy() {
+    const c = siteCopy;
+    const body = String(c.projBody || "").split("\n").map((l) => l.trim()).filter(Boolean);
+    const blocks = [{ type: "p", lead: true, html: escapeHtml(c.projLead || "TBD \u2014 \u5F85\u8865\u5145") }];
+    body.forEach((line) => blocks.push({ type: "p", html: escapeHtml(line) }));
+    return {
+      title: c.projTitle || "TBD",
+      date: c.projDate || "TBD",
+      year: c.projYear || "TBD",
+      kind: c.projKind || "TBD",
+      image: "",
+      imageAlt: c.projTitle || "TBD",
+      links: [{ label: "\u2190 \u8FD4\u56DE\u4F5C\u54C1\u5217\u8868", href: "index.html#selected-work" }],
+      blocks,
+      note: String(c.projNote || "").trim()
+    };
+  }
   function renderProject() {
     const root = document.getElementById("projectRoot");
     if (!root) return;
     const params = new URLSearchParams(location.search);
     const key = params.get("p") || "tbd";
-    const p = PROJECTS[key] || PROJECTS.tbd;
+    const p = key === "tbd" ? projectFromCopy() : PROJECTS[key] || projectFromCopy();
     document.title = `${p.title} \u2014 OneDoi's Vivid Circle`;
     const links = (p.links || []).map((l) => `<a class="project-link${l.primary ? " primary" : ""}" href="${l.href}"${/^https?:/.test(l.href) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${l.label}</a>`).join("");
     const body = p.blocks.map((b, i) => renderBlock(b, i)).join("");
@@ -85,7 +295,7 @@
       </div>
       <div class="project-body">${body}</div>
       <div class="project-links">${links}</div>
-      <div class="study-note">Study recreation \xB7 \u5185\u5BB9\u4E3A\u57FA\u4E8E\u539F\u7AD9\u516C\u5F00\u9879\u76EE\u9875\u7684\u6458\u8981\u6539\u5199\uFF0C\u4EC5\u7528\u4E8E\u8BBE\u8BA1\u5B66\u4E60\u4E0E\u7248\u5F0F\u53C2\u8003\uFF1B\u8BF7\u4EE5\u539F\u7AD9 haoqi.design \u4E3A\u51C6\u3002</div>
+      ${p.note ? `<div class="study-note">${escapeHtml(p.note)}</div>` : ""}
       <div class="project-footer">
         <a href="index.html">\u2190 Back to home</a>
         <a href="index.html#contact">Get in touch \u2197</a>
@@ -211,6 +421,18 @@
   }
   function boot() {
     renderProject();
+    const pull = async () => {
+      const res = await fetchRemoteCopy().catch(() => null);
+      if (res && res.copy) {
+        siteCopy = mergeCopy(res.copy);
+        renderProject();
+      }
+    };
+    pull();
+    watchRemoteCopy((copy) => {
+      siteCopy = mergeCopy(copy);
+      renderProject();
+    });
     buildGridOverlay();
     updateThemeUI();
     updateClock();

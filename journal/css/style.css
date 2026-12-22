@@ -1597,3 +1597,116 @@ body:not(.booting) .boot-curtain { opacity: 0; visibility: hidden; pointer-event
 .copy-group > b { display: block; font-family: var(--font-cn); font-size: 12px; color: var(--ink); margin: 4px 0 8px; letter-spacing: .04em; }
 .copy-group .field { margin-bottom: 8px; }
 .copy-fold-body input, .copy-fold-body textarea { font-size: 12.5px; }
+
+/* ==========================================================================
+   互动增强：多表情回应 / 评论与便签小爱心 / 阅读进度 / 反应动效
+   ========================================================================== */
+.reader-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 22px;
+}
+.rx-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-family: var(--font-cn);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--card) 52%, transparent);
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease, transform 0.2s var(--ease);
+  position: relative;
+}
+.rx-btn b {
+  font-family: var(--font-pix);
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--ink);
+  letter-spacing: 0.02em;
+}
+.rx-btn:hover { border-color: var(--ink); color: var(--ink); transform: translateY(-1px); }
+.rx-btn.is-on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--lime);
+}
+.rx-btn.is-on b { color: var(--lime); }
+.rx-btn:active { transform: scale(0.94); }
+.rx-btn.is-burst { animation: rx-pop 0.5s var(--ease); }
+@keyframes rx-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.16) rotate(-3deg); }
+  70% { transform: scale(0.96) rotate(2deg); }
+  100% { transform: scale(1); }
+}
+.rx-btn.rx-warm.is-on { background: #ef6a2e; border-color: #ef6a2e; color: #fff; }
+.rx-btn.rx-warm.is-on b { color: #fff; }
+.rx-btn.rx-wow.is-on { background: #7b4dff; border-color: #7b4dff; color: #fff; }
+.rx-btn.rx-wow.is-on b { color: #fff; }
+.rx-btn.rx-hug.is-on { background: #4f7392; border-color: #4f7392; color: #fff; }
+.rx-btn.rx-hug.is-on b { color: #fff; }
+
+.rx-fly {
+  position: fixed;
+  z-index: 999;
+  pointer-events: none;
+  font-size: 22px;
+  line-height: 1;
+  animation: rx-fly 0.9s var(--ease) forwards;
+}
+@keyframes rx-fly {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.6); }
+  60% { opacity: 1; transform: translate(-50%, -140%) scale(1.25); }
+  100% { opacity: 0; transform: translate(-50%, -260%) scale(0.9); }
+}
+
+/* 评论 / 便签上的小爱心 */
+.comment-foot-row { display: flex; justify-content: flex-end; margin-top: 6px; }
+.mini-rx {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-family: var(--font-pix);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease, transform 0.2s var(--ease);
+}
+.mini-rx:hover { color: var(--ink); border-color: var(--line-strong); background: var(--paper-2); }
+.mini-rx.is-on { color: #e0405c; border-color: color-mix(in srgb, #e0405c 45%, transparent); background: color-mix(in srgb, #e0405c 10%, transparent); }
+.mini-rx:active { transform: scale(0.9); }
+.note-foot > span { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px 6px; max-width: 72%; text-align: right; }
+.note-foot .mini-rx { font-size: 10.5px; }
+html[data-mode="night"] .mini-rx.is-on { color: #ff8098; }
+
+/* 阅读进度条（贴在阅读弹窗顶部） */
+.reader-progress {
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 3px;
+  z-index: 6;
+  background: transparent;
+  pointer-events: none;
+}
+.reader-progress i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--lime);
+  transition: width 0.12s linear;
+}
+html[data-mode="day"] .reader-progress i { background: var(--lime); box-shadow: 0 0 0 1px rgba(10,10,10,.18); }
+
+/* 今日签小按钮 */
+.almanac-head { gap: 8px; }
+.almanac-tools { display: inline-flex; align-items: center; gap: 6px; }
+.almanac-copy { font-family: var(--font-cn); font-size: 12px; color: var(--ink-2); padding: 4px 10px; border-radius: 999px; transition: color 0.2s, background 0.2s; }
+.almanac-copy:hover { color: var(--paper); background: var(--ink); }
