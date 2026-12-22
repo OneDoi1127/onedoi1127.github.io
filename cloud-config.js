@@ -12,6 +12,6 @@
  * ========================================================================== */
 
 window.SOLARLOG_CLOUD = {
-  url: '',
-  anonKey: '',
+  url: 'https://gdgsgehqiwqkbcswnuvo.supabase.co',
+  anonKey: 'sb_publishable_G-g79qahCprWve_hCVBgDA_L2cYZ8eG',
 };
