@@ -455,6 +455,126 @@ function initEmailSuffix() {
   }, 2400);
 }
 
+/* ------------------- loader: weather & time-of-day scene ------------------- */
+function initLoaderScene() {
+  const el = $('#loader');
+  if (!el) return;
+  // 生成雨丝 / 雪花粒子（数量随视口宽度收敛，避免手机上过重）
+  const buildParticles = () => {
+    const rain = el.querySelector('.ls-rain');
+    const snow = el.querySelector('.ls-snow');
+    const n = window.innerWidth < 720 ? 26 : 46;
+    if (rain && !rain.children.length) {
+      let html = '';
+      for (let i = 0; i < n; i++) {
+        const left = (i / n) * 112 - 6 + (i % 3) * 1.6;
+        const dur = (0.55 + (i % 5) * 0.09).toFixed(2);
+        const delay = (-(i % 9) * 0.13).toFixed(2);
+        html += `<i style="left:${left.toFixed(1)}%;animation-duration:${dur}s;animation-delay:${delay}s"></i>`;
+      }
+      rain.innerHTML = html;
+    }
+    if (snow && !snow.children.length) {
+      const n2 = window.innerWidth < 720 ? 22 : 38;
+      let html = '';
+      for (let i = 0; i < n2; i++) {
+        const left = (i / n2) * 100 + ((i * 7) % 5);
+        const dur = (3.2 + (i % 6) * 0.6).toFixed(2);
+        const delay = (-(i % 11) * 0.55).toFixed(2);
+        const size = 3 + (i % 4) * 1.3;
+        html += `<i style="left:${left.toFixed(1)}%;width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;animation-duration:${dur}s;animation-delay:${delay}s"></i>`;
+      }
+      snow.innerHTML = html;
+    }
+  };
+  buildParticles();
+  // 1) 时段（按访客本地时间）
+  const h = new Date().getHours();
+  let time = 'day';
+  if (h >= 5 && h < 7) time = 'sunrise';
+  else if (h >= 7 && h < 17) time = 'day';
+  else if (h >= 17 && h < 19) time = 'sunset';
+  else time = 'night';
+
+  // 2) 天气：优先用已缓存的实时天气（open-meteo，6 小时有效），没有就退回「晴」
+  //    WMO weather code → clear / cloudy / overcast / rain / snow
+  const fromCode = (code) => {
+    if (code == null) return 'clear';
+    if (code === 0) return 'clear';
+    if (code <= 2) return 'cloudy';
+    if (code === 3) return 'overcast';
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) return 'rain';
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+    return 'clear';
+  };
+  const apply = (scene) => {
+    el.dataset.time = time;
+    el.dataset.scene = scene;
+    el.classList.toggle('is-flying', scene === 'clear' && (time === 'day' || time === 'sunrise') && h >= 6 && h < 18);
+    // 场景化文案：先给一句对应的开场白，随后由通用 quip 轮播接管
+    const quip = $('#loaderQuip');
+    if (quip) {
+      const lines = {
+        clear: time === 'sunrise' ? '正在把日出装进浏览器…' : (time === 'sunset' ? '正在把晚霞铺开，稍等…' : '正在给小飞机让出航线…'),
+        cloudy: '正在把云一朵朵摆好…',
+        overcast: '天色有点阴，正在开灯…',
+        rain: '外面在下雨，正在把页面撑起来…',
+        snow: '下雪了，正在接住每一片…',
+      };
+      const nightLines = { clear: '正在把星星一颗颗点亮…', rain: '夜里也下雨，正在听雨…', snow: '夜里的雪，正在慢慢落下…' };
+      quip.textContent = (time === 'night' && nightLines[scene]) ? nightLines[scene] : (lines[scene] || lines.clear);
+    }
+  };
+
+  // 尝试从缓存读取天气；同时用 Intl 猜一个城市（不弹权限、不阻塞）
+  let scene = 'clear';
+  try {
+    const cache = JSON.parse(localStorage.getItem('onedoi:wx:v1') || 'null');
+    if (cache && cache.ts && Date.now() - cache.ts < 6 * 3600 * 1000 && cache.code != null) scene = fromCode(cache.code);
+  } catch (e) { /* ignore */ }
+  apply(scene);
+
+  // 夜间默认：星星和月亮已经由 CSS 显示；雨雪天夜间仍有雨雪
+  try {
+    const c = cacheStillFresh();
+    if (!c) fetchWeatherScene(fromCode, apply);
+  } catch (e) { /* ignore */ }
+}
+function cacheStillFresh() {
+  try {
+    const cache = JSON.parse(localStorage.getItem('onedoi:wx:v1') || 'null');
+    return !!(cache && cache.ts && Date.now() - cache.ts < 6 * 3600 * 1000);
+  } catch (e) { return false; }
+}
+function fetchWeatherScene(fromCode, apply) {
+  if (!navigator.geolocation) return;
+  const run = (lat, lon) => {
+    fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=weather_code`, { cache: 'no-store' })
+      .then((r) => r.ok ? r.json() : null)
+      .then((j) => {
+        const code = j && j.current ? j.current.weather_code : null;
+        if (code == null) return;
+        try { localStorage.setItem('onedoi:wx:v1', JSON.stringify({ ts: Date.now(), code })); } catch (e) { /* ignore */ }
+        const scene = fromCode(code);
+        if (scene !== $('#loader')?.dataset.scene) apply(scene);
+      })
+      .catch(() => {});
+  };
+  // 不主动弹定位权限：只有已经授权过才取精确坐标，否则按北京时间默认杭州
+  try {
+    navigator.permissions?.query({ name: 'geolocation' }).then((p) => {
+      if (p.state === 'granted') {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => run(pos.coords.latitude, pos.coords.longitude),
+          () => run(30.27, 120.15)
+        );
+      } else {
+        run(30.27, 120.15);
+      }
+    }).catch(() => run(30.27, 120.15));
+  } catch (e) { run(30.27, 120.15); }
+}
+
 /* ------------------------- nested journal layer -------------------------- */
 function initJournal() {
   const layer = $('#journalLayer');
@@ -579,6 +699,7 @@ function initJournal() {
 
 /* ---------------------------------- boot --------------------------------- */
 function boot() {
+  initLoaderScene();
   captureNotesTemplate();
   buildGridOverlay();
   updateThemeUI();

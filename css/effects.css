@@ -466,10 +466,10 @@ body.loaded .journal-portal {
   align-items: center;
   gap: 7px;
   font-family: var(--font-mono2);
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
+  font-size: 10px;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: rgba(244, 242, 234, 0.58);
+  color: rgba(244, 242, 234, 0.6);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -485,16 +485,21 @@ body.loaded .journal-portal {
 }
 @keyframes jp-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 .jp-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
   font-family: var(--font-sans);
   font-weight: 700;
-  font-size: 25px;
-  line-height: 1.12;
-  letter-spacing: -0.01em;
+  font-size: 26px;
+  line-height: 1.08;
+  letter-spacing: -0.015em;
   white-space: nowrap;
 }
-.jp-title em {
-  font-style: normal;
+.jp-title .jp-t2 {
+  display: inline-block;
   color: #c0fe04;
+  font-style: normal;
+  padding-left: 0.05em;
 }
 .jp-meta {
   display: flex;
@@ -580,7 +585,7 @@ html.dark .jp-glow { background: radial-gradient(closest-side, rgba(192, 254, 4,
 html.dark .jp-stamp { color: #0a0a0a; }
 html.dark .jp-kicker { color: rgba(10, 10, 10, 0.66); }
 html.dark .jp-dot { background: #0a0a0a; box-shadow: none; }
-html.dark .jp-title em { color: #0a0a0a; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+html.dark .jp-title .jp-t2 { color: #0a0a0a; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 html.dark .jp-caption { color: rgba(10, 10, 10, 0.7); }
 html.dark .jp-go { background: #0a0a0a; color: #c0fe04; }
 html.dark .journal-portal:hover .jp-go { box-shadow: 0 0 0 6px rgba(10, 10, 10, 0.14), 0 0 24px rgba(255, 255, 255, 0.35); }

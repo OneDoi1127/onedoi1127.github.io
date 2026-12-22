@@ -25074,6 +25074,120 @@
       el.textContent = seq[i];
     }, 2400);
   }
+  function initLoaderScene() {
+    const el = $("#loader");
+    if (!el) return;
+    const buildParticles = () => {
+      const rain = el.querySelector(".ls-rain");
+      const snow = el.querySelector(".ls-snow");
+      const n = window.innerWidth < 720 ? 26 : 46;
+      if (rain && !rain.children.length) {
+        let html = "";
+        for (let i = 0; i < n; i++) {
+          const left = i / n * 112 - 6 + i % 3 * 1.6;
+          const dur = (0.55 + i % 5 * 0.09).toFixed(2);
+          const delay = (-(i % 9) * 0.13).toFixed(2);
+          html += `<i style="left:${left.toFixed(1)}%;animation-duration:${dur}s;animation-delay:${delay}s"></i>`;
+        }
+        rain.innerHTML = html;
+      }
+      if (snow && !snow.children.length) {
+        const n2 = window.innerWidth < 720 ? 22 : 38;
+        let html = "";
+        for (let i = 0; i < n2; i++) {
+          const left = i / n2 * 100 + i * 7 % 5;
+          const dur = (3.2 + i % 6 * 0.6).toFixed(2);
+          const delay = (-(i % 11) * 0.55).toFixed(2);
+          const size = 3 + i % 4 * 1.3;
+          html += `<i style="left:${left.toFixed(1)}%;width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;animation-duration:${dur}s;animation-delay:${delay}s"></i>`;
+        }
+        snow.innerHTML = html;
+      }
+    };
+    buildParticles();
+    const h = (/* @__PURE__ */ new Date()).getHours();
+    let time = "day";
+    if (h >= 5 && h < 7) time = "sunrise";
+    else if (h >= 7 && h < 17) time = "day";
+    else if (h >= 17 && h < 19) time = "sunset";
+    else time = "night";
+    const fromCode = (code) => {
+      if (code == null) return "clear";
+      if (code === 0) return "clear";
+      if (code <= 2) return "cloudy";
+      if (code === 3) return "overcast";
+      if (code >= 51 && code <= 67 || code >= 80 && code <= 82 || code >= 95) return "rain";
+      if (code >= 71 && code <= 77 || code === 85 || code === 86) return "snow";
+      return "clear";
+    };
+    const apply = (scene2) => {
+      el.dataset.time = time;
+      el.dataset.scene = scene2;
+      el.classList.toggle("is-flying", scene2 === "clear" && (time === "day" || time === "sunrise") && h >= 6 && h < 18);
+      const quip = $("#loaderQuip");
+      if (quip) {
+        const lines = {
+          clear: time === "sunrise" ? "\u6B63\u5728\u628A\u65E5\u51FA\u88C5\u8FDB\u6D4F\u89C8\u5668\u2026" : time === "sunset" ? "\u6B63\u5728\u628A\u665A\u971E\u94FA\u5F00\uFF0C\u7A0D\u7B49\u2026" : "\u6B63\u5728\u7ED9\u5C0F\u98DE\u673A\u8BA9\u51FA\u822A\u7EBF\u2026",
+          cloudy: "\u6B63\u5728\u628A\u4E91\u4E00\u6735\u6735\u6446\u597D\u2026",
+          overcast: "\u5929\u8272\u6709\u70B9\u9634\uFF0C\u6B63\u5728\u5F00\u706F\u2026",
+          rain: "\u5916\u9762\u5728\u4E0B\u96E8\uFF0C\u6B63\u5728\u628A\u9875\u9762\u6491\u8D77\u6765\u2026",
+          snow: "\u4E0B\u96EA\u4E86\uFF0C\u6B63\u5728\u63A5\u4F4F\u6BCF\u4E00\u7247\u2026"
+        };
+        const nightLines = { clear: "\u6B63\u5728\u628A\u661F\u661F\u4E00\u9897\u9897\u70B9\u4EAE\u2026", rain: "\u591C\u91CC\u4E5F\u4E0B\u96E8\uFF0C\u6B63\u5728\u542C\u96E8\u2026", snow: "\u591C\u91CC\u7684\u96EA\uFF0C\u6B63\u5728\u6162\u6162\u843D\u4E0B\u2026" };
+        quip.textContent = time === "night" && nightLines[scene2] ? nightLines[scene2] : lines[scene2] || lines.clear;
+      }
+    };
+    let scene = "clear";
+    try {
+      const cache = JSON.parse(localStorage.getItem("onedoi:wx:v1") || "null");
+      if (cache && cache.ts && Date.now() - cache.ts < 6 * 3600 * 1e3 && cache.code != null) scene = fromCode(cache.code);
+    } catch (e) {
+    }
+    apply(scene);
+    try {
+      const c = cacheStillFresh();
+      if (!c) fetchWeatherScene(fromCode, apply);
+    } catch (e) {
+    }
+  }
+  function cacheStillFresh() {
+    try {
+      const cache = JSON.parse(localStorage.getItem("onedoi:wx:v1") || "null");
+      return !!(cache && cache.ts && Date.now() - cache.ts < 6 * 3600 * 1e3);
+    } catch (e) {
+      return false;
+    }
+  }
+  function fetchWeatherScene(fromCode, apply) {
+    if (!navigator.geolocation) return;
+    const run = (lat, lon) => {
+      fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=weather_code`, { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((j) => {
+        const code = j && j.current ? j.current.weather_code : null;
+        if (code == null) return;
+        try {
+          localStorage.setItem("onedoi:wx:v1", JSON.stringify({ ts: Date.now(), code }));
+        } catch (e) {
+        }
+        const scene = fromCode(code);
+        if (scene !== $("#loader")?.dataset.scene) apply(scene);
+      }).catch(() => {
+      });
+    };
+    try {
+      navigator.permissions?.query({ name: "geolocation" }).then((p) => {
+        if (p.state === "granted") {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => run(pos.coords.latitude, pos.coords.longitude),
+            () => run(30.27, 120.15)
+          );
+        } else {
+          run(30.27, 120.15);
+        }
+      }).catch(() => run(30.27, 120.15));
+    } catch (e) {
+      run(30.27, 120.15);
+    }
+  }
   function initJournal() {
     const layer = $("#journalLayer");
     const frame = $("#journalFrame");
@@ -25202,6 +25316,7 @@
     return { isOpen: () => open };
   }
   function boot() {
+    initLoaderScene();
     captureNotesTemplate();
     buildGridOverlay();
     updateThemeUI();
