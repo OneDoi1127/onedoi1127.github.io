@@ -267,13 +267,53 @@ body.journal-open .cursor-mark { opacity: 0 !important; }
   transition: opacity 0.5s ease;
 }
 .journal-layer.ready .journal-frame { opacity: 1; }
-.journal-layer:not(.ready) .journal-frame-wrap::after {
-  content: "unfolding journal …";
+
+/* JOURNAL 加载动画：轨道点 + 呼吸文字 + 幽默提示轮播 */
+.journal-loading {
   position: absolute; inset: 0;
-  display: grid; place-items: center;
-  color: rgba(244, 242, 234, 0.5);
-  font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+  background: #0d0e0d;
+  color: #f4f2ea;
   pointer-events: none;
+  transition: opacity .5s ease, visibility .5s;
+}
+.journal-layer.ready .journal-loading { opacity: 0; visibility: hidden; }
+.jl-orbit { position: relative; width: 42px; height: 42px; }
+.jl-orbit span {
+  position: absolute; top: 50%; left: 50%; width: 9px; height: 9px; margin: -4.5px;
+  border-radius: 50%; animation: jl-orbit 1.3s linear infinite;
+}
+.jl-orbit span:nth-child(1) { background: #c0fe04; animation-delay: 0s; }
+.jl-orbit span:nth-child(2) { background: #ff6b4a; animation-delay: -.43s; }
+.jl-orbit span:nth-child(3) { background: #6ab7ff; animation-delay: -.87s; }
+@keyframes jl-orbit {
+  0% { transform: rotate(0deg) translateX(20px); opacity: 1; }
+  75% { opacity: 1; }
+  100% { transform: rotate(360deg) translateX(20px); opacity: .3; }
+}
+.jl-word {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px; letter-spacing: .2em; text-transform: uppercase;
+  animation: jl-breathe 1.6s ease-in-out infinite;
+}
+.jl-dots { color: #c0fe04; }
+@keyframes jl-breathe { 0%,100% { opacity: .45; } 50% { opacity: 1; } }
+.jl-quip {
+  margin: -8px 0 0; font-family: var(--font-cn, sans-serif);
+  font-size: 12.5px; letter-spacing: .03em; color: rgba(244,242,234,.62);
+  max-width: 80vw; text-align: center; min-height: 1.4em;
+  transition: opacity .25s ease;
+}
+.jl-wait {
+  margin: 6px 0 0; font-family: var(--font-cn, sans-serif);
+  font-size: 14px; line-height: 1.7; color: #c0fe04;
+  max-width: 80vw; text-align: center; padding: 10px 18px;
+  border: 1px solid rgba(192,254,4,.35); border-radius: 10px;
+  background: rgba(192,254,4,.06);
+}
+.jl-wait[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .jl-orbit span, .jl-word { animation: none; }
 }
 
 @media (max-width: 720px) {

@@ -6,8 +6,8 @@
   <title>OneDoi's Vivid Circle</title>
   <meta name="description" content="OneDoi's Vivid Circle — design engineering and AI exploration, with a personal journal." />
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/style.css?v=5" />
-  <link rel="stylesheet" href="css/effects.css" />
+  <link rel="stylesheet" href="css/style.css?v=6" />
+  <link rel="stylesheet" href="css/effects.css?v=6" />
 </head>
 <body data-zone="hero" class="loading">
 
@@ -16,6 +16,7 @@
     <div class="loader-sky" aria-hidden="true"><span></span><span></span><span></span></div>
     <div class="loader-hello">Hello<span class="loader-dot">.</span></div>
     <p class="loader-quip" id="loaderQuip">正在把太阳装进浏览器…</p>
+    <p class="loader-wait" id="loaderWait" hidden>啊久等了，似乎网速有点慢，让我们再等等吧，千万别离开！！！</p>
     <div class="loader-bar"><div class="loader-fill" id="loaderFill"></div></div>
   </div>
 
@@ -86,7 +87,13 @@
       </button>
     </div>
     <div class="journal-frame-wrap">
-      <iframe class="journal-frame" id="journalFrame" title="OneDoi的日长 SOLARLOG — 个人博客" data-src="journal/index.html?v=6"></iframe>
+      <div class="journal-loading" id="journalLoading" aria-hidden="true">
+        <div class="jl-orbit"><span></span><span></span><span></span></div>
+        <div class="jl-word">UNFOLDING JOURNAL<span class="jl-dots">…</span></div>
+        <p class="jl-quip" id="jlQuip">正在把日子一页页翻开…</p>
+        <p class="jl-wait" id="jlWait" hidden>啊久等了，似乎网速有点慢，让我们再等等吧，千万别离开！！！</p>
+      </div>
+      <iframe class="journal-frame" id="journalFrame" title="OneDoi的日长 SOLARLOG — 个人博客" data-src="journal/index.html?v=9"></iframe>
     </div>
   </div>
 
@@ -364,6 +371,6 @@
 
   </main>
 
-  <script src="js/bundle.js?v=5"></script>
+  <script src="js/bundle.js?v=6"></script>
 </body>
 </html>

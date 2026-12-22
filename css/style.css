@@ -202,6 +202,16 @@ img { max-width: 100%; }
   min-height: 1.4em;
   transition: opacity 0.25s ease;
 }
+.loader-wait {
+  font-family: var(--font-cn, var(--font-sans, sans-serif));
+  font-size: 13.5px; line-height: 1.7; color: #c0fe04;
+  max-width: 82vw; text-align: center; margin: -4px 0 0; padding: 9px 15px;
+  border: 1px solid rgba(192, 254, 4, 0.32); border-radius: 10px;
+  background: rgba(192, 254, 4, 0.06);
+  animation: lo-fadein .4s ease;
+}
+.loader-wait[hidden] { display: none; }
+@keyframes lo-fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .loader-bar {
   width: 140px;
   height: 6px;

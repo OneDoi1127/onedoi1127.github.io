@@ -25082,12 +25082,68 @@
     let open = false;
     let loaded = false;
     let lastTrigger = null;
+    let quipTimer = 0;
+    let waitTimer = 0;
+    let readyTimer = 0;
+    let pollTimer = 0;
+    const stopJournalLoading = () => {
+      clearInterval(quipTimer);
+      quipTimer = 0;
+      clearTimeout(waitTimer);
+      waitTimer = 0;
+      clearTimeout(readyTimer);
+      readyTimer = 0;
+      clearInterval(pollTimer);
+      pollTimer = 0;
+      layer.classList.add("ready");
+    };
+    const startQuips = () => {
+      const quip = $("#jlQuip");
+      if (!quip) return;
+      const QUIPS = [
+        "\u6B63\u5728\u628A\u65E5\u5B50\u4E00\u9875\u9875\u7FFB\u5F00\u2026",
+        "\u6B63\u5728\u7ED9\u5929\u6C14\u6311\u4E00\u4EF6\u597D\u770B\u7684\u5916\u5957",
+        "\u8D34\u7EB8\u4EEC\u542C\u8BF4\u4F60\u8981\u6765\uFF0C\u6B63\u5728\u6392\u961F",
+        "\u9A6C\u4E0A\u5C31\u597D\uFF0C\u65E5\u957F\u521A\u6CE1\u597D\u4E00\u676F\u8336"
+      ];
+      let i = 0;
+      quipTimer = setInterval(() => {
+        quip.style.opacity = "0";
+        setTimeout(() => {
+          i = (i + 1) % QUIPS.length;
+          quip.textContent = QUIPS[i];
+          quip.style.opacity = "1";
+        }, 180);
+      }, 950);
+    };
+    const pollFrameReady = () => {
+      let tries = 0;
+      pollTimer = setInterval(() => {
+        tries += 1;
+        try {
+          const doc = frame.contentDocument;
+          if (doc && doc.readyState !== "loading" && (doc.querySelector("#today") || doc.querySelector(".site-header"))) {
+            stopJournalLoading();
+            return;
+          }
+        } catch (e) {
+        }
+        if (tries > 60) clearInterval(pollTimer);
+      }, 100);
+    };
     const load = () => {
       if (loaded) return;
       loaded = true;
+      startQuips();
+      waitTimer = setTimeout(() => {
+        const w = $("#jlWait");
+        if (w && !layer.classList.contains("ready")) w.hidden = false;
+      }, 5e3);
+      readyTimer = setTimeout(stopJournalLoading, 8e3);
+      frame.addEventListener("load", stopJournalLoading);
+      pollFrameReady();
       frame.src = frame.dataset.src;
     };
-    frame.addEventListener("load", () => layer.classList.add("ready"));
     const setJournal = (next, trigger) => {
       if (next === open) return;
       open = next;
@@ -25206,6 +25262,10 @@
     const stopQuips = () => {
       if (quipTimer) clearInterval(quipTimer);
     };
+    const waitTimer = setTimeout(() => {
+      const w = $("#loaderWait");
+      if (w && !document.body.classList.contains("loaded")) w.hidden = false;
+    }, 5e3);
     const started = performance.now();
     let progress = 0;
     let loaderStop = false;
@@ -25229,6 +25289,7 @@
         loaderStop = true;
         cancelAnimationFrame(loaderRaf);
         stopQuips();
+        clearTimeout(waitTimer);
         document.body.classList.remove("loading");
         document.body.classList.add("loaded");
         measure();
@@ -25240,6 +25301,7 @@
       loaderStop = true;
       cancelAnimationFrame(loaderRaf);
       stopQuips();
+      clearTimeout(waitTimer);
       document.body.classList.remove("loading");
       document.body.classList.add("loaded");
       measure();

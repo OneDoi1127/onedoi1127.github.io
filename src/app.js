@@ -464,13 +464,61 @@ function initJournal() {
   let open = false;
   let loaded = false;
   let lastTrigger = null;
+  let quipTimer = 0;
+  let waitTimer = 0;
+  let readyTimer = 0;
+  let pollTimer = 0;
+
+  const stopJournalLoading = () => {
+    clearInterval(quipTimer); quipTimer = 0;
+    clearTimeout(waitTimer); waitTimer = 0;
+    clearTimeout(readyTimer); readyTimer = 0;
+    clearInterval(pollTimer); pollTimer = 0;
+    layer.classList.add('ready');
+  };
+  // 幽默提示轮播（加载一久就换一句）
+  const startQuips = () => {
+    const quip = $('#jlQuip');
+    if (!quip) return;
+    const QUIPS = [
+      '正在把日子一页页翻开…',
+      '正在给天气挑一件好看的外套',
+      '贴纸们听说你要来，正在排队',
+      '马上就好，日长刚泡好一杯茶',
+    ];
+    let i = 0;
+    quipTimer = setInterval(() => {
+      quip.style.opacity = '0';
+      setTimeout(() => { i = (i + 1) % QUIPS.length; quip.textContent = QUIPS[i]; quip.style.opacity = '1'; }, 180);
+    }, 950);
+  };
+  // iframe 内部 DOM 真正就绪就解除（比 load 早很多，load 要等全部图片）
+  const pollFrameReady = () => {
+    let tries = 0;
+    pollTimer = setInterval(() => {
+      tries += 1;
+      try {
+        const doc = frame.contentDocument;
+        if (doc && doc.readyState !== 'loading' && (doc.querySelector('#today') || doc.querySelector('.site-header'))) {
+          stopJournalLoading();
+          return;
+        }
+      } catch (e) { /* 跨域等异常，交给兜底 */ }
+      if (tries > 60) clearInterval(pollTimer); // ~6s 后停止高频轮询，交给 load / 兜底
+    }, 100);
+  };
 
   const load = () => {
     if (loaded) return;
     loaded = true;
+    startQuips();
+    // 5 秒还没进入 → 显示耐心提示；8 秒硬兜底直接放行，绝不长时间卡黑屏
+    waitTimer = setTimeout(() => { const w = $('#jlWait'); if (w && !layer.classList.contains('ready')) w.hidden = false; }, 5000);
+    readyTimer = setTimeout(stopJournalLoading, 8000);
+    frame.addEventListener('load', stopJournalLoading);
+    pollFrameReady();
     frame.src = frame.dataset.src;
   };
-  frame.addEventListener('load', () => layer.classList.add('ready'));
 
   const setJournal = (next, trigger) => {
     if (next === open) return;
@@ -594,6 +642,11 @@ function boot() {
     }, 220);
   }, 700) : 0;
   const stopQuips = () => { if (quipTimer) clearInterval(quipTimer); };
+  // 5 秒还没进站 → 显示耐心提示（长时间加载时给用户一个交代）
+  const waitTimer = setTimeout(() => {
+    const w = $('#loaderWait');
+    if (w && !document.body.classList.contains('loaded')) w.hidden = false;
+  }, 5000);
   const started = performance.now();
   let progress = 0;
   let loaderStop = false;
@@ -615,6 +668,7 @@ function boot() {
         loaderStop = true;
         cancelAnimationFrame(loaderRaf);
         stopQuips();
+        clearTimeout(waitTimer);
         document.body.classList.remove('loading');
         document.body.classList.add('loaded');
       measure();
@@ -627,6 +681,7 @@ function boot() {
     loaderStop = true;
     cancelAnimationFrame(loaderRaf);
     stopQuips();
+    clearTimeout(waitTimer);
     document.body.classList.remove('loading');
     document.body.classList.add('loaded');
     measure();

@@ -50,6 +50,30 @@ export const MOODS = {
 
 export const MOOD_ORDER = ['sunny', 'mist', 'rain', 'wind', 'dusk', 'night'];
 
+/* 页面可编辑文案。站长在「编辑我的资料 → 页面文案」里修改，存进云端实时同步。
+ * 约定：*文字* = 斜体强调；换行 = 分段；留空 = 恢复该字段默认值（aboutStory 留空=隐藏）。 */
+export const DEFAULT_COPY = {
+  heroTitle1: '把平凡的日子，',
+  heroTitle2: '过成一种*天气*。',
+  heroEn: 'A small, sunlit archive of ordinary days.',
+  heroLede: '这里收留一些容易被忘记的小事：\n一顿饭、一场雨、一次准时的日落，和当时的心情。',
+  mobileFoot: '把平凡的日子，过成一种天气。',
+  aboutTitle: '一个普通人，\n和他的天气。',
+  aboutSub: 'hello, nice to meet you.',
+  aboutStory: '',
+  colophon: '这个站叫「OneDoi的日长」，取自“日长如小年”。没有算法推荐，只有一些被认真记下来的小事。每一则日常都同步保存在云端，所有人看到的是同一份日子；评论和留言无需登录，写个昵称就能说句话。',
+  journalTitle: '最近的日子',
+  journalSub: 'lately, in small pieces.',
+  chromaTitle: '日子有它自己的颜色。',
+  chromaSub: 'every ordinary day leaves a little pigment behind.',
+  chromaNote: '每一则日常上传后，会从照片里取走三种颜色。\n它们按时间排在一起，就是这个月的生活底色。',
+  notesTitle: '留言墙',
+  notesSub: '路过的话，留一句话再走。',
+  footerBig1: '明天见，',
+  footerBig2: '*see you tomorrow.*',
+  footerMid: '把平凡的日子，过成一种天气。',
+};
+
 export const DEFAULT_PROFILE = {
   name: '小满',
   en: 'XIAOMAN',
