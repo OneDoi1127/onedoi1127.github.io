@@ -240,7 +240,7 @@ function renderProject() {
   const params = new URLSearchParams(location.search);
   const key = params.get('p') || 'reunimos';
   const p = PROJECTS[key] || PROJECTS.reunimos;
-  document.title = `${p.title} — HAOQI©2026 Study`;
+  document.title = `${p.title} — OneDoi's Vivid Circle`;
 
   const links = (p.links || []).map((l) => `<a class="project-link${l.primary ? ' primary' : ''}" href="${l.href}"${/^https?:/.test(l.href) ? ' target="_blank" rel="noopener noreferrer"' : ''}>${l.label}</a>`).join('');
   const body = p.blocks.map((b, i) => renderBlock(b, i)).join('');
