@@ -1,4 +1,3 @@
-import { createStage } from './scene.js';
 import { initFx, initCurl, createZoomRays } from './fx.js';
 import {
   SITE_GROUPS, DEFAULT_SITE, defaultForKey, mergeCopy, splitLines,
@@ -1363,9 +1362,14 @@ function boot() {
   initEmailSuffix();
 
   const canvas = $('#gl');
-  if (canvas) {
+  // v19: three.js + 场景逻辑拆到独立的 scene.chunk.js（~590KB），启动屏不再等它：
+  // 主脚本先跑起来，场景分包异步加载完再挂上（失败不影响页面其余部分）。
+  const mountStage = () => {
+    if (!canvas || stage) return;
     try {
-      stage = createStage(canvas);
+      const factory = window.__HaoqiStage && window.__HaoqiStage.createStage;
+      if (!factory) return;
+      stage = factory(canvas);
       stage.applyTheme(resolvedTheme(), true);
       stage.setPointer(0.5, 0.5);
     } catch (e) {
@@ -1373,6 +1377,16 @@ function boot() {
       stage = null;
       document.body.classList.add('no-webgl');
     }
+  };
+  window.__mountHaoqiStage = mountStage;
+  if (window.__HaoqiStage) mountStage();
+  else {
+    const sc = document.createElement('script');
+    sc.src = 'js/scene.chunk.js?v=19';
+    sc.async = true;
+    sc.onload = mountStage;
+    sc.onerror = () => { document.body.classList.add('no-webgl'); };
+    document.body.appendChild(sc);
   }
 
   // pointer parallax + coordinates

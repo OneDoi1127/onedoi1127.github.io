@@ -16,7 +16,8 @@ const SPRITES = Array.from({ length: 12 }, (_, i) => {
   const base = `assets/sticker_img/s_${String(i + 1).padStart(2, '0')}`;
   let webp = true;
   try { webp = document.createElement('canvas').toDataURL('image/webp').indexOf('data:image/webp') === 0; } catch (e) { webp = false; }
-  return webp ? `${base}.webp` : `${base}.png`;
+  // v19: 贴纸雨用 256px 小图（sm/ 目录，单张 ~9KB），原图仍保留在 assets/sticker_img/
+  return webp ? `${base.replace('assets/sticker_img/', 'assets/sticker_img/sm/')}.webp` : `${base}.png`;
 });
 
 function docTop(el) {

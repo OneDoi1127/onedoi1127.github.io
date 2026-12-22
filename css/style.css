@@ -6,7 +6,8 @@
 
 @font-face {
   font-family: "tiktok";
-  src: url("../assets/fonts/TikTokSans.subset.woff2") format("woff2"),
+  src: url("../assets/fonts/TikTokSans.tiny.woff2") format("woff2"),
+       url("../assets/fonts/TikTokSans.subset.woff2") format("woff2"),
        url("../assets/fonts/TikTokSans.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
@@ -14,7 +15,8 @@
 }
 @font-face {
   font-family: "geist-mono";
-  src: url("../assets/fonts/GeistMono.subset.woff2") format("woff2"),
+  src: url("../assets/fonts/GeistMono.tiny.woff2") format("woff2"),
+       url("../assets/fonts/GeistMono.subset.woff2") format("woff2"),
        url("../assets/fonts/GeistMono.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
@@ -22,7 +24,8 @@
 }
 @font-face {
   font-family: "departure";
-  src: url("../assets/fonts/DepartureMono-Regular.subset.woff2") format("woff2"),
+  src: url("../assets/fonts/DepartureMono-Regular.tiny.woff2") format("woff2"),
+       url("../assets/fonts/DepartureMono-Regular.subset.woff2") format("woff2"),
        url("../assets/fonts/DepartureMono-Regular.otf") format("opentype");
   font-weight: 400;
   font-style: normal;
@@ -1838,7 +1841,8 @@ html.dark .pk-gal { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 12px 
    ========================================================================== */
 @font-face {
   font-family: "tiktok";
-  src: url("../assets/fonts/TikTokSans.subset.woff2") format("woff2"),
+  src: url("../assets/fonts/TikTokSans.tiny.woff2") format("woff2"),
+       url("../assets/fonts/TikTokSans.subset.woff2") format("woff2"),
        url("../assets/fonts/TikTokSans.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
@@ -1846,7 +1850,8 @@ html.dark .pk-gal { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 12px 
 }
 @font-face {
   font-family: "geist-mono";
-  src: url("../assets/fonts/GeistMono.subset.woff2") format("woff2"),
+  src: url("../assets/fonts/GeistMono.tiny.woff2") format("woff2"),
+       url("../assets/fonts/GeistMono.subset.woff2") format("woff2"),
        url("../assets/fonts/GeistMono.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
@@ -1854,7 +1859,40 @@ html.dark .pk-gal { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 12px 
 }
 @font-face {
   font-family: "departure";
-  src: url("../assets/fonts/DepartureMono-Regular.subset.woff2") format("woff2"),
+  src: url("../assets/fonts/DepartureMono-Regular.tiny.woff2") format("woff2"),
+       url("../assets/fonts/DepartureMono-Regular.subset.woff2") format("woff2"),
+       url("../assets/fonts/DepartureMono-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ==========================================================================
+   v19 · 字体再提速：优先 tiny.woff2（去 hinting + latin 子集，合计 ~20KB），
+   回退 v18 subset.woff2 → 原 ttf/otf。追加在文件末尾，不影响已有规则。
+   ========================================================================== */
+@font-face {
+  font-family: "tiktok";
+  src: url("../assets/fonts/TikTokSans.tiny.woff2") format("woff2"),
+       url("../assets/fonts/TikTokSans.subset.woff2") format("woff2"),
+       url("../assets/fonts/TikTokSans.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "geist-mono";
+  src: url("../assets/fonts/GeistMono.tiny.woff2") format("woff2"),
+       url("../assets/fonts/GeistMono.subset.woff2") format("woff2"),
+       url("../assets/fonts/GeistMono.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "departure";
+  src: url("../assets/fonts/DepartureMono-Regular.tiny.woff2") format("woff2"),
+       url("../assets/fonts/DepartureMono-Regular.subset.woff2") format("woff2"),
        url("../assets/fonts/DepartureMono-Regular.otf") format("opentype");
   font-weight: 400;
   font-style: normal;
