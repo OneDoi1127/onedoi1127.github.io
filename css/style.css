@@ -2389,6 +2389,10 @@ html[data-mode="night"] {
 .chip-btn:hover .wa-plus { transform: rotate(90deg); background: var(--lime); color: #0a0a0a; }
 .chip-btn:disabled { opacity: 0.55; cursor: progress; }
 .sec-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gallery-url-preview { display: grid; place-items: center; min-height: 118px; max-height: 220px; margin: 0 0 16px; padding: 8px; border: 1px dashed var(--line-strong); border-radius: 10px; background: var(--paper-2); overflow: hidden; }
+.gallery-url-preview img, .gallery-url-preview video { display: block; max-width: 100%; max-height: 200px; object-fit: contain; border-radius: 6px; }
+.gallery-url-preview.is-bad { color: var(--ink-2); font-size: 12.5px; text-align: center; line-height: 1.6; padding: 20px; }
+.gallery-url-hint { margin: -4px 0 18px; font-size: 12px; line-height: 1.6; color: var(--ink-2); }
 
 /* ---------------------------------- 立体个人档案夹（关于区） ---------------------------------- */
 .file-wall {

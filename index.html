@@ -7,7 +7,7 @@
   <meta name="description" content="OneDoi的日长 SOLARLOG：一个把日常过成天气的个人气象站。记录生活、照片、心情与那些容易被忘记的小事。" />
   <meta name="theme-color" content="#F2EDE3" />
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/style.css?v=12" />
+  <link rel="stylesheet" href="css/style.css?v=13" />
 </head>
 <body class="booting">
 
@@ -404,6 +404,10 @@
             <p class="sec-sub"><em data-copy="gallerySub">recent frames — photos, gifs &amp; tiny videos.</em></p>
           </div>
           <div class="sec-tools">
+            <button class="chip-btn gallery-url-btn" id="galleryUrlBtn" type="button" title="粘贴图片 / 动图 / 视频直链，直接显示在相册里">
+              <span class="wa-plus" aria-hidden="true">↗</span>
+              <span>贴图片链接</span>
+            </button>
             <button class="chip-btn gallery-add-btn" id="galleryAddBtn" type="button" title="往相册里放一张照片 / 动图 / 视频">
               <span class="wa-plus" aria-hidden="true">＋</span>
               <span>放进相册</span>
@@ -884,6 +888,38 @@
 
   <input type="file" id="galleryInput" accept="image/*,video/*,.gif" multiple hidden />
 
+  <!-- ============================== 贴图片直链 MODAL ============================== -->
+  <div class="modal" id="galleryUrlModal" aria-hidden="true">
+    <div class="modal-backdrop" data-close="galleryUrlModal"></div>
+    <div class="sheet url-sheet" role="dialog" aria-modal="true" aria-labelledby="galleryUrlModalTitle">
+      <header class="sheet-head">
+        <div>
+          <p class="mono-label">GALLERY LINK · 外链图片</p>
+          <h2 id="galleryUrlModalTitle">贴一条图片直链</h2>
+        </div>
+        <button class="icon-btn sheet-close" type="button" data-close="galleryUrlModal" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <form class="file-form" id="galleryUrlForm" autocomplete="off">
+        <div class="field">
+          <label for="galleryUrlInput">图片 / 动图 / 视频直链 <span>· 粘贴后会先预览，能显示才能放进相册</span></label>
+          <input id="galleryUrlInput" type="url" placeholder="https://.../photo.jpg" required />
+        </div>
+        <div class="gallery-url-preview" id="galleryUrlPreview" hidden></div>
+        <div class="field">
+          <label for="galleryUrlCaption">一句话说明 <span>· 可选，最多 80 字</span></label>
+          <input id="galleryUrlCaption" type="text" maxlength="80" placeholder="某天的某一帧" />
+        </div>
+        <p class="gallery-url-hint">需要是能在浏览器里直接打开图片的网址（如 .jpg / .png / .gif / .mp4 直链）；分享页链接不能显示。</p>
+        <div class="compose-actions">
+          <button class="btn btn-ghost" type="button" data-close="galleryUrlModal">取消</button>
+          <button class="btn btn-primary" type="submit" id="galleryUrlSaveBtn" disabled>放进相册</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ============================== 编辑个人档案夹 MODAL ============================== -->
   <div class="modal" id="fileModal" aria-hidden="true">
     <div class="modal-backdrop" data-close="fileModal"></div>
@@ -927,6 +963,6 @@
   <div class="cursor" id="cursor" aria-hidden="true"><span class="cursor-label" id="cursorLabel"></span></div>
 
   <script src="cloud-config.js"></script>
-  <script src="js/app.js?v=12"></script>
+  <script src="js/app.js?v=13"></script>
 </body>
 </html>
