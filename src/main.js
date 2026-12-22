@@ -439,7 +439,7 @@ function renderProfile() {
   if (mail) mail.href = `mailto:${profile.email || 'hello@example.com'}`;
   const now = $('#nowList');
   if (now) now.innerHTML = (profile.now || []).map((n) => `<div><dt>${esc(n.label)}</dt><dd>${esc(n.value)}</dd></div>`).join('');
-  document.title = `${profile.name || '小满'} · 日长 SOLARLOG — ${profile.tagline || '把平凡的日子，过成一种天气'}`;
+  document.title = `${profile.name || '小满'} · OneDoi的日长 SOLARLOG — ${profile.tagline || '把平凡的日子，过成一种天气'}`;
   renderTicker();
 }
 
@@ -965,6 +965,27 @@ async function publishPost(e) {
 }
 
 /* ------------------------------- settings & backup ------------------------------- */
+/* 「最近在做的事」可编辑列表：标签 + 内容，可增删 */
+function renderNowEditor(items) {
+  const box = $('#setNowList');
+  if (!box) return;
+  box.innerHTML = (items || []).map((n, i) => `
+    <div class="now-edit-row" data-row="${i}">
+      <input class="now-label" type="text" maxlength="18" placeholder="标签，如 正在读" value="${esc(n.label || '')}" aria-label="第 ${i + 1} 条的标签" />
+      <input class="now-value" type="text" maxlength="90" placeholder="内容" value="${esc(n.value || '')}" aria-label="第 ${i + 1} 条的内容" />
+      <button class="now-del" type="button" aria-label="删除第 ${i + 1} 条">×</button>
+    </div>`).join('');
+}
+
+function collectNowEditor() {
+  const box = $('#setNowList');
+  if (!box) return [];
+  return [...box.querySelectorAll('.now-edit-row')].map((row) => ({
+    label: row.querySelector('.now-label')?.value.trim() || '',
+    value: row.querySelector('.now-value')?.value.trim() || '',
+  })).filter((n) => n.label || n.value);
+}
+
 function openSettings() {
   $('#setName').value = profile.name || '';
   $('#setEn').value = profile.en || '';
@@ -972,6 +993,7 @@ function openSettings() {
   $('#setEmail').value = profile.email || '';
   $('#setBio').value = profile.bio || '';
   $('#setTagline').value = profile.tagline || '';
+  renderNowEditor(profile.now || []);
   openModal('settingsModal');
 }
 
@@ -1000,7 +1022,7 @@ function importData(file) {
   reader.onload = () => {
     try {
       const data = JSON.parse(reader.result);
-      if (!data || data.app !== 'richang-solarlog') { toast('这不是「日长」的备份文件'); return; }
+      if (!data || data.app !== 'richang-solarlog') { toast('这不是「OneDoi的日长」的备份文件'); return; }
       if (cloudEnabled) { toast('云端模式下内容已经自动保存在云端，不需要导入备份'); return; }
       if (data.profile) { profile = { ...DEFAULT_PROFILE, ...data.profile }; try { save(LS.profile, data.profile); } catch (e) { /* ignore */ } }
       if (Array.isArray(data.userPosts)) { userPosts = data.userPosts; try { save(LS.posts, userPosts); } catch (e) { toast('动态图片太大，部分内容可能无法保存'); } }
@@ -1279,6 +1301,20 @@ function initEvents() {
 
   // profile settings
   $('#editProfileBtn')?.addEventListener('click', () => { if (canManage()) openSettings(); });
+  $('#setNowAdd')?.addEventListener('click', () => {
+    const items = collectNowEditor();
+    items.push({ label: '', value: '' });
+    renderNowEditor(items);
+    const rows = $('#setNowList')?.querySelectorAll('.now-edit-row');
+    rows?.[rows.length - 1]?.querySelector('.now-label')?.focus();
+  });
+  $('#setNowList')?.addEventListener('click', (e) => {
+    if (!e.target.closest('.now-del')) return;
+    const items = collectNowEditor();
+    const row = e.target.closest('.now-edit-row');
+    items.splice(Number(row?.dataset.row || 0), 1);
+    renderNowEditor(items);
+  });
   $('#settingsForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!canManage()) return;
@@ -1290,6 +1326,7 @@ function initEvents() {
       email: $('#setEmail').value.trim() || 'hello@example.com',
       bio: $('#setBio').value.trim() || DEFAULT_PROFILE.bio,
       tagline: $('#setTagline').value.trim() || DEFAULT_PROFILE.tagline,
+      now: collectNowEditor(),
     };
     if (cloudEnabled) {
       const btn = e.target.querySelector('button[type="submit"]');
@@ -1422,7 +1459,7 @@ function updateCopyForCloud() {
   if (hint) hint.textContent = '（所有人可见 · 实时更新）';
   const colophon = $('#colophonText');
   if (colophon) {
-    colophon.innerHTML = '<strong>COLOPHON</strong> 这个站叫「日长」，取自“日长如小年”。没有算法推荐，只有一些被认真记下来的小事。每一则日常都同步保存在云端，所有人看到的是同一份日子；评论和留言无需登录，写个昵称就能说句话。';
+    colophon.innerHTML = '<strong>COLOPHON</strong> 这个站叫「OneDoi的日长」，取自“日长如小年”。没有算法推荐，只有一些被认真记下来的小事。每一则日常都同步保存在云端，所有人看到的是同一份日子；评论和留言无需登录，写个昵称就能说句话。';
   }
   const tip = $('#composeTip');
   if (tip) tip.textContent = '发布后会立刻出现在所有人的「日子」里，也会被算进本月的光谱。';
