@@ -1,0 +1,158 @@
+{
+  "meta": {
+    "source": "https://haoqi.design/",
+    "captured": "2026-12-21",
+    "viewport": "1440x1000",
+    "purpose": "Design token extraction for study / reference only"
+  },
+  "color": {
+    "light": {
+      "background": "#FBFAF4",
+      "backgroundRgb": "251, 250, 244",
+      "backgroundElevated": "#EFEDE7",
+      "label": "#000000",
+      "labelSecondary": "rgba(54, 54, 48, 0.60)",
+      "labelTertiary": "rgba(54, 54, 48, 0.32)",
+      "labelQuaternary": "rgba(54, 54, 48, 0.18)",
+      "line": "rgba(54, 54, 48, 0.10)",
+      "accent": "#C0FE04",
+      "accentLab": "lab(92.9242% -39.8464 87.367)"
+    },
+    "dark": {
+      "background": "#0F1111",
+      "backgroundRgb": "15, 17, 17",
+      "backgroundElevated": "#191B1B",
+      "label": "#FFFFFF",
+      "labelSecondary": "rgba(230, 232, 232, 0.60)",
+      "labelTertiary": "rgba(230, 232, 232, 0.32)",
+      "labelQuaternary": "rgba(230, 232, 232, 0.16)",
+      "line": "rgba(230, 232, 232, 0.08)"
+    },
+    "manifesto": {
+      "backgroundCenter": "#081731",
+      "backgroundMid": "#040B1A",
+      "backgroundEdge": "#02060E",
+      "text": "#FFFFFF",
+      "ring": "#FFD23F",
+      "rayColors": ["#35F0FF", "#2E9DFF", "#3F6DFF", "#7B4DFF", "#4FD8FF", "#8A5CFF"]
+    },
+    "glassTint": {
+      "light": { "colorA": "#009DFF", "colorB": "#FFFFFF", "cursor": ["#009DFF", "#64C3FF"] },
+      "dark": { "colorA": "#64C3FF", "colorB": "#8E9DC4", "cursor": ["#009DFF", "#64C3FF"] },
+      "footer": {
+        "light": ["#FFFFFF", "#009DFF"],
+        "dark": ["#8E9DC4", "#64C3FF"]
+      }
+    }
+  },
+  "typography": {
+    "families": {
+      "display": { "cssName": "tiktok", "file": "TikTokSans.ttf", "role": "display + body sans" },
+      "mono": { "cssName": "mono", "file": "GeistMono[wght].ttf", "role": "hero meta copy" },
+      "pixelMono": { "cssName": "tronica-mono", "file": "DepartureMono-Regular.otf", "role": "nav, labels, captions, footer links" }
+    },
+    "scale": {
+      "base": "16px",
+      "heroMetaTitle": "30px / 1.18 / 500",
+      "heroIntro": "16px / 1.5 / mono",
+      "heroHeadline": "5.6svw (80.64px @1440) / 1.0 / 700 / wdth 120",
+      "introParagraph": "4.2svw (60.48px @1440) / 1.0 / 400",
+      "cardCaption": "12px mobile, 14px desktop / uppercase",
+      "cardTag": "12px / Departure Mono / uppercase",
+      "manifestoHeadline": "6.8svw (97.92px @1440) / 0.98 / 700 / wdth 120",
+      "manifestoNote": "30px / 1.16 / 500",
+      "footerHeadline": "5.6svw (80.64px @1440) / 1.0 / 700 / wdth 120",
+      "footerMeta": "16px / Departure Mono / uppercase"
+    }
+  },
+  "layout": {
+    "columns": 12,
+    "pagePaddingDesktop": "56px",
+    "pagePaddingMobile": "16px",
+    "columnWidthAt1440": "110.67px",
+    "sectionPaddingY": "96px",
+    "workRowGap": "one column width (110.67px @1440)",
+    "overlay": {
+      "dotGrid": "8px × 8px",
+      "verticalGuides": "every 2 columns (7 lines)",
+      "horizontalGuides": ["33.333%", "66.666%"],
+      "crossSize": "13px"
+    },
+    "sectionHeightsAt1440x1000": {
+      "hero": "100vh = 1000px",
+      "intro": "687px",
+      "work": "2632px",
+      "manifesto": "800vh = 8000px",
+      "footer": "100vh = 1000px",
+      "total": "13319px"
+    }
+  },
+  "motion": {
+    "easings": {
+      "outExpoLike": "cubic-bezier(0.22, 1, 0.36, 1)",
+      "power": "cubic-bezier(0.66, 0, 0.01, 1)",
+      "signDraw": "cubic-bezier(0.65, 0, 0.35, 1)"
+    },
+    "timings": {
+      "loaderBar": "520ms",
+      "heroRevealStart": "300ms",
+      "heroRevealLineDelay": "200ms",
+      "signDrawSpeed": "720px/s, start 500ms",
+      "manifestoCharStagger": "16ms/char, 95ms/line",
+      "manifestoCharFade": "850ms linear",
+      "footerLineDelays": ["80ms", "200ms", "320ms", "440ms"]
+    },
+    "scroll": {
+      "libraryObserved": "Lenis (smooth wheel)",
+      "manifestoStages": 8,
+      "manifestoStageHeight": "100vh each",
+      "stageMap": {
+        "0-1": "primary: Innovate / with / purpose",
+        "2-3": "secondary: Innovate / with a / human touch",
+        "4-5": "seg1: 4 notes + 4 yellow rings",
+        "6-7": "end: Future-first / always"
+      }
+    }
+  },
+  "webgl": {
+    "camera": { "horizontalFovDesktop": 60, "horizontalFovMobile": 38, "zStart": 24, "zEnd": 32 },
+    "parallax": { "strength": 1.4, "lag": 0.18, "rotate": 0.12, "leaveLag": 0.05 },
+    "helloModel": {
+      "file": "hello.gltf",
+      "scaleDesktop": 22,
+      "scaleMobile": 19,
+      "position": [-0.1, 0, 2],
+      "beforeRotationDeg": [0, 240, 0],
+      "afterRotationDeg": [0, 90, 0],
+      "idleRotationDeg": [0, 4, 0],
+      "float": "0.18*sin(1.2t) + 0.06*sin(0.6t)"
+    },
+    "cursorModel": {
+      "file": "cursor.glb",
+      "scale": 0.1,
+      "positionDesktop": [11.6, -4.2, -3],
+      "positionMobile": [6.6, -5.6, -3],
+      "axisTiltDeg": [0, 0, 45],
+      "afterRotationDeg": [0, 720, 0]
+    },
+    "footerModel": {
+      "file": "cnt.gltf",
+      "scale": 19,
+      "beforeRotationDeg": [-180, 0, 0],
+      "tint": { "light": ["#FFFFFF", "#009DFF"], "dark": ["#8E9DC4", "#64C3FF"] }
+    },
+    "glass": {
+      "refractPower": 0.72,
+      "chromaticAberration": 0.14,
+      "light": { "brightness": 0.78, "contrast": 0.9, "saturation": 1.2, "fresnelPower": 1, "fresnelStrength": 0.24 },
+      "dark": { "brightness": 0.6, "contrast": 0.98, "saturation": 1.2, "fresnelPower": 3, "fresnelStrength": 0.72 }
+    },
+    "lensFlare": { "starRays": 6, "intensity": 0.7, "threshold": 0.98, "streakScale": 8, "hotspotPower": 2, "gate": 0.08, "tailLight": "#FFA300", "tailDark": "#1600FF" }
+  },
+  "breakpoints": {
+    "sm": "640px",
+    "md": "768px",
+    "lg": "1024px",
+    "xl": "1280px"
+  }
+}

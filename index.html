@@ -1,480 +1,401 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-mode="day">
+<html lang="zh-CN" class="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>日长 · SOLARLOG — 把平凡的日子，过成一种天气</title>
-  <meta name="description" content="日长 SOLARLOG：一个把日常过成天气的个人气象站。记录生活、照片、心情与那些容易被忘记的小事。" />
-  <meta name="theme-color" content="#F2EDE3" />
-  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <title>HAOQI©2026 — Design Study Recreation</title>
+  <meta name="description" content="A local study recreation of haoqi.design — layout, typography, motion and WebGL scene breakdown." />
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/effects.css" />
 </head>
-<body>
+<body data-zone="hero" class="loading">
 
-  <div class="grain" aria-hidden="true"></div>
+  <!-- loading curtain -->
+  <div class="loader" id="loader" aria-hidden="true">
+    <div class="loader-bar"><div class="loader-fill" id="loaderFill"></div></div>
+  </div>
 
-  <!-- ============================== HEADER ============================== -->
+  <!-- fixed WebGL stage: procedural sky + Hello / cursor / footer sculptures -->
+  <canvas id="gl" aria-hidden="true"></canvas>
+
+  <!-- sticker rain + click bursts (DOM sprites, GPU transforms) -->
+  <div id="stickerLayer" class="sticker-layer" aria-hidden="true"></div>
+
+  <!-- fixed dot + column guides overlay -->
+  <div class="grid-overlay" id="gridOverlay" aria-hidden="true"></div>
+
+  <!-- header -->
   <header class="site-header" id="siteHeader">
-    <a class="brand" href="#today" aria-label="日长 SOLARLOG — 回到此刻">
-      <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 36 36" fill="none">
-          <circle cx="18" cy="14" r="6.2" fill="currentColor"/>
-          <g stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-            <path d="M18 2.5v3.2M7.6 6.4l2.2 2.2M28.4 6.4l-2.2 2.2M3 15h3.2M29.8 15H33"/>
-          </g>
-          <path d="M3 27c4.2 0 4.2-3 8.4-3s4.2 3 8.4 3 4.2-3 8.4-3 4.2 3 5.8 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-        </svg>
+    <div class="header-top">
+      <a class="logo nav-dotted" href="#top" data-scroll="#top" aria-label="haoqi.design — back to top">
+        <span>haoqi</span><span>.design</span>
+      </a>
+      <nav class="nav-desktop" aria-label="Primary">
+        <button type="button" class="nav-btn" data-scroll="#selected-work"><span>Work</span></button>
+        <button type="button" class="nav-btn" id="journalBtn" aria-haspopup="dialog"><span>Journal</span></button>
+        <button type="button" class="nav-btn" data-scroll="#contact"><span>Contact</span></button>
+        <button type="button" class="nav-btn" id="themeBtn" aria-label="Theme: system"><span id="themeLabel">THEME[A]</span></button>
+        <button type="button" class="nav-btn" id="soundBtn" aria-label="Sound off" aria-pressed="false"><span id="soundLabel">SOUND[ ]</span></button>
+      </nav>
+      <button type="button" class="menu-toggle" id="menuToggle" aria-label="Open menu" aria-expanded="false">
+        <span></span><span></span>
+      </button>
+    </div>
+    <div class="header-bottom">
+      <span class="time-label">
+        <span class="time-desktop" id="timeDesktop">GMT+8 CN --:-- 2°C</span>
+        <span class="time-mobile" id="timeMobile">--:--</span>
       </span>
-      <span class="brand-cn">日长</span>
-      <span class="brand-en">SOLARLOG</span>
-    </a>
-
-    <nav class="nav" aria-label="主导航">
-      <a href="#today" data-nav="today" class="is-active">此刻<sup>NOW</sup></a>
-      <a href="#journal" data-nav="journal">日子<sup>DAYS</sup></a>
-      <a href="#chroma" data-nav="chroma">光谱<sup>COLOR</sup></a>
-      <a href="#about" data-nav="about">关于<sup>ABOUT</sup></a>
-    </nav>
-
-    <div class="header-tools">
-      <button class="icon-btn admin-btn" id="adminBtn" type="button" aria-label="站长登录" aria-pressed="false" title="站长登录">
-        <svg class="ico-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7"/><circle cx="12" cy="15.2" r="1.2" fill="currentColor" stroke="none"/></svg>
-        <svg class="ico-unlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.2-1.6"/><circle cx="12" cy="15.2" r="1.2" fill="currentColor" stroke="none"/></svg>
+      <button type="button" class="coords" id="coords" data-scroll="#contact" aria-label="Pointer coordinates — jump to contact">0001 X 0001 Y</button>
+      <button type="button" class="globe" id="globeBtn" data-scroll="#top" aria-label="Back to top">
+        <svg viewBox="0 0 34 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+          <ellipse cx="17" cy="12" rx="15" ry="10.5"/>
+          <ellipse cx="17" cy="12" rx="6.5" ry="10.5"/>
+          <path d="M2 12h30M4.5 6.2h25M4.5 17.8h25"/>
+        </svg>
       </button>
-      <button class="icon-btn" id="soundBtn" type="button" aria-label="打开环境声" aria-pressed="false" title="环境声">
-        <span class="sound-bars" aria-hidden="true"><i></i><i></i><i></i></span>
-      </button>
-      <button class="icon-btn" id="modeBtn" type="button" aria-label="切换白昼 / 夜读" title="白昼 / 夜读">
-        <svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.4M12 19v2.4M2.6 12h2.4M19 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7"/></svg>
-        <svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8.2 8.2 0 1 0 9.7 9.7Z"/></svg>
-      </button>
-      <button class="btn btn-primary header-write" id="writeBtn" type="button">
-        <span>写一则</span>
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>
-      </button>
-      <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开菜单" aria-expanded="false"><span></span><span></span></button>
     </div>
   </header>
 
-  <!-- mobile menu -->
+  <!-- mobile full-screen menu -->
   <div class="mobile-menu" id="mobileMenu" aria-hidden="true">
-    <nav aria-label="移动端导航">
-      <a href="#today" data-menu-link><span>01</span>此刻</a>
-      <a href="#journal" data-menu-link><span>02</span>日子</a>
-      <a href="#chroma" data-menu-link><span>03</span>光谱</a>
-      <a href="#about" data-menu-link><span>04</span>关于</a>
-    </nav>
-    <div class="mobile-menu-foot">
-      <button class="btn btn-primary" id="writeBtnMobile" type="button">写一则日常</button>
-      <p>把平凡的日子，过成一种天气。</p>
+    <button type="button" data-scroll="#selected-work">Work</button>
+    <button type="button" id="journalBtnMobile">Journal</button>
+    <button type="button" data-scroll="#contact">Contact</button>
+    <div class="mm-small">
+      <button type="button" id="themeBtnMobile"><span id="themeLabelMobile">THEME[A]</span></button>
+      <button type="button" id="soundBtnMobile"><span id="soundLabelMobile">SOUND[ ]</span></button>
     </div>
   </div>
 
-  <main>
-    <!-- ============================== HERO / 此刻 ============================== -->
-    <section class="hero" id="today">
-      <div class="hero-sun" id="heroSun" aria-hidden="true"></div>
-      <div class="hero-inner">
-        <div class="hero-copy">
-          <p class="kicker reveal">
-            <span id="todayDate">2026.12.21 / MONDAY</span>
-            <span class="kicker-dot"></span>
-            <span id="dayCount">DAY 355 OF 365</span>
-          </p>
-
-          <h1 class="hero-title">
-            <span class="line"><span>把平凡的日子，</span></span>
-            <span class="line"><span>过成一种<em>天气</em>。</span></span>
-          </h1>
-
-          <p class="hero-en reveal">A small, sunlit archive of ordinary days.</p>
-
-          <p class="hero-lede reveal">这里收留一些容易被忘记的小事：<br />一顿饭、一场雨、一次准时的日落，和当时的心情。</p>
-
-          <div class="hero-actions reveal">
-            <button class="btn btn-ink" id="heroWriteBtn" type="button">
-              <span>记下今天</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/><path d="M13.5 7.5l3 3"/></svg>
-            </button>
-            <a class="text-link" href="#journal">先随便看看 <span>↓</span></a>
-          </div>
-
-          <p class="hero-note reveal" id="heroNote">今日签：宜 把窗户全部打开，忌 反复刷新消息。</p>
-
-          <dl class="hero-stats reveal">
-            <div><dt>已经收留</dt><dd><span id="statPosts">7</span> 则日常</dd></div>
-            <div><dt>连续记录</dt><dd><span id="statStreak">4</span> 天</dd></div>
-            <div><dt>此刻</dt><dd><span id="heroClock">--:--:--</span></dd></div>
-          </dl>
-        </div>
-
-        <aside class="weather-wrap reveal" aria-label="今日气象">
-          <div class="stamp-orbit" aria-hidden="true">
-            <svg viewBox="0 0 140 140">
-              <defs><path id="circlePath" d="M70,70 m-52,0 a52,52 0 1,1 104,0 a52,52 0 1,1 -104,0"/></defs>
-              <text><textPath href="#circlePath" startOffset="0%">RICHANG · SOLARLOG · ORDINARY DAYS, WELL KEPT · EST. 2026 · </textPath></text>
-              <circle cx="70" cy="70" r="24" fill="none" stroke="currentColor" stroke-width="1"/>
-              <circle cx="70" cy="70" r="6" fill="currentColor"/>
-            </svg>
-          </div>
-
-          <div class="weather-card">
-            <div class="weather-top">
-              <span class="mono-label">TODAY'S WEATHER</span>
-              <span class="mono-label" id="weatherDate">12 / 21</span>
-            </div>
-            <div class="weather-canvas-wrap">
-              <canvas id="weatherCanvas" aria-label="今日心情天气动画"></canvas>
-              <div class="weather-overlay">
-                <span class="weather-cn" id="weatherName">晴</span>
-                <span class="weather-en" id="weatherEn">SUNNY</span>
-              </div>
-              <span class="weather-tip">点一下天气</span>
-            </div>
-            <div class="weather-body">
-              <p class="weather-desc" id="weatherDesc">把被子晒得鼓鼓的，像接住了一整个下午的太阳。</p>
-              <div class="mood-picker" id="heroMoodPicker" role="group" aria-label="选择今天的心情"></div>
-            </div>
-          </div>
-
-          <div class="almanac">
-            <div class="almanac-head">
-              <span class="mono-label">今日签 · DAILY NOTE</span>
-              <button class="almanac-draw" id="drawAlmanac" type="button">换一支签 ↻</button>
-            </div>
-            <div class="almanac-body">
-              <div class="almanac-row"><span class="seal seal-yi">宜</span><p id="almanacYi">晒被子、走远一点的路</p></div>
-              <div class="almanac-row"><span class="seal seal-ji">忌</span><p id="almanacJi">反复刷新消息</p></div>
-            </div>
-          </div>
-        </aside>
-      </div>
-
-      <div class="scroll-cue" aria-hidden="true"><span>SCROLL</span><i></i></div>
-    </section>
-
-    <!-- ============================== TICKER ============================== -->
-    <div class="ticker" aria-hidden="true">
-      <div class="ticker-track" id="tickerTrack"></div>
+  <!-- nested personal journal: 日长 SOLARLOG (lazy iframe, opens above the site) -->
+  <div class="journal-layer" id="journalLayer" aria-hidden="true" role="dialog" aria-modal="true" aria-label="日长 SOLARLOG — personal journal">
+    <div class="journal-bar">
+      <span class="journal-title">
+        <i class="journal-dot" aria-hidden="true"></i>
+        <span class="journal-cn">日长</span>
+        <span class="journal-en">SOLARLOG — daily journal</span>
+      </span>
+      <button type="button" class="journal-close" id="journalClose" aria-label="Close journal and return to HAOQI">
+        <span class="jc-text">BACK TO HAOQI</span>
+        <span class="jc-x" aria-hidden="true"><i></i><i></i></span>
+      </button>
     </div>
+    <div class="journal-frame-wrap">
+      <iframe class="journal-frame" id="journalFrame" title="日长 SOLARLOG — 个人博客" data-src="journal/index.html"></iframe>
+    </div>
+  </div>
 
-    <!-- ============================== JOURNAL / 日子 ============================== -->
-    <section class="journal" id="journal">
-      <div class="container">
-        <header class="sec-head reveal">
-          <div class="sec-title-wrap">
-            <p class="sec-label"><span>01</span> 日子 / JOURNAL</p>
-            <h2 class="sec-title">最近的日子</h2>
-            <p class="sec-sub"><em>lately, in small pieces.</em></p>
-          </div>
-          <div class="sec-tools">
-            <button class="chip-btn shuffle-btn" id="shuffleBtn" type="button" title="随机回到过去的某一天">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3.2c4.8 0 6.4 10 11.2 10H21"/><path d="M3 17h3.2c1.6 0 2.8-1.1 3.8-2.5M14 8.5c1-1 2-1.5 3.4-1.5H21"/><path d="M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>
-              <span>拾光 · 随机一天</span>
-            </button>
-          </div>
-        </header>
+  <main class="page" id="top">
 
-        <div class="day-ribbon-wrap reveal">
-          <div class="ribbon-head">
-            <span class="mono-label">LAST 30 DAYS</span>
-            <span class="ribbon-hint">每一个小方格，是一天的心情颜色</span>
+    <!-- ============================== HERO ============================== -->
+    <section class="hero" id="hero" aria-label="Introduction">
+      <div class="hero-glow pointer-glow" aria-hidden="true"></div>
+      <div class="hero-flares" aria-hidden="true">
+        <span class="flare" style="--s:64px;left:20.5%;top:57%;--dur:3.4s;--delay:-0.4s"><svg viewBox="0 0 100 100"><g class="glow"><path d="M50 0C52.5 33 66 47 100 50C66 53 52.5 67 50 100C47.5 67 34 53 0 50C34 47 47.5 33 50 0Z" fill="#fff"/></g></svg></span>
+        <span class="flare" style="--s:48px;left:35%;top:62%;--dur:4.1s;--delay:-1.2s"><svg viewBox="0 0 100 100"><g class="glow"><path d="M50 0C52.5 33 66 47 100 50C66 53 52.5 67 50 100C47.5 67 34 53 0 50C34 47 47.5 33 50 0Z" fill="#fff"/></g></svg></span>
+        <span class="flare" style="--s:70px;left:45%;top:57.5%;--dur:3.1s;--delay:-0.8s"><svg viewBox="0 0 100 100"><g class="glow"><path d="M50 0C52.5 33 66 47 100 50C66 53 52.5 67 50 100C47.5 67 34 53 0 50C34 47 47.5 33 50 0Z" fill="#fff"/></g></svg></span>
+        <span class="flare" style="--s:38px;left:50.5%;top:67%;--dur:4.6s;--delay:-2s"><svg viewBox="0 0 100 100"><g class="glow"><path d="M50 0C52.5 33 66 47 100 50C66 53 52.5 67 50 100C47.5 67 34 53 0 50C34 47 47.5 33 50 0Z" fill="#fff"/></g></svg></span>
+        <span class="flare" style="--s:52px;left:56.5%;top:52%;--dur:3.7s;--delay:-1.6s"><svg viewBox="0 0 100 100"><g class="glow"><path d="M50 0C52.5 33 66 47 100 50C66 53 52.5 67 50 100C47.5 67 34 53 0 50C34 47 47.5 33 50 0Z" fill="#fff"/></g></svg></span>
+        <span class="flare" style="--s:42px;left:62.5%;top:55.5%;--dur:4.3s;--delay:-2.6s"><svg viewBox="0 0 100 100"><g class="glow"><path d="M50 0C52.5 33 66 47 100 50C66 53 52.5 67 50 100C47.5 67 34 53 0 50C34 47 47.5 33 50 0Z" fill="#fff"/></g></svg></span>
+      </div>
+
+      <div class="stickers hero-stickers" aria-hidden="true">
+        <img class="stk hide-m" src="assets/sticker_img/s_11.png" alt="" style="--x:53%;--y:0.5%;--w:92px;--r:-6deg;--ld:0;--dur:8s" />
+        <img class="stk hide-m" src="assets/sticker_img/s_08.png" alt="" style="--x:67%;--y:25%;--w:42px;--r:8deg;--ld:.25;--dur:6.5s;--delay:-1s" />
+        <img class="stk" src="assets/sticker_img/s_04.png" alt="" style="--x:81%;--y:23%;--w:76px;--r:6deg;--ld:.4;--dur:7.5s;--delay:-2s" />
+        <img class="stk" src="assets/sticker_img/s_03.png" alt="" style="--x:52.5%;--y:30.5%;--w:46px;--r:-6deg;--ld:.45;--dur:6.2s;--delay:-0.6s" />
+        <img class="stk" src="assets/sticker_img/s_06.png" alt="" style="--x:65%;--y:36.5%;--w:56px;--r:-8deg;--ld:.5;--dur:7s;--delay:-3s" />
+        <img class="stk" src="assets/sticker_img/s_01.png" alt="" style="--x:86%;--y:36%;--w:78px;--r:5deg;--ld:.42;--dur:8s;--delay:-1.4s" />
+        <img class="stk hide-m" src="assets/sticker_img/s_07.png" alt="" style="--x:67.5%;--y:40%;--w:28px;--r:10deg;--ld:.3;--dur:5.8s;--delay:-2.4s" />
+        <img class="stk hide-m" src="assets/sticker_img/s_02.png" alt="" style="--x:94%;--y:46%;--w:38px;--r:15deg;--ld:.3;--dur:7.2s;--delay:-0.9s" />
+        <img class="stk hide-m" src="assets/sticker_img/s_05.png" alt="" style="--x:45%;--y:55%;--w:34px;--r:-8deg;--ld:.4;--dur:6.8s;--delay:-2.2s" />
+        <img class="stk" src="assets/sticker_img/s_10.png" alt="" style="--x:71%;--y:58%;--w:48px;--r:12deg;--ld:.5;--dur:7.8s;--delay:-1.8s" />
+        <img class="stk hide-m" src="assets/sticker_img/s_09.png" alt="" style="--x:56%;--y:60%;--w:32px;--r:-15deg;--ld:.4;--dur:6.4s;--delay:-3.4s" />
+      </div>
+
+      <div class="hero-inner">
+        <div class="hero-meta">
+          <div class="hero-col hero-design">
+            <span class="line"><span>Design &amp;</span></span>
+            <span class="line"><span>Engineering</span></span>
           </div>
-          <div class="day-ribbon" id="dayRibbon" role="list" aria-label="最近 30 天"></div>
+          <div class="hero-col hero-systems">
+            Thinking in systems.<br />Designing with care.
+          </div>
+          <div class="hero-col hero-intro">
+            I’m Haoqi Wen, leading Design Engineering and AI exploration at <span class="redacted" aria-label="Protected company name">■■■■■■</span>, engineering, and AI at scale. Outside work, I build design tools for team efficiency.
+          </div>
         </div>
+        <h1 class="hero-title">
+          <span class="line"><span>I bring</span></span>
+          <span class="line"><span>craft &amp; taste</span></span>
+          <span class="line"><span>to digital work</span></span>
+        </h1>
+      </div>
+    </section>
 
-        <div class="filters reveal" id="moodFilters" role="group" aria-label="按心情筛选"></div>
-
-        <div class="feed" id="feed"></div>
-        <p class="feed-empty" id="feedEmpty" hidden>这一种天气里，还没有故事。</p>
-
-        <div class="journal-more reveal">
-          <button class="btn btn-outline" id="loadAllBtn" type="button" hidden>看更早的日子</button>
-          <p class="feed-count" id="feedCount">共 7 则日常</p>
+    <!-- ============================== INTRO ============================== -->
+    <section class="paper intro" id="about" aria-label="About">
+      <div class="intro-grid">
+        <div class="intro-sign" aria-hidden="true">
+          <svg class="svg-sign" id="signSvg" viewBox="0 0 320 154" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path class="svg-sign__path" d="M138.27 11.7729C123.15 39.3885 106.223 85.497 102.06 100.029C98.6588 111.899 98.3721 128.792 98.6271 131.165" stroke="#C0FE04" stroke-width="4" fill="none"/>
+            <path class="svg-sign__path" d="M78.2326 42.073C68.2519 91.6846 24.5171 161.888 11.6117 145.082C-3.90668 124.872 84.4229 80.042 149.127 70.3141C129.181 76.883 121.731 89.3385 127.224 93.3199C137.212 100.559 148.931 80.9071 154.826 68.4373C154.826 68.4373 145.919 84.0047 152.863 86.4553C163.666 90.2674 183.35 47.449 193.768 55.6123C200.863 61.1719 187.995 78.0438 180.889 75.6465C176.521 74.173 179.98 64.5401 184.583 59.6902C186.629 62.1747 192.878 65.6969 201.5 59.9093C210.123 54.1218 217.989 47.6358 220.844 45.1163" stroke="#C0FE04" stroke-width="4" fill="none"/>
+            <path class="svg-sign__path" d="M235.554 43.4299C221.979 37.3731 206.4 60.4017 215.719 63.1233C224.115 65.5752 234.431 48.0119 239.203 40.1227C237.612 42.7522 234.822 53.6736 235.156 66.1976C235.574 81.8524 228.174 116.927 217.431 114.674C206.687 112.422 217.712 80.3645 242.778 57.3701C262.83 38.9746 269.549 28.9006 270.402 26.163C266.375 32.0516 260.249 44.2468 267.959 45.919C275.669 47.5912 298.148 19.8335 308.423 5.74565" stroke="#C0FE04" stroke-width="4" fill="none"/>
+            <path class="svg-sign__path" d="M274.89 10.4194L274.409 16.157" stroke="#C0FE04" stroke-width="5" fill="none"/>
+          </svg>
+        </div>
+        <div class="intro-copy">
+          <p class="intro-lead curl">I explore how to shape AI-era workflows with craft and taste, building the next generation of digital products.</p>
+          <p class="intro-sub curl">I’m building <a href="https://reunimos.cc" target="_blank" rel="noopener noreferrer">reunimos™</a>, and previously worked on Alibaba <a href="https://www.alipan.com/" target="_blank" rel="noopener noreferrer">aDrive</a>, <a href="https://www.teambition.com/" target="_blank" rel="noopener noreferrer">Teambition</a>, and 100offer.</p>
         </div>
       </div>
     </section>
 
-    <!-- ============================== CHROMA / 光谱 ============================== -->
-    <section class="chroma" id="chroma">
-      <div class="container">
-        <header class="sec-head sec-head-light reveal">
-          <div class="sec-title-wrap">
-            <p class="sec-label"><span>02</span> 光谱 / CHROMA</p>
-            <h2 class="sec-title">日子有它自己的颜色。</h2>
-            <p class="sec-sub"><em>every ordinary day leaves a little pigment behind.</em></p>
-          </div>
-          <p class="chroma-note">每一则日常上传后，会从照片里取走三种颜色。<br />它们按时间排在一起，就是这个月的生活底色。</p>
-        </header>
+    <!-- ============================== SELECTED WORK ============================== -->
+    <section class="paper work" id="selected-work" aria-label="Selected work">
+      <div class="work-grid">
 
-        <div class="spectrum-layout">
-          <div class="spectrum-main reveal">
-            <div class="spectrum-bars" id="spectrumBars" role="list" aria-label="日子的颜色光谱"></div>
-            <div class="spectrum-axis"><span>更早</span><span>今天</span></div>
-          </div>
-          <aside class="spectrum-side reveal">
-            <div class="month-color">
-              <span class="mono-label">MONTHLY BASE · 本月底色</span>
-              <div class="month-swatch-row">
-                <span class="month-swatch" id="monthSwatch"></span>
-                <div>
-                  <strong id="monthColorName">柿子橙</strong>
-                  <span class="mono-label" id="monthColorHex">#E2572B</span>
-                </div>
-              </div>
-              <p id="monthColorText">这个月的日子，像一颗被霜打过的柿子：外面冷，里面甜。</p>
+        <article class="work-card curl card-reunimos">
+          <a class="card-link" href="project.html?p=reunimos" aria-label="Reunimos™ — 2024-2026">
+            <div class="card-media" style="aspect-ratio:1332 / 750">
+              <span class="card-tag">Coding Project</span>
+              <img class="base" src="assets/work/reunimos01.png" alt="Reunimos™ — AI inspiration library interface" loading="lazy" />
+              <img class="hover" src="assets/work/reunimos02.png" alt="" loading="lazy" aria-hidden="true" />
             </div>
-            <div class="mood-stats" id="moodStats"></div>
-          </aside>
+            <div class="card-cap">
+              <span class="card-title">Reunimos™</span>
+              <span class="card-meta"><span>2024-2026</span></span>
+            </div>
+          </a>
+        </article>
+
+        <article class="work-card curl card-inspire">
+          <a class="card-link" href="project.html?p=inspire_mono" aria-label="Inspire Mono — 2025">
+            <div class="card-media" style="aspect-ratio:3840 / 2160">
+              <span class="card-tag">Coding Project</span>
+              <img class="base" src="assets/work/inspire_mono_01.png" alt="Inspire Mono — orange and grey logotype" loading="lazy" />
+              <img class="hover" src="assets/work/inspire_mono_02.png" alt="" loading="lazy" aria-hidden="true" />
+            </div>
+            <div class="card-cap">
+              <span class="card-title">Inspire Mono</span>
+              <span class="card-meta"><span>2025</span></span>
+            </div>
+          </a>
+        </article>
+
+        <article class="work-card curl card-wasm">
+          <a class="card-link" href="project.html?p=wasm_design_utils" aria-label="Wasm design utils — 2025">
+            <div class="card-media" style="aspect-ratio:3840 / 2160">
+              <span class="card-tag">Coding Project</span>
+              <img class="base" src="assets/work/wasm01.png" alt="Wasm design utils — squircle, palette and OKLCH controls" loading="lazy" />
+              <img class="hover" src="assets/work/wasm02.png" alt="" loading="lazy" aria-hidden="true" />
+            </div>
+            <div class="card-cap">
+              <span class="card-title">Wasm design utils</span>
+              <span class="card-meta"><span>2025</span></span>
+            </div>
+          </a>
+        </article>
+
+        <article class="work-card curl card-vs">
+          <a class="card-link" href="https://www.figma.com/community/plugin/1255914175202017737/vectorsymbols" target="_blank" rel="noopener noreferrer" aria-label="VectorSymbols — 2023 (external)">
+            <div class="card-media" style="aspect-ratio:1440 / 936">
+              <span class="card-tag">Coding Project</span>
+              <img class="base" src="assets/work/vs01.png" alt="VectorSymbols Figma plugin" loading="lazy" />
+              <img class="hover" src="assets/work/vs02.png" alt="" loading="lazy" aria-hidden="true" />
+            </div>
+            <div class="card-cap">
+              <span class="card-title">VectorSymbols</span>
+              <span class="card-meta"><span>2023</span><span class="card-type"><span>tools</span><span>↗</span></span></span>
+            </div>
+          </a>
+        </article>
+
+        <article class="work-card curl card-ds">
+          <a class="card-link" href="https://www.figma.com/community/plugin/986289377230504703/darkside" target="_blank" rel="noopener noreferrer" aria-label="DarkSide — 2021 (external)">
+            <div class="card-media" style="aspect-ratio:1440 / 936">
+              <span class="card-tag">Coding Project</span>
+              <img class="base" src="assets/work/ds01.png" alt="DarkSide Figma plugin" loading="lazy" />
+              <img class="hover" src="assets/work/ds02.png" alt="" loading="lazy" aria-hidden="true" />
+            </div>
+            <div class="card-cap">
+              <span class="card-title">DarkSide</span>
+              <span class="card-meta"><span>2021</span><span class="card-type"><span>tools</span><span>↗</span></span></span>
+            </div>
+          </a>
+        </article>
+
+        <article class="work-card curl card-adrive">
+          <a class="card-link" href="project.html?p=adrive" aria-label="aDrive 阿里云盘 — 2020-2022">
+            <div class="card-media" style="aspect-ratio:1064 / 1496">
+              <span class="card-tag">Coding Project</span>
+              <img class="base" src="assets/work/ali01.png" alt="aDrive 阿里云盘 — phone interface" loading="lazy" />
+              <img class="hover" src="assets/work/ali02.png" alt="" loading="lazy" aria-hidden="true" />
+            </div>
+            <div class="card-cap">
+              <span class="card-title">aDrive 阿里云盘</span>
+              <span class="card-meta"><span>2020-2022</span></span>
+            </div>
+          </a>
+        </article>
+
+        <article class="work-card curl card-shore">
+          <a class="card-link" href="project.html?p=shore_icon" aria-label="Shore Icon — 2022">
+            <div class="card-media" style="aspect-ratio:2160 / 2160">
+              <span class="card-tag">Coding Project</span>
+              <img class="base" src="assets/work/si.png" alt="Shore Icon — white icon set on black" loading="lazy" />
+              <img class="hover" src="assets/work/si02.png" alt="" loading="lazy" aria-hidden="true" />
+            </div>
+            <div class="card-cap">
+              <span class="card-title">Shore Icon</span>
+              <span class="card-meta"><span>2022</span></span>
+            </div>
+          </a>
+        </article>
+
+        <article class="work-card curl card-teambition">
+          <a class="card-link" href="project.html?p=teambition" aria-label="Teambition — 2018-2020">
+            <div class="card-media" style="aspect-ratio:1200 / 1200">
+              <span class="card-tag">Coding Project</span>
+              <img class="base" src="assets/work/c4.png" alt="Teambition — blue 3D mark" loading="lazy" />
+            </div>
+            <div class="card-cap">
+              <span class="card-title">Teambition</span>
+              <span class="card-meta"><span>2018-2020</span></span>
+            </div>
+          </a>
+        </article>
+
+        <article class="work-card curl card-fof1">
+          <a class="card-link" href="https://friends.figma.com/events/details/figma-shanghai-presents-see-hear-touch/" target="_blank" rel="noopener noreferrer" aria-label="FoF: See Hear Touch — 2022 (external)">
+            <div class="card-media" style="aspect-ratio:1000 / 1000">
+              <span class="card-tag">Coding Project</span>
+              <img class="base" src="assets/work/s01.png" alt="Friends of Figma: See Hear Touch poster" loading="lazy" />
+              <img class="hover" src="assets/work/s02.png" alt="" loading="lazy" aria-hidden="true" />
+            </div>
+            <div class="card-cap">
+              <span class="card-title">FoF: See Hear Touch</span>
+              <span class="card-meta"><span>2022</span><span class="card-type"><span>event</span><span>↗</span></span></span>
+            </div>
+          </a>
+        </article>
+
+        <article class="work-card curl card-fof2">
+          <a class="card-link" href="https://friends.figma.com/events/details/figma-shanghai-presents-design-system/" target="_blank" rel="noopener noreferrer" aria-label="FoF: Design System — 2021 (external)">
+            <div class="card-media" style="aspect-ratio:1000 / 1000">
+              <span class="card-tag">Coding Project</span>
+              <img class="base" src="assets/work/sd01.png" alt="Friends of Figma: Design System poster" loading="lazy" />
+              <img class="hover" src="assets/work/sd02.png" alt="" loading="lazy" aria-hidden="true" />
+            </div>
+            <div class="card-cap">
+              <span class="card-title">FoF: Design System</span>
+              <span class="card-meta"><span>2021</span><span class="card-type"><span>event</span><span>↗</span></span></span>
+            </div>
+          </a>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- ============================== MANIFESTO ============================== -->
+    <section class="manifesto" id="manifesto" aria-label="Manifesto">
+      <div class="manifesto-sticky">
+        <canvas id="rays" aria-hidden="true"></canvas>
+        <div class="manifesto-stage">
+          <div class="m-lines" id="mLines" aria-live="polite">
+            <span class="m-line"><span class="m-char" style="--i:0;--l:0">I</span><span class="m-char" style="--i:1;--l:0">n</span><span class="m-char" style="--i:2;--l:0">n</span><span class="m-char" style="--i:3;--l:0">o</span><span class="m-char" style="--i:4;--l:0">v</span><span class="m-char" style="--i:5;--l:0">a</span><span class="m-char" style="--i:6;--l:0">t</span><span class="m-char" style="--i:7;--l:0">e</span></span>
+            <span class="m-line"><span class="m-char" style="--i:0;--l:1">w</span><span class="m-char" style="--i:1;--l:1">i</span><span class="m-char" style="--i:2;--l:1">t</span><span class="m-char" style="--i:3;--l:1">h</span></span>
+            <span class="m-line"><span class="m-char" style="--i:0;--l:2">p</span><span class="m-char" style="--i:1;--l:2">u</span><span class="m-char" style="--i:2;--l:2">r</span><span class="m-char" style="--i:3;--l:2">p</span><span class="m-char" style="--i:4;--l:2">o</span><span class="m-char" style="--i:5;--l:2">s</span><span class="m-char" style="--i:6;--l:2">e</span></span>
+          </div>
+
+          <div class="m-notes" id="mNotes" aria-hidden="true">
+            <svg class="m-ring ring-1" viewBox="0 0 300 92" aria-hidden="true"><ellipse cx="150" cy="46" rx="142" ry="38" pathLength="700"/><ellipse cx="152" cy="48" rx="138" ry="34" pathLength="700" transform="rotate(-2 150 46)" opacity=".55"/></svg>
+            <svg class="m-ring ring-2" viewBox="0 0 230 88" aria-hidden="true"><ellipse cx="115" cy="44" rx="108" ry="36" pathLength="700"/><ellipse cx="113" cy="46" rx="103" ry="32" pathLength="700" transform="rotate(2 115 44)" opacity=".55"/></svg>
+            <svg class="m-ring ring-3" viewBox="0 0 250 86" aria-hidden="true"><ellipse cx="125" cy="43" rx="117" ry="35" pathLength="700"/><ellipse cx="127" cy="45" rx="112" ry="31" pathLength="700" transform="rotate(-2 125 43)" opacity=".55"/></svg>
+            <svg class="m-ring ring-4" viewBox="0 0 300 92" aria-hidden="true"><ellipse cx="150" cy="46" rx="142" ry="38" pathLength="700"/><ellipse cx="148" cy="48" rx="137" ry="34" pathLength="700" transform="rotate(2 150 46)" opacity=".55"/></svg>
+
+            <div class="m-note n1">
+              <span class="m-line"><span class="m-char" style="--i:0;--l:0">B</span><span class="m-char" style="--i:1;--l:0">u</span><span class="m-char" style="--i:2;--l:0">i</span><span class="m-char" style="--i:3;--l:0">l</span><span class="m-char" style="--i:4;--l:0">d</span><span class="m-char" style="--i:5;--l:0">i</span><span class="m-char" style="--i:6;--l:0">n</span><span class="m-char" style="--i:7;--l:0">g</span><span class="m-char" style="--i:8;--l:0"> </span><span class="m-char" style="--i:9;--l:0">t</span><span class="m-char" style="--i:10;--l:0">o</span><span class="m-char" style="--i:11;--l:0">m</span><span class="m-char" style="--i:12;--l:0">o</span><span class="m-char" style="--i:13;--l:0">r</span><span class="m-char" style="--i:14;--l:0">r</span><span class="m-char" style="--i:15;--l:0">o</span><span class="m-char" style="--i:16;--l:0">w</span><span class="m-char" style="--i:17;--l:0">'</span><span class="m-char" style="--i:18;--l:0">s</span></span>
+              <span class="m-line"><span class="m-char" style="--i:0;--l:1">d</span><span class="m-char" style="--i:1;--l:1">i</span><span class="m-char" style="--i:2;--l:1">g</span><span class="m-char" style="--i:3;--l:1">i</span><span class="m-char" style="--i:4;--l:1">t</span><span class="m-char" style="--i:5;--l:1">a</span><span class="m-char" style="--i:6;--l:1">l</span><span class="m-char" style="--i:7;--l:1"> </span><span class="m-char" style="--i:8;--l:1">p</span><span class="m-char" style="--i:9;--l:1">r</span><span class="m-char" style="--i:10;--l:1">o</span><span class="m-char" style="--i:11;--l:1">d</span><span class="m-char" style="--i:12;--l:1">u</span><span class="m-char" style="--i:13;--l:1">c</span><span class="m-char" style="--i:14;--l:1">t</span><span class="m-char" style="--i:15;--l:1">s</span><span class="m-char" style="--i:16;--l:1">.</span></span>
+            </div>
+            <div class="m-note n2">
+              <span class="m-line"><span class="m-char" style="--i:0;--l:2">I</span><span class="m-char" style="--i:1;--l:2">n</span><span class="m-char" style="--i:2;--l:2">d</span><span class="m-char" style="--i:3;--l:2">e</span><span class="m-char" style="--i:4;--l:2">p</span><span class="m-char" style="--i:5;--l:2">e</span><span class="m-char" style="--i:6;--l:2">n</span><span class="m-char" style="--i:7;--l:2">d</span><span class="m-char" style="--i:8;--l:2">e</span><span class="m-char" style="--i:9;--l:2">n</span><span class="m-char" style="--i:10;--l:2">t</span><span class="m-char" style="--i:11;--l:2"> </span><span class="m-char" style="--i:12;--l:2">b</span><span class="m-char" style="--i:13;--l:2">y</span></span>
+              <span class="m-line"><span class="m-char" style="--i:0;--l:3">d</span><span class="m-char" style="--i:1;--l:3">e</span><span class="m-char" style="--i:2;--l:3">s</span><span class="m-char" style="--i:3;--l:3">i</span><span class="m-char" style="--i:4;--l:3">g</span><span class="m-char" style="--i:5;--l:3">n</span><span class="m-char" style="--i:6;--l:3"> </span><span class="m-char" style="--i:7;--l:3">&amp;</span><span class="m-char" style="--i:8;--l:3"> </span><span class="m-char" style="--i:9;--l:3">e</span><span class="m-char" style="--i:10;--l:3">n</span><span class="m-char" style="--i:11;--l:3">g</span><span class="m-char" style="--i:12;--l:3">i</span><span class="m-char" style="--i:13;--l:3">n</span><span class="m-char" style="--i:14;--l:3">e</span><span class="m-char" style="--i:15;--l:3">e</span><span class="m-char" style="--i:16;--l:3">r</span><span class="m-char" style="--i:17;--l:3">i</span><span class="m-char" style="--i:18;--l:3">n</span><span class="m-char" style="--i:19;--l:3">g</span><span class="m-char" style="--i:20;--l:3">.</span></span>
+            </div>
+            <div class="m-note n3">
+              <span class="m-line"><span class="m-char" style="--i:0;--l:4">C</span><span class="m-char" style="--i:1;--l:4">l</span><span class="m-char" style="--i:2;--l:4">a</span><span class="m-char" style="--i:3;--l:4">r</span><span class="m-char" style="--i:4;--l:4">i</span><span class="m-char" style="--i:5;--l:4">t</span><span class="m-char" style="--i:6;--l:4">y</span><span class="m-char" style="--i:7;--l:4"> </span><span class="m-char" style="--i:8;--l:4">f</span><span class="m-char" style="--i:9;--l:4">i</span><span class="m-char" style="--i:10;--l:4">r</span><span class="m-char" style="--i:11;--l:4">s</span><span class="m-char" style="--i:12;--l:4">t</span><span class="m-char" style="--i:13;--l:4">.</span></span>
+              <span class="m-line"><span class="m-char" style="--i:0;--l:5">D</span><span class="m-char" style="--i:1;--l:5">e</span><span class="m-char" style="--i:2;--l:5">l</span><span class="m-char" style="--i:3;--l:5">i</span><span class="m-char" style="--i:4;--l:5">g</span><span class="m-char" style="--i:5;--l:5">h</span><span class="m-char" style="--i:6;--l:5">t</span><span class="m-char" style="--i:7;--l:5"> </span><span class="m-char" style="--i:8;--l:5">s</span><span class="m-char" style="--i:9;--l:5">e</span><span class="m-char" style="--i:10;--l:5">c</span><span class="m-char" style="--i:11;--l:5">o</span><span class="m-char" style="--i:12;--l:5">n</span><span class="m-char" style="--i:13;--l:5">d</span><span class="m-char" style="--i:14;--l:5">.</span></span>
+            </div>
+            <div class="m-note n4">
+              <span class="m-line"><span class="m-char" style="--i:0;--l:6">S</span><span class="m-char" style="--i:1;--l:6">h</span><span class="m-char" style="--i:2;--l:6">i</span><span class="m-char" style="--i:3;--l:6">p</span><span class="m-char" style="--i:4;--l:6"> </span><span class="m-char" style="--i:5;--l:6">i</span><span class="m-char" style="--i:6;--l:6">n</span><span class="m-char" style="--i:7;--l:6"> </span><span class="m-char" style="--i:8;--l:6">s</span><span class="m-char" style="--i:9;--l:6">m</span><span class="m-char" style="--i:10;--l:6">a</span><span class="m-char" style="--i:11;--l:6">l</span><span class="m-char" style="--i:12;--l:6">l</span><span class="m-char" style="--i:13;--l:6"> </span><span class="m-char" style="--i:14;--l:6">l</span><span class="m-char" style="--i:15;--l:6">o</span><span class="m-char" style="--i:16;--l:6">o</span><span class="m-char" style="--i:17;--l:6">p</span><span class="m-char" style="--i:18;--l:6">s</span><span class="m-char" style="--i:19;--l:6">.</span></span>
+              <span class="m-line"><span class="m-char" style="--i:0;--l:7">A</span><span class="m-char" style="--i:1;--l:7">i</span><span class="m-char" style="--i:2;--l:7">m</span><span class="m-char" style="--i:3;--l:7"> </span><span class="m-char" style="--i:4;--l:7">f</span><span class="m-char" style="--i:5;--l:7">o</span><span class="m-char" style="--i:6;--l:7">r</span><span class="m-char" style="--i:7;--l:7"> </span><span class="m-char" style="--i:8;--l:7">l</span><span class="m-char" style="--i:9;--l:7">o</span><span class="m-char" style="--i:10;--l:7">n</span><span class="m-char" style="--i:11;--l:7">g</span><span class="m-char" style="--i:12;--l:7"> </span><span class="m-char" style="--i:13;--l:7">a</span><span class="m-char" style="--i:14;--l:7">r</span><span class="m-char" style="--i:15;--l:7">c</span><span class="m-char" style="--i:16;--l:7">s</span><span class="m-char" style="--i:17;--l:7">.</span></span>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- ============================== ABOUT ============================== -->
-    <section class="about" id="about">
-      <div class="container">
-        <header class="sec-head reveal">
-          <div class="sec-title-wrap">
-            <p class="sec-label"><span>03</span> 关于 / ABOUT</p>
-            <h2 class="sec-title">一个普通人，<br />和他的天气。</h2>
-            <p class="sec-sub"><em>hello, nice to meet you.</em></p>
-          </div>
-        </header>
+    <!-- ============================== CONTACT / FOOTER ============================== -->
+    <footer class="contact" id="contact" aria-label="Contact">
+      <div class="footer-glow pointer-glow" aria-hidden="true"></div>
+      <div class="footer-flares" aria-hidden="true">
+        <span class="flare" style="--s:54px;left:29%;top:29%;--dur:3.4s;--delay:-0.5s"><svg viewBox="0 0 100 100"><g class="glow"><path d="M50 0C52.5 33 66 47 100 50C66 53 52.5 67 50 100C47.5 67 34 53 0 50C34 47 47.5 33 50 0Z" fill="#fff"/></g></svg></span>
+        <span class="flare" style="--s:72px;left:46%;top:31%;--dur:4.0s;--delay:-1.3s"><svg viewBox="0 0 100 100"><g class="glow"><path d="M50 0C52.5 33 66 47 100 50C66 53 52.5 67 50 100C47.5 67 34 53 0 50C34 47 47.5 33 50 0Z" fill="#fff"/></g></svg></span>
+        <span class="flare" style="--s:46px;left:54%;top:24%;--dur:3.2s;--delay:-0.9s"><svg viewBox="0 0 100 100"><g class="glow"><path d="M50 0C52.5 33 66 47 100 50C66 53 52.5 67 50 100C47.5 67 34 53 0 50C34 47 47.5 33 50 0Z" fill="#fff"/></g></svg></span>
+        <span class="flare" style="--s:60px;left:64%;top:30%;--dur:3.8s;--delay:-2.1s"><svg viewBox="0 0 100 100"><g class="glow"><path d="M50 0C52.5 33 66 47 100 50C66 53 52.5 67 50 100C47.5 67 34 53 0 50C34 47 47.5 33 50 0Z" fill="#fff"/></g></svg></span>
+        <span class="flare" style="--s:40px;left:70%;top:24%;--dur:4.4s;--delay:-1.7s"><svg viewBox="0 0 100 100"><g class="glow"><path d="M50 0C52.5 33 66 47 100 50C66 53 52.5 67 50 100C47.5 67 34 53 0 50C34 47 47.5 33 50 0Z" fill="#fff"/></g></svg></span>
+        <span class="flare" style="--s:40px;left:38%;top:63%;--dur:3.6s;--delay:-2.8s"><svg viewBox="0 0 100 100"><g class="glow"><path d="M50 0C52.5 33 66 47 100 50C66 53 52.5 67 50 100C47.5 67 34 53 0 50C34 47 47.5 33 50 0Z" fill="#fff"/></g></svg></span>
+        <span class="flare" style="--s:56px;left:62%;top:65%;--dur:3.9s;--delay:-0.3s"><svg viewBox="0 0 100 100"><g class="glow"><path d="M50 0C52.5 33 66 47 100 50C66 53 52.5 67 50 100C47.5 67 34 53 0 50C34 47 47.5 33 50 0Z" fill="#fff"/></g></svg></span>
+        <span class="flare" style="--s:36px;left:48%;top:48%;--dur:4.2s;--delay:-1.1s"><svg viewBox="0 0 100 100"><g class="glow"><path d="M50 0C52.5 33 66 47 100 50C66 53 52.5 67 50 100C47.5 67 34 53 0 50C34 47 47.5 33 50 0Z" fill="#fff"/></g></svg></span>
+      </div>
 
-        <div class="about-grid">
-          <div class="profile-col">
-            <div class="profile-card reveal">
-              <div class="avatar-stamp" id="avatarStamp" aria-hidden="true">
-                <span id="avatarInitial">满</span>
-                <svg viewBox="0 0 160 160" fill="none">
-                  <defs><path id="avatarCircle" d="M80,80 m-62,0 a62,62 0 1,1 124,0 a62,62 0 1,1 -124,0"/></defs>
-                  <text><textPath href="#avatarCircle" startOffset="0%">XIAOMAN · SOLARLOG · ORDINARY DAYS · </textPath></text>
-                </svg>
-              </div>
-              <div class="profile-info">
-                <h3><span id="profileName">小满</span> <span class="profile-en" id="profileEn">XIAOMAN</span></h3>
-                <p class="profile-meta"><span id="profileCity">杭州</span> · 自 <span id="profileSince">2026</span> 年起记录</p>
-                <p class="profile-bio" id="profileBio">住在城市边缘的普通人。白天和代码打交道，傍晚散步，偶尔做饭。在这里收留一些容易被忘记的小事。</p>
-                <div class="profile-actions">
-                  <button class="text-link" id="editProfileBtn" type="button">编辑我的资料 <span>↗</span></button>
-                  <a class="text-link" id="profileMail" href="mailto:hello@example.com">给我写信 <span>↗</span></a>
-                </div>
-              </div>
-            </div>
+      <div class="stickers footer-stickers" aria-hidden="true">
+        <img class="stk" src="assets/sticker_img/s_01.png" alt="" style="--x:38%;--y:6%;--w:86px;--r:-8deg;--ld:.85;--dur:7.5s;--delay:-1s" />
+        <img class="stk hide-m" src="assets/sticker_img/s_02.png" alt="" style="--x:85%;--y:12%;--w:64px;--r:10deg;--ld:0;--dur:6.8s;--delay:-2s" />
+        <img class="stk hide-m" src="assets/sticker_img/s_10.png" alt="" style="--x:77%;--y:20%;--w:54px;--r:-8deg;--ld:0;--dur:7.2s;--delay:-0.6s" />
+        <img class="stk hide-m" src="assets/sticker_img/s_06.png" alt="" style="--x:93%;--y:33%;--w:62px;--r:6deg;--ld:0;--dur:8s;--delay:-2.6s" />
+        <img class="stk hide-m" src="assets/sticker_img/s_08.png" alt="" style="--x:88%;--y:40%;--w:64px;--r:8deg;--ld:0;--dur:6.6s;--delay:-1.4s" />
+        <img class="stk hide-m" src="assets/sticker_img/s_05.png" alt="" style="--x:84%;--y:56%;--w:56px;--r:8deg;--ld:0;--dur:7.7s;--delay:-3s" />
+        <img class="stk hide-m" src="assets/sticker_img/s_04.png" alt="" style="--x:79%;--y:60%;--w:56px;--r:-6deg;--ld:0;--dur:7s;--delay:-2.2s" />
+        <img class="stk hide-m" src="assets/sticker_img/s_11.png" alt="" style="--x:74%;--y:65%;--w:66px;--r:4deg;--ld:0;--dur:8.2s;--delay:-0.8s" />
+        <img class="stk hide-m" src="assets/sticker_img/s_07.png" alt="" style="--x:97%;--y:56%;--w:44px;--r:8deg;--ld:0;--dur:6.3s;--delay:-1.9s" />
+        <img class="stk hide-m" src="assets/sticker_img/s_12.png" alt="" style="--x:98%;--y:2%;--w:56px;--r:6deg;--ld:0;--dur:7.4s;--delay:-2.8s" />
+        <img class="stk" src="assets/sticker_img/s_07.png" alt="" style="--x:20%;--y:26%;--w:58px;--r:-5deg;--ld:.8;--dd:0;--dur:7s;--delay:-1.5s" />
+      </div>
 
-            <div class="now-card reveal">
-              <p class="mono-label">NOW / 最近在做的事</p>
-              <dl class="now-list" id="nowList"></dl>
-            </div>
-          </div>
-
-          <div class="notes-col">
-            <div class="notes-head reveal">
-              <div>
-                <h3 class="notes-title">留言墙</h3>
-                <p class="notes-sub">路过的话，留一句话再走。<span class="mono-label" id="notesHint">（只保存在你的浏览器里）</span></p>
-              </div>
-              <span class="notes-count" id="notesCount">4 张便签</span>
-            </div>
-            <form class="note-form reveal" id="noteForm" autocomplete="off">
-              <input type="text" id="noteName" name="name" maxlength="12" placeholder="怎么称呼你" aria-label="你的名字" />
-              <input type="text" id="noteText" name="text" maxlength="60" placeholder="写一句想说的话……" aria-label="留言内容" required />
-              <button class="btn btn-ink btn-sm" type="submit">贴上去</button>
-            </form>
-            <div class="notes-wall" id="notesWall" aria-live="polite"></div>
-            <div class="colophon reveal">
-              <p id="colophonText"><strong>COLOPHON</strong> 这个站叫「日长」，取自“日长如小年”。没有服务器，没有算法推荐；你写下的每一则日常，都只存在这台设备的浏览器里。记得偶尔导出备份。</p>
-              <div class="colophon-actions">
-                <button class="text-link" id="exportBtn" type="button">导出全部数据 <span>↓</span></button>
-                <label class="text-link" for="importInput">导入备份 <span>↑</span></label>
-                <input type="file" id="importInput" accept="application/json" hidden />
-              </div>
-            </div>
-          </div>
+      <div class="footer-title curl" aria-label="Let's create something extraordinary">
+        <div class="f-row">
+          <span class="f-let">Let’s</span>
+          <span class="f-create">Create</span>
+        </div>
+        <div class="f-row">
+          <span class="f-something">Something</span>
+        </div>
+        <div class="f-row">
+          <span class="f-extra">Extraordinary</span>
         </div>
       </div>
-    </section>
+
+      <div class="footer-bottom">
+        <div class="f-contact-left">
+          <a class="email-link nav-dotted" href="mailto:curiosity.wen@gmail.com">
+            <span>curiosity.wen@gmail.com</span><span class="email-suffix" id="emailSuffix">×2</span>
+          </a>
+          <span class="copyright">HAOQI (C) 2026</span>
+        </div>
+        <div class="f-social">
+          <a class="nav-dotted" href="https://twitter.com/wenhaoqi" target="_blank" rel="noopener noreferrer">Twitter/X</a>
+          <a class="nav-dotted" href="https://www.figma.com/@wenhaoqi" target="_blank" rel="noopener noreferrer">Figma</a>
+          <a class="nav-dotted" href="https://github.com/wenhaoqiasd" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </div>
+    </footer>
+
   </main>
 
-  <!-- ============================== FOOTER ============================== -->
-  <footer class="site-footer">
-    <div class="footer-orbit" aria-hidden="true">
-      <svg viewBox="0 0 140 140">
-        <defs><path id="footerCircle" d="M70,70 m-52,0 a52,52 0 1,1 104,0 a52,52 0 1,1 -104,0"/></defs>
-        <text><textPath href="#footerCircle" startOffset="0%">SEE YOU TOMORROW · 记得看天气 · SEE YOU TOMORROW · 记得看天气 · </textPath></text>
-        <circle cx="70" cy="70" r="20" fill="none" stroke="currentColor" stroke-width="1"/>
-        <path d="M56 70c4.6 0 4.6-4 9.2-4s4.6 4 9.2 4 4.6-4 9.2-4 4.6 4 6.4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-      </svg>
-    </div>
-    <div class="footer-big">
-      <p class="footer-line"><span>明天见，</span></p>
-      <p class="footer-line footer-line-2"><em>see you tomorrow.</em></p>
-    </div>
-    <div class="footer-bottom">
-      <span>© <span id="footerYear">2026</span> 日长 SOLARLOG · <span id="footerName">小满</span></span>
-      <span class="footer-mid">把平凡的日子，过成一种天气。</span>
-      <span>GMT+8 <span id="footerTime">--:--</span> · <span id="footerCity">杭州</span></span>
-    </div>
-  </footer>
-
-  <!-- ============================== COMPOSE MODAL ============================== -->
-  <div class="modal" id="composeModal" aria-hidden="true">
-    <div class="modal-backdrop" data-close="composeModal"></div>
-    <div class="sheet compose-sheet" role="dialog" aria-modal="true" aria-labelledby="composeTitle">
-      <header class="sheet-head">
-        <div>
-          <p class="mono-label">NEW ENTRY · 写一则</p>
-          <h2 id="composeTitle">今天发生了什么？</h2>
-        </div>
-        <button class="icon-btn sheet-close" type="button" data-close="composeModal" aria-label="关闭">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
-      </header>
-
-      <form class="compose-form" id="composeForm" autocomplete="off">
-        <div class="compose-fields">
-          <div class="upload-zone" id="dropzone" tabindex="0" role="button" aria-label="上传一张照片">
-            <input type="file" id="photoInput" accept="image/*" hidden />
-            <div class="upload-empty" id="uploadEmpty">
-              <span class="upload-ico" aria-hidden="true">
-                <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="9" width="36" height="30" rx="5"/><circle cx="17" cy="19" r="3.2"/><path d="M8 34l10.5-9 7.5 6.5 6-4.5L42 35"/></svg>
-              </span>
-              <p><strong>放一张照片在这里</strong>，或点击选择</p>
-              <p class="upload-hint">JPG / PNG / WebP · 会自动压缩并提取三种颜色 · 也可以只写文字</p>
-            </div>
-            <div class="upload-preview" id="uploadPreview" hidden>
-              <img id="uploadImg" alt="照片预览" />
-              <button class="upload-remove" id="uploadRemove" type="button" aria-label="移除照片">移除照片 ×</button>
-            </div>
-          </div>
-
-          <div class="field">
-            <label for="postTitle">标题 <span>（可以不填，我会替你起一个）</span></label>
-            <input type="text" id="postTitle" maxlength="40" placeholder="比如：傍晚六点的橘子汽水" />
-          </div>
-
-          <div class="field">
-            <label for="postBody">正文</label>
-            <textarea id="postBody" rows="5" maxlength="1200" placeholder="今天有什么值得记下来的？一个画面、一句话、一顿饭都可以。" required></textarea>
-          </div>
-
-          <div class="field">
-            <label>今天是什么天气 / 心情</label>
-            <div class="mood-picker mood-picker-form" id="composeMoods" role="group" aria-label="选择心情"></div>
-          </div>
-
-          <div class="field-row">
-            <div class="field">
-              <label for="postPlace">地点</label>
-              <input type="text" id="postPlace" maxlength="16" placeholder="家 / 河边 / 天桥" />
-            </div>
-            <div class="field">
-              <label for="postDate">时间</label>
-              <input type="datetime-local" id="postDate" />
-            </div>
-          </div>
-        </div>
-
-        <aside class="compose-side">
-          <p class="mono-label">LIVE PREVIEW · 它将来的样子</p>
-          <div class="preview-card" id="previewCard">
-            <div class="preview-media" id="previewMedia">
-              <img id="previewImg" alt="" hidden />
-              <div class="preview-sky" id="previewSky" aria-hidden="true"><span id="previewMoodCn">晴</span><em id="previewMoodEn">SUNNY</em></div>
-            </div>
-            <div class="preview-meta"><span id="previewDate">12.21 · 13:26</span><span id="previewMoodLabel">晴</span></div>
-            <h3 id="previewTitle">还没有标题</h3>
-            <p id="previewText">右边的文字会随着你的输入，慢慢长成一张卡片。</p>
-          </div>
-          <p class="compose-tip" id="composeTip">发布后会立刻出现在「日子」里，也会被算进本月的光谱。</p>
-          <div class="compose-actions">
-            <button class="btn btn-ghost" type="button" data-close="composeModal">先不写了</button>
-            <button class="btn btn-primary" type="submit" id="publishBtn">收进日子 <span>↗</span></button>
-          </div>
-        </aside>
-      </form>
-    </div>
-  </div>
-
-  <!-- ============================== DETAIL MODAL ============================== -->
-  <div class="modal" id="detailModal" aria-hidden="true">
-    <div class="modal-backdrop" data-close="detailModal"></div>
-    <div class="sheet reader-sheet" role="dialog" aria-modal="true" aria-label="日常详情">
-      <button class="icon-btn sheet-close reader-close" type="button" data-close="detailModal" aria-label="关闭">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
-      <div class="reader" id="detailContent"></div>
-    </div>
-  </div>
-
-  <!-- ============================== SETTINGS MODAL ============================== -->
-  <div class="modal" id="settingsModal" aria-hidden="true">
-    <div class="modal-backdrop" data-close="settingsModal"></div>
-    <div class="sheet settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
-      <header class="sheet-head">
-        <div>
-          <p class="mono-label">PROFILE · 关于我</p>
-          <h2 id="settingsTitle">把这里变成你的样子</h2>
-        </div>
-        <button class="icon-btn sheet-close" type="button" data-close="settingsModal" aria-label="关闭">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
-      </header>
-      <form class="settings-form" id="settingsForm" autocomplete="off">
-        <div class="field-row">
-          <div class="field"><label for="setName">名字</label><input id="setName" type="text" maxlength="12" required /></div>
-          <div class="field"><label for="setEn">英文名 / 拼音</label><input id="setEn" type="text" maxlength="16" /></div>
-        </div>
-        <div class="field-row">
-          <div class="field"><label for="setCity">所在城市</label><input id="setCity" type="text" maxlength="12" /></div>
-          <div class="field"><label for="setEmail">邮箱</label><input id="setEmail" type="email" maxlength="40" /></div>
-        </div>
-        <div class="field"><label for="setBio">简介</label><textarea id="setBio" rows="3" maxlength="140"></textarea></div>
-        <div class="field"><label for="setTagline">一句话签名</label><input id="setTagline" type="text" maxlength="40" /></div>
-        <div class="compose-actions">
-          <button class="btn btn-ghost" type="button" data-close="settingsModal">取消</button>
-          <button class="btn btn-primary" type="submit">保存资料</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ============================== OWNER LOGIN MODAL ============================== -->
-  <div class="modal" id="loginModal" aria-hidden="true">
-    <div class="modal-backdrop" data-close="loginModal"></div>
-    <div class="sheet login-sheet" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
-      <header class="sheet-head">
-        <div>
-          <p class="mono-label">OWNER · 站长入口</p>
-          <h2 id="loginTitle">只有写日常的人需要登录</h2>
-        </div>
-        <button class="icon-btn sheet-close" type="button" data-close="loginModal" aria-label="关闭">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
-      </header>
-      <p class="login-note">访客不用登录：直接读日子、留评论、贴便签、点喜欢就可以。这里只是给站长用来发布和删除内容的入口。</p>
-      <form class="login-form" id="loginForm" autocomplete="on">
-        <div class="field">
-          <label for="loginEmail">站长邮箱</label>
-          <input type="email" id="loginEmail" name="email" autocomplete="username" placeholder="you@example.com" required />
-        </div>
-        <div class="field">
-          <label for="loginPassword">密码</label>
-          <input type="password" id="loginPassword" name="password" autocomplete="current-password" placeholder="在 Supabase 创建站长账号时设置的密码" required />
-        </div>
-        <p class="login-error" id="loginError" role="alert" hidden></p>
-        <div class="compose-actions">
-          <button class="btn btn-ghost" type="button" data-close="loginModal">先不登录</button>
-          <button class="btn btn-primary" type="submit" id="loginSubmit">登录</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <div class="cursor" id="cursor" aria-hidden="true"><span class="cursor-label" id="cursorLabel"></span></div>
-
-  <script src="cloud-config.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/bundle.js"></script>
 </body>
 </html>

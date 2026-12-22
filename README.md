@@ -1,281 +1,213 @@
-# 日长 · SOLARLOG
+# HAOQI.DESIGN 学习复刻
 
-> 把平凡的日子，过成一种天气。
-> 一个把日常动态、照片与心情收进「天气」里的个人网站 / 轻博客。
+对 <https://haoqi.design/> 的本地学习型复刻：还原其视觉系统、滚动叙事、主题切换与 3D 首屏 / 页脚氛围，并附带一份完整的设计拆解报告。
 
-这是参考 <https://www.xiqianyangyi.com> 的「沉浸式个人世界」气质后，独立设计并实现的原创个人站：
-不复制参考站的视觉、文案与素材，只保留“有氛围、有互动、像一个人的小宇宙”的感觉，并把核心机制换成 **“心情 = 天气”**。
+> **v3 重点**：性能优化 + 贴纸系统重做。
+> · 贴纸恢复「以顶部凌乱无序掉落为主」：桌面约 14 张同时飘落（移动端约 6 张），随机大小 / 旋转 / 翻转 / 风向摆动；
+> · 点击 / 触摸迸发 4–10 张贴纸作为补充，连击会短暂提高环境贴纸量；
+> · 自创交互：鼠标靠近会推开贴纸，快速滚动会掀起一阵「贴纸阵风」；
+> · 贴纸改为 DOM 精灵 + GPU transform（不再用全屏 Canvas 重绘）；WebGL 在被不透明区块遮挡时停止渲染并隐藏画布；卷页不再使用 filter、改为缓存布局坐标；着色器按主题分支、限制 DPR 并支持自动降级。
 
-> 示例人物「小满」、简介、社交邮箱与 7 则示例日常都是占位内容，几分钟就能换成你自己的。
+> **仅用于个人设计 / 前端学习与版式参考，请勿商用、公开部署或二次分发。**
+> 原站的文案、作品图、贴纸、字体与 3D 模型版权归原作者 Haoqi Wen 所有；详见文末「资产来源与声明」。
 
 ---
 
-## 1. 怎么打开
+## 1. 快速打开
 
-**方式 A：直接双击 `index.html`**（零依赖，`file://` 下可运行；字体、图片、脚本全部本地化）
+**方式 A：直接打开（推荐，零依赖）**
+
+双击 `index.html`。所有脚本已打包为普通 `bundle.js`，3D 模型数据已内嵌，`file://` 下也能运行。
 
 **方式 B：本地静态服务器**
 
 ```bash
-cd richang
+cd haoqi-clone
 python -m http.server 8080
 # 打开 http://localhost:8080/
 ```
 
-没填云端配置时是**本地演示模式**：所有动态、资料、留言、主题都保存在**当前浏览器**的 `localStorage` 里，没有服务器、没有账号、没有推荐算法。
-
-填好 `cloud-config.js`（见第 6 节）后自动切换为**云端共享模式**：你发布的动态、照片、评论、便签和资料保存在 Supabase，**所有访客看到同一份内容，并且实时更新**；访客无需登录，写个昵称就能评论、点喜欢、贴便签；只有站长（你）需要登录才能发布 / 删除。
+> 需要支持 WebGL 的现代浏览器（Chrome / Edge / Safari / Firefox）。若 WebGL 不可用，页面会降级为静态浅色背景，其余内容仍可正常浏览。
 
 ---
 
-## 2. 它能做什么
+## 2. 页面与操作
 
-### 写一则日常（个人博客核心）
-
-- 右上角「写一则」或首屏「记下今天」打开写作面板：
-  - **照片**：点击 / 拖拽 / 直接 `Ctrl+V` 粘贴图片；自动压缩到最长边 1400px 的 JPG（约 100–250KB），并**从照片中提取三种主色**。也可以只写文字，系统会生成一张心情渐变封面。
-  - **标题**（可留空，自动起名）、**正文**、**心情 / 天气**、**地点**、**时间**。
-  - 右侧 **实时预览** 卡片，所见即所得。
-- 发布后立刻出现在「日子」流顶部，带 `NEW` 标记；同时更新 30 天情绪日历带、本月颜色光谱、首页统计与滚动字幕。
-- 支持**删除 / 隐藏**：打开任意一则 → 底部删除（示例内容只是隐藏，可在备份恢复后回来）。
-
-### 心情 = 天气（首屏「今日气象」）
-
-首屏右侧是一张会呼吸的天气卡，六种心情对应六种纯 Canvas 2D 场景：
-
-| 心情 | 天气 | 主色 | 场景 |
-| --- | --- | --- | --- |
-| 晴 SUNNY | 暖橙 | `#EF6A2E` | 旋转光芒、光晕太阳、飘动云朵、浮尘 |
-| 雾 MIST | 灰绿 | `#7E9089` | 淡日、流动雾带、层叠远山、孤鸟 |
-| 雨 RAIN | 雨云蓝 | `#4F7392` | 雨丝、水洼涟漪、暖色窗光与光斑 |
-| 风 WIND | 草叶绿 | `#6F8F5E` | 风的曲线、飘散的蒲公英种子、摇摆草丛 |
-| 暮 DUSK | 晚霞粉 | `#B4597E` | 低垂落日、云带、归鸟、远山剪影 |
-| 夜 NIGHT | 夜航靛 | `#5A63B8` | 星空、月牙、流星、山影、萤火虫 |
-
-- 点选心情：全站强调色、首屏光晕、手写波浪线、按钮、天气卡、滚动字幕、今日签**整体换季**（并记入本地）。
-- 鼠标在天气卡上移动：太阳 / 光斑 / 雾带随之偏移；**点击天气卡**：从点击处迸出一小簇星火。
-- 今日签：每个心情有专属的「宜 / 忌」，按日期确定，也可点「换一支签」抽一支新的。
-
-### 日子（动态流）
-
-- **30 天情绪日历带**：最近 30 天每天一个小方格，有动态的日子按当天照片取色上色；今天有描边；悬停显示日期与标题，点击直接翻到那一天。
-- **心情筛选**：全部 / 晴 / 雾 / 雨 / 风 / 暮 / 夜，带数量。
-- **编辑式不规则网格**：大卡（7 列）/ 中卡（5 列）/ 小卡（4 列）按内容自动流动；悬停图片缓慢放大、标题变强调色、右上角出现「读一读」圆章。
-- **拾光 · 随机一天**：从过去随机捡起一页，像从抽屉里翻到旧信。
-- **阅读页**：左侧大图 / 渐变封面，右侧正文、阅读时长、三种颜色色卡、「同一种天气的另一天」推荐、上一则 / 下一则；支持 `Esc` 关闭、`←` `→` 翻页。
-- **看更早的日子**：动态超过 8 则后出现，每次多展开 6 则。
-
-### 光谱（日子的颜色）
-
-- 每一则日常按时间排成一条竖直色带（三色取自照片），悬停会展开并浮出标题，点击进入阅读。
-- **本月底色**：自动统计当月出现最多的心情，给出这个月的底色、色名、色值与一句短评。
-- **心情统计**：六种天气的数量与比例条。
-
-### 关于 & 留言墙
-
-- **可编辑资料**：「编辑我的资料」修改名字、英文名、城市、邮箱、简介、签名；头像章自动取名字首字并生成环形文字。
-- **NOW 列表**：正在读 / 正在听 / 最近迷上 / 今年想去。
-- **留言墙**：路过的人可以留一句话，便签带随机倾斜与纸胶带，刷新后仍在（本地模式存本机；云端模式所有人共享）；站长可以「撕下」任意便签。
-- **导出 / 导入备份**：一键导出一个 JSON（资料、动态与图片、评论、喜欢、留言、心情、主题），换设备或清缓存前记得备份（云端模式内容已在云端，无需导入）。
-
-### 云端模式（共享 · 实时 · 访客免登录）
-
-开启后（右上角小锁图标变成金色 = 站长在线）：
-
-- **站长**：点右上角锁图标 → 输入 Supabase 里创建的邮箱 + 密码登录 → 可以「写一则」（照片自动上传到 Storage）、删除日常、删除任何评论、撕下任何便签、修改资料。登录状态保存在本机，换设备需要重新登录。
-- **访客**：什么都不用登录。打开任意一则日常即可在底部**发表评论**（任意昵称、最多 300 字）、点 **♡ 喜欢**；在留言墙贴便签。卡片与阅读页会显示评论数 / 喜欢数。
-- **实时同步**：基于 Supabase Realtime，你发布的新日常、访客的新评论 / 新喜欢 / 新便签会**出现在所有正在浏览的人屏幕上**，并伴随一条小提示（如“新的一则日常：…”，“某某 评论了《…》”）。
-- **断网兜底**：上次同步的内容缓存在本机 `richang:cloud-cache:v1`，云端暂时连不上时先展示缓存并提示；写操作会明确报错，不会假装成功。
-- **防滥用**：数据库层强制每条评论 / 便签 / 喜欢的长度上限；`reactions` 表对 `(post_id, visitor)` 唯一，同一位访客对同一则只能喜欢一次；只有 `admins` 表里的账号能写内容（由行级安全 RLS 强制执行，不是前端藏按钮）。浏览器的访客 ID 只用于“是否已喜欢”的本地判断。
-
-### HAOQI 联动皮肤（与 haoqi-clone 共用一套视觉语言）
-
-博客被嵌套进 haoqi-clone 后，追加了一段位于 `css/style.css` 末尾的 **HAOQI SKIN** 覆盖层（不改动原结构与脚本，可整段删除还原）：
-
-- **色板**：暖白点阵纸 `#FBFAF4` / 墨黑 `#0A0A0A` / **荧光青柠 `#C0FE04`**；夜读模式 `#0F1111`；`chroma` 光谱区改为 haoqi Manifesto 同款深蓝 `#071021` + 青紫极光晕 + 点阵；页脚 `#0F1111`，第二行大字换成青柠色 `SEE YOU TOMORROW.`。
-- **字体**：引入 TikTok Sans（`assets/fonts/TikTokSans.ttf`）替换原 Fraunces / 宋体，标题改为粗黑 grotesk；标签、导航英文小标、说明文字切换为 Departure Mono 像素等宽（`此刻 NOW / 日子 DAYS / 光谱 COLOR / 关于 ABOUT`）。
-- **交互语言**：导航变成胶囊，当前区块是青柠底黑字（随滚动切换）；主按钮墨黑胶囊 + 青柠加号，悬停变青柠；首屏「天气」改为青柠荧光高亮条；天气卡背后垫一张青柠色卡片；宜/忌印章、便签胶带、头像章、光标「读/写/拾/换」圆点统一青柠；卡片标题悬停出现青柠下划线；底色是 88px 点阵网格。
-- 顶部嵌套条（haoqi-clone `css/effects.css`）：`JOURNAL` 入口加青柠圆点提示、黑色条与 `BACK TO HAOQI` 胶囊统一为像素等宽字，iframe 底色同步为 `#FBFAF4`。
-
-### 其他细节
-
-- **白昼 / 夜读**：整站切换暖白 `#FBFAF4` 与深夜 `#0F1111`；`chroma` 与页脚始终是深色画廊，顶部导航经过时自动切换到深色模式（奶白字 + 青柠胶囊）。
-- **环境声**：纯 WebAudio 合成（无音频文件）—— 雨是带通噪声、风是低频噪声 + 慢 LFO、晴 / 暮是暖垫音；随当前心情改变音色。只在点击后启动。
-- **自定义光标**：桌面端圆形镜头跟随指针，悬停卡片显示「读」、写按钮显示「写」、随机按钮显示「拾」、心情按钮显示「换」；靠近深色画廊自动反色。
-- **响应式**：手机端单列英雄、2 列 / 4 列自适应网格、全屏菜单、底部弹层式写作面板；支持 `prefers-reduced-motion`。
-- **性能**：没有 WebGL；天气 Canvas 粒子 ≤ 90、DPR ≤ 1.5、离屏 / 切后台自动停画；示例照片压缩到 150–250KB；大量使用 `transform / opacity` 过渡。
-
----
-
-## 3. 和参考站的关系 & 我们的创新点
-
-参考站 <https://www.xiqianyangyi.com> 给人最深的印象不是某个版式，而是：**打开像进入一个私人小世界**——开场有仪式感、有会动的东西、有可以点的小彩蛋、有音乐和留言。我们保留了这种“世界感”，但做了完全不同的表达：
-
-| 维度 | 参考站 | 日长 SOLARLOG（本站） |
+| 页面 | 路径 | 说明 |
 | --- | --- | --- |
-| 气质 | 暗绿、电影感、粉丝向互动小站 | 暖白点阵纸、墨黑、荧光青柠的独立杂志 / 生活年鉴（与 haoqi-clone 同一套视觉语言） |
-| 核心隐喻 | 视频、相框、水波、留言与画板 | **心情 = 天气**；每一天是一种天气，全站随心情换季 |
-| 内容组织 | 活动、视频、音乐、画板等模块 | 个人博客：写日常 → 情绪日历 → 颜色光谱 → 关于 / 留言 |
-| 动态 | 欢迎视频、WebGL 过渡 | 六种会呼吸的天气场景、点击星火、旋转的太阳与日签 |
-| 独有机制 | — | 照片自动取三色 → 卡片 / 光谱 / 本月底色；30 天情绪日历带；今日签「宜 / 忌」；拾光随机回看；环境声随天气变化；可编辑资料 + 本地备份 |
+| 首页 | `index.html` | 首屏 3D Hello → Intro → 作品网格 → 800vh Manifesto → 页脚 |
+| 项目页 | `project.html?p=reunimos` | 6 个项目：`reunimos` / `inspire_mono` / `wasm_design_utils` / `adrive` / `shore_icon` / `teambition` |
 
-**一句话创新点：大多数博客用「分类 / 标签」组织内容，日长用「天气」和「颜色」来组织日子。**
+**可交互项：**
+
+- **Work / Contact**：平滑滚动到作品区 / 页脚；Logo 与右下角地球回到顶部。
+- **THEME[A]**：循环 `System → Light → Dark`，标签变为 `THEME[A] / [L] / [D]`；天空、3D 材质、贴纸、灰阶、辅助线同步切换，并写入 `localStorage`。
+- **SOUND[ ]**：开启 / 暂停由 WebAudio 合成的环境垫音（五声部 + 偶发高音铃，不使用原站 `bgm.mp3`）。
+- **作品卡片**：悬停交叉淡入第二张图；站内项目进入 `project.html`，站外项目在新标签打开原链接；卡片随滚动以「卷页」形式展开。
+- **贴纸雨（主要）**：12 张图（`s_01–s_12`）从顶部持续、无序地掉落；随机 x / 初始高度 / 大小 / 旋转 / 翻转 / 下落速度 / 风向摆动，跳出边界会水平回绕。
+- **点击 / 触摸（补充）**：在点击点迸发 `4–10` 张贴纸（1.1 秒内连击累积，最多 +6 张）；连击同时把环境贴纸目标数从 14 短暂提高到最多 20。实测连点 4 次后约 36 张（14 常驻 + 22 迸发），停手后回落。
+- **自创交互**：① 鼠标 / 触摸靠近贴纸时会把它们推开并带起旋转；② 快速滚动会产生「阵风」，让贴纸横向漂移、加速落下。
+- **鼠标 / 触摸位置标块**：荧光青柠小方块 + 扩散圆环实时跟随指针；悬停可点元素时圆环放大，点击时脉冲。
+- **光束与流光**：Hero / Footer 的太阳与光束随指针移动；玻璃 Hello / HELLO 的表面有流动的色带、虹彩与跟随鼠标的高光；页脚 / 首屏叠加指针位置的柔光晕。
+- **Manifesto**：在 800vh 区域滚动，依次经历 `Innovate with purpose` → `Innovate with a human touch` → 四段批注 + 黄色手绘圈 → `Future-first always`；放射线呈无限向外加速的隧道（250 条线 + 12 圈透视环 + 90 个光点），文字持续呼吸放大。
+- **指针坐标**：底部中间实时显示 `XXXX X XXXX Y`；左下角显示 GMT+8 时间。
+- **移动端**：右上角汉堡按钮打开全屏菜单。
+- **项目页**：代码块支持 COPY；顶部导航返回首页对应区块；主题 / 时间 / 坐标同样可用。
 
 ---
 
-## 4. 目录结构
+## 3. 目录结构
 
 ```
-richang/
-├── index.html                  # 单页站点（此刻 / 日子 / 光谱 / 关于 / 页脚 / 四个弹层）
-├── cloud-config.js             # ★ 云端配置（普通脚本；填 Supabase URL + anon key 即启用云端模式）
-├── css/style.css               # 全部样式：tokens、版式、组件、动效、响应式
-├── js/app.js                   # 打包后的脚本（IIFE，含 supabase-js，可直接 file:// 运行）
-├── src/
-│   ├── data.js                 # ★ 你的资料、6 种心情、示例动态、示例留言
-│   ├── weather.js              # 6 种 Canvas 天气场景
-│   ├── audio.js                # WebAudio 合成环境声
-│   ├── cloud.js                # Supabase 适配层（读取 / 登录 / 上传 / 实时订阅 / 删除）
-│   └── main.js                 # 状态、渲染、写作、阅读、评论、留言、备份、光标
-├── supabase/schema.sql         # ★ Supabase 一次性初始化：建表 + RLS + Realtime + Storage 桶
+haoqi-clone/
+├── index.html                  # 首页
+├── project.html                # 项目文章模板（?p=key）
+├── css/
+│   ├── style.css               # 设计 tokens、布局、组件、动效、响应式
+│   ├── effects.css             # v3：DOM 贴纸层、指针标块 / 光晕、卷页、Manifesto 呼吸
+│   └── project.css             # 项目页排版、代码块
+├── js/
+│   ├── bundle.js               # 首页脚本（Three.js 场景 + 页面逻辑，已打包）
+│   └── project.js              # 项目页数据 + 渲染（已打包）
+├── src/                        # 源码（修改后运行 tools/build_site.js 重新打包）
+│   ├── app.js                  # 加载、主题、声音、滚动分区、Manifesto、主循环
+│   ├── scene.js                # Three.js：光束天空、虹彩玻璃 Hello / HELLO、3D 光标
+│   ├── fx.js                   # v3：DOM 贴纸雨 / 爆发 / 悬停推开 / 滚动阵风、标块、卷页、隧道射线
+│   ├── fx_v3.js                # fx.js 的同内容备份
+│   ├── scene_v2.js             # scene.js 的同内容备份
+│   ├── project.js              # 项目数据与文章渲染
+│   └── modelData.js            # 自动生成：内嵌 glTF / GLB 数据
 ├── assets/
-│   ├── fonts/                  # TikTok Sans（粗黑）/ Fraunces / Geist Mono / Departure Mono
-│   ├── photos/                 # 7 张 AI 生成的原创示例照片（压缩后共 ~1.4MB）
-│   └── favicon.svg
-├── docs/screenshots/           # 桌面 / 移动端效果截图
+│   ├── fonts/                  # TikTokSans.ttf / GeistMono.ttf / DepartureMono-Regular.otf
+│   ├── work/                   # 19 张作品图（含悬停图）
+│   ├── sticker_img/            # 12 张贴纸
+│   ├── models/                 # hello.gltf / cnt.gltf / cursor.glb（同时已内嵌进 bundle）
+│   └── icon.svg
+├── docs/
+│   ├── 设计拆解报告.md          # ★ 设计系统、布局、动效、3D、学习要点
+│   ├── design-tokens.json      # 颜色 / 字体 / 尺寸 / 动效 / 3D 参数
+│   ├── reference/              # 原站关键截图（对照学习用）
+│   └── screenshots/            # 复刻版截图
 └── README.md
 ```
 
+工作区上一级的 `tools/` 保存了分析 / 截图 / 打包脚本（`build_site.js`、`build_models.js`、`test_final.js` 等），`study/` 保存了抓取到的原始 CSS / JS / 页面 / 截图，便于继续研究。
+
 ---
 
-## 5. 换成你自己的站（3 种方式）
+## 4. 实现要点
 
-1. **站内改**：点「编辑我的资料」修改名字 / 简介 / 城市 / 邮箱 / 签名，立即生效并保存在本地。
-2. **改示例内容**：编辑 `src/data.js`
-   - `DEFAULT_PROFILE`：名字、英文名、城市、简介、签名、邮箱、`now` 列表；
-   - `SAMPLE_POSTS`：示例动态（标题、正文、日期、心情、地点、图片路径、三种颜色、卡片尺寸 `lg / md / sm`）；
-   - 图片放到 `assets/photos/`，在 `SAMPLE_POSTS` 里改 `img` 路径即可；`colors` 可手动挑三色，上传的新照片会自动取色。
-3. **改主题色**：`MOODS` 里每个心情的 `accent / soft / sky`（首屏选中它时整站会跟着换色）；或直接改 `css/style.css` 顶部的 `:root` 变量。
+- **无框架、无运行时依赖**：最终产物是纯 HTML + CSS + 两个 IIFE 脚本，可离线打开。
+- **3D 场景**：Hello / HELLO 改为自写 `ShaderMaterial`（GLSL）：蓝白竖向渐变 + 五色虹彩环（azure / cyan / violet / pink / mint）+ 流动焦散光带 + 指针驱动高光 + Fresnel 边缘；天空 shader 增加随指针移动的太阳、god rays、斜向暖光束与夜间极光带；`hello.gltf` / `cnt.gltf` / `cursor.glb` 通过 `GLTFLoader.parse` 解析内嵌数据，避免 `file://` 下的 fetch 限制。
+- **贴纸系统**：`#stickerLayer` DOM 精灵（z-index 24，`contain: strict`，最多 42 个 `<img>`），仅改 `transform: translate3d / rotate / scale`；对象池复用，掉出底部后重新从顶部随机位置投放。
+- **指针标块与光晕**：`.cursor-mark` 荧光方块 + 圆环；`.hero-glow /.footer-glow` 为固定静态径向渐变贴图，仅通过 `translate3d` 跟随，避免全屏渐变重绘。
+- **卷页**：`initCurl()` 启动时缓存每个元素相对文档的 top（`offsetTop` 链），滚动时只做减法与缓动，`--p` 量化到 1/250 后才写 DOM；CSS 用 `perspective + rotateX(-46°→0) + translateY + scale + opacity`，不再使用 `filter: brightness`。
+- **Manifesto 放射线**：`createZoomRays()`，150 条线 + 8 圈透视环 + 46 个光点，径向映射 `u^2.1` 持续加速；无 `shadowBlur`，Canvas DPR 上限 1.25；进入低性能模式后自动降到 30fps、只画近层线与环。
+- **性能策略**：① 主循环只在 Hero / Footer 可见时更新 WebGL，其余区块把 `#gl` 设为 `display:none`；② 天空 shader 按 `uDark` 分支，只计算当前主题；fbm 4 层；③ WebGL DPR 上限 1.25（移动 1.0），连续掉帧时按 0.78 → 0.58 → 0.42 → 0.32 逐级降分辨率并加上 `low-power` 类（关闭静态贴纸 / 星芒 / 文字呼吸动画、减少环境贴纸数量）；④ 加载进度 rAF 完成后立即停止；⑤ 移除所有 `drop-shadow` / `mix-blend-mode` / 大字模糊 `text-shadow`。
+- **滚动分区**：`body[data-zone="hero|paper|manifesto|footer"]` 驱动导航颜色与辅助线 / 点阵颜色；Manifesto 用 `Math.floor((scrollY - top) / vh)` 映射 8 个分镜。
+- **可访问性 / 降级**：`prefers-reduced-motion` 下关闭逐字、描边、浮动等动画并显示最终状态；WebGL 初始化失败不会阻塞页面；加载器 6.5s 安全兜底。
+- **性能**：DPR 上限 1.75；3D 仅在 Hero / Footer 可见时显示对应模型；非可见区域不绘制放射线。
 
-修改 `src/` 或 `js` 源码后，在工作区根目录运行：
+---
+
+## 5. 重新构建（可选）
+
+只有修改 `src/` 后才需要：
 
 ```bash
-node tools/build_richang.js     # 重新打包 richang/js/app.js
+# 在项目根目录（haoqi-clone 的上一级）
+node tools/build_models.js   # 如替换了模型，重新生成 src/modelData.js
+node tools/build_site.js     # 重新打包 js/bundle.js 与 js/project.js
 ```
 
-> 重新打包需要 `tools/node_modules` 里的 `esbuild`（已安装）。仅改资料 / 图片不需要重新打包，刷新即可。
-> 清空浏览器站点数据（或点「导入备份」）即可重置为初始示例状态。
+依赖位于 `tools/node_modules`（`three@0.160.0`、`esbuild`、`playwright-core` 用于本地测试）。
 
 ---
 
-## 6. 开启云端（Supabase 免费版，约 10 分钟）
+## 6. 与原站的差异（诚实说明）
 
-GitHub Pages 只负责托管静态文件，本身不能保存评论。要“你更新一次，所有访客实时看到 + 访客免登录评论”，需要一个后端。这里用 **Supabase 免费层**（Postgres 数据库 + Storage 存照片 + Auth 站长登录 + Realtime 实时推送），**不需要自己买服务器**，也不绑信用卡。
+**已还原：**
 
-### 第 1 步：建项目
+- 5 个区块的版式、字号、间距、12 列网格与辅助线 / 点阵系统
+- 10 张作品卡的网格位置、比例、角标、标题 / 年份 / 类型标记、悬停换图
+- Light / Dark 两套主题与完整 token（含 `THEME[A]/[L]/[D]` 循环）
+- 3D 玻璃 Hello、3D 光标、页脚 3D HELLO、程序化天空、镜头星芒、贴纸分布
+- 手绘「hi」描边、首屏逐行揭示、Manifesto 4 个分镜 + 字符渐显 + 黄圈 + 放射线 + 能量变化
+- 页脚大字排版、邮箱动态后缀、版权行、社交链接
+- 6 个项目页的文章排版与代码块 COPY
+- 移动端布局与全屏菜单
 
-1. 打开 <https://supabase.com> → Start your project → 用 GitHub 登录 → **New project**。
-2. 名称随意（如 `solarlog`），Database Password 记下来（平时用不到），Region 选 **Southeast Asia (Singapore)**。等 1–2 分钟项目就绪。
+**v2 已补强的体验：**
 
-### 第 2 步：执行初始化 SQL
+- 首屏 / 页脚「光束照射 + 流光溢彩 + 随鼠标变化」：天空 god rays / 极光带、玻璃流动色带与虹彩、指针高光、指针柔光晕
+- 贴纸：静态贴纸在 Light / Dark 都清晰可见；顶部持续凌乱掉落为主，点击 / 触摸只迸发少量（4–10 张）；悬停推开与滚动阵风为复刻自创交互
+- 指针 / 触摸位置标块：荧光方块 + 圆环 + 点击脉冲
+- 滚动「卷页」：Intro、作品卡、页脚标题从屏幕外翻起并逐渐贴合
+- Manifesto 无限放大 / 增多的放射隧道 + 文字呼吸放大
 
-左侧 **SQL Editor → New query** → 把 [`supabase/schema.sql`](supabase/schema.sql) 全文粘进去 → **Run**，看到 Success 即可（脚本可重复执行）。
+**仍未还原 / 做了近似：**
 
-它会一次性建好：`posts`（日常）/ `comments` / `notes` / `reactions` / `site_profile` / `admins` 六张表、全部 RLS 策略、把 5 张表加入 Realtime 发布、创建公开读的 `photos` 存储桶（5MB 上限）与上传策略。
-
-### 第 3 步：创建站长账号并加入 `admins`
-
-1. **Authentication → Sign In / Providers**（旧版叫 Settings）→ 关掉 **Allow new users to sign up**（不开放陌生人注册）。
-2. **Authentication → Users → Add user → Create new user**：填你的邮箱和密码，勾选 **Auto Confirm User**。
-3. 回 SQL Editor 执行（邮箱换成你自己的）：
-
-```sql
-insert into public.admins (user_id)
-select id from auth.users where email = 'you@example.com'
-on conflict do nothing;
-```
-
-`select * from public.admins;` 能看到一行就对了。
-
-### 第 4 步：填配置（只改一个文件）
-
-**Project Settings → API** 复制 **Project URL** 和 **anon public key**，填进 `cloud-config.js`：
-
-```js
-window.SOLARLOG_CLOUD = {
-  url: 'https://xxxxxxxxxxxx.supabase.co',
-  anonKey: 'eyJhbGciOiJIUzI1NiIs...',
-};
-```
-
-- 保存后刷新页面即生效，**不需要重新打包**（它是独立于 `js/app.js` 的普通脚本）。
-- 嵌套版 `haoqi-clone/journal/` 需要同一份文件：改完 `richang/cloud-config.js` 后运行 `node tools/sync_journal.js`，或直接改 `haoqi-clone/journal/cloud-config.js`。
-- **千万不要**把 `service_role` key 填进来，也不要提交到仓库。
-
-### 第 5 步：验证
-
-刷新页面 → 出现“已连接 · 新日常与评论会实时出现” → 点右上角小锁 → 登录 → 写一则带图日常。再用无痕窗口（或手机）打开同一地址：不登录也应看到这则日常，并能评论 / 喜欢 / 贴便签；两边的内容与提示都是实时出现的。
-
-### 权限与安全边界（都在数据库里强制，不靠前端隐藏按钮）
-
-| 谁 | 能做什么 |
-| --- | --- |
-| 任何人（`anon`，未登录访客） | 读 5 张表；发表评论、贴便签、点喜欢（只能插入）；读 `photos` 桶 |
-| 已登录但不在 `admins` 里 | 与访客相同（前端登录后会被 `is_owner()` 拒绝并自动退出） |
-| 站长（`admins` 里的账号） | 发布 / 删除日常、上传 / 覆盖 / 删除照片、删除任意评论与便签、修改资料 |
-
-- 站长身份由 `public.is_owner()`（`security definer` 函数）判断，`admins` 表本身对前端不可读。
-- 长度限制（评论 ≤ 1000、便签 ≤ 300、正文 ≤ 2000 等）是数据库 `check` 约束；`reactions` 有 `unique(post_id, visitor)`，同一位访客对同一则只能喜欢一次。
-- 访客评论 / 便签没有“自行删除”的设计（避免别人冒名删帖）；垃圾信息由站长在阅读页 / 留言墙逐条删除，或在 Supabase Table Editor 里清理。
-- 免费层额度（2026 年）：数据库 500MB、Storage 1GB、月流量 5GB、Realtime 同时在线 200 人——个人博客绰绰有余；长期无人访问时项目可能被暂停，去 Dashboard 点一下 Restore 即可。
+- 原站自研 GLSL 折射玻璃（FBO 折射、色散、实时环境采样）→ 复刻为自写虹彩着色器（渐变 + 流动色带 + 指针高光 + Fresnel），不是真实折射
+- 作品图原为 WebGL 纹理平面（带视差与缩放）→ 复刻为双 `<img>` 交叉淡入
+- 原站 3D 贴纸粒子为实例化网格 → 复刻为 Canvas 2D 贴纸层（同样支持顶部飘落、点击爆发、连击加速）
+- 路由 / 主题切换的 4px 点阵像素过渡 → 未实现
+- 受密码保护的隐藏项目（`/2026`）→ 未包含
+- 和风天气实时温度 → 固定显示 `2°C`
+- 原站 `bgm.mp3` → 替换为 WebAudio 合成的环境音
+- 项目页正文为**摘要改写**（非原文全文），图片仅保留主图；原站部分项目页含更多截图、视频与外链
+- 原站 `hello.gltf` 在首屏的初始旋转为 `240° → 90°`；复刻为了让字形正对镜头，改为 `0° → 50°`（否则模型会侧对 / 背对镜头）
 
 ---
 
-## 7. 部署到 GitHub Pages（当前线上：`haoqi-clone/` 作为根目录）
+## 7. 资产来源与声明
 
-**当前线上地址：<https://jacksonw1127.github.io/solarlog/>** —— 仓库 `JacksonW1127/solarlog` 的 `main` 根目录是 **`haoqi-clone/`**（内含 `journal/` 嵌套副本）：
+本项目是一个**个人学习用途的本地复刻**，不用于任何商业场景，也不代表原作者。
 
-- 打开域名 → **先进入 haoqi-clone**（3D Hello、光束、贴纸雨、卷页、Manifesto…）；
-- 点顶部导航 **JOURNAL**（移动端菜单里的 Journal）→ 博客从下方滑入覆盖整屏（iframe），顶部条可 `BACK TO HAOQI` 或按 `Esc` 返回；
-- 博客已套用上面的 HAOQI 联动皮肤；云端配置在 `journal/cloud-config.js`，线上已联通 Supabase。
+| 资产 | 来源 | 说明 |
+| --- | --- | --- |
+| 文案、作品图（`assets/work/*`）、贴纸（`assets/sticker_img/*`）、3D 模型（`assets/models/*`）、`icon.svg` | 抓取自 <https://haoqi.design/> 公开资源 | 版权归原作者 Haoqi Wen 所有；仅作本地学习对照，请勿二次分发 |
+| `TikTokSans.ttf`、`GeistMono[wght].ttf`、`DepartureMono-Regular.otf` | 原站公开字体文件 | 均为开源字体（SIL Open Font License），使用时请遵循各自许可证 |
+| 复刻代码（`src/`、`css/`、打包脚本） | 本项目原创实现 | 可自由用于学习；不得用于复制原站并公开商用 |
+| `docs/reference/*` | 原站运行截图 | 仅作设计分析对照 |
+| `docs/设计拆解报告.md`、`design-tokens.json` | 基于原站公开 CSS / JS / 页面观察整理 | 数据为学习记录，可能与原站后续版本存在差异 |
 
-**重新部署 / 迁移到别的账号：**
-
-1. 在 GitHub 新建一个**空仓库**（不要勾选 README / .gitignore）。
-2. 本地推送（用户名 / 仓库名换成你的）：
-
-```bash
-cd haoqi-clone
-git remote add origin https://github.com/<你的用户名>/<仓库名>.git
-git push -u origin main
-```
-
-3. 打开仓库 **Settings → Pages → Build and deployment → Source**，选 **GitHub Actions**。工作流 `.github/workflows/pages.yml` 会先 `node --check` 校验脚本，再把整个目录上传发布。
-4. 等 Actions 的 “Deploy static site to GitHub Pages” 跑完，访问 `https://<用户名>.github.io/<仓库名>/`（仓库名若为 `<用户名>.github.io`，地址就是 `https://<用户名>.github.io/`）。
-
-**只想单独部署纯博客？** 把 `richang/` 当作仓库根目录（同样带 `.github/workflows/pages.yml`），`git push` 后开启 Pages 即可；`cloud-config.js` 需位于仓库根。
-
-> ⚠️ 版权提醒：`haoqi-clone/` 是对 haoqi.design 的学习型复刻，`assets/` 中的作品图、贴纸、模型与文案来自原站。当前仓库是公开的（GitHub 免费账号的 Pages 需要公开仓库）；若要长期公开运营，建议把复刻素材替换为自有内容，或改用私有仓库 + Cloudflare Pages / Vercel 免费层（输出目录填 `.`，`cloud-config.js` 照样生效）。
-
-### 部署后怎么更新
-
-- **发新日常 / 删评论 / 改资料**：不用碰 GitHub。打开线上站点 → 右上角锁 → 登录 → 发布，访客实时可见。
-- **改云端配置 / 示例文案（`cloud-config.js`、`src/data.js` 以外的静态文件）**：直接在 GitHub 网页打开对应文件 → 编辑 → Commit，Actions 自动重新部署。
-- **改了 `richang/src/*.js`**：本地运行 `node tools/build_richang.js && node tools/sync_journal.js`，再提交并推送。
-- **绑定自己的域名**：Settings → Pages → Custom domain；按提示在域名服务商加一条 CNAME。
+如果你是本项目的权利人并希望移除相关内容，请删除对应文件即可；公开传播前请务必替换为自有文案、图片与 3D 资产。
 
 ---
 
-## 8. 数据说明与限额
+## 8. 建议的阅读顺序
 
-- **本地演示模式**（未填 `cloud-config.js`）：所有内容保存在 `localStorage`（`richang:posts:v1`、`richang:profile:v1`、`richang:notes:v1`、`richang:comments:v1`、`richang:reactions:v1`、`richang:mood:v1`、`richang:mode:v1`、`richang:hidden:v1`），约 5MB，每张照片压缩后 100–250KB；换设备 / 清缓存会丢失，请用「导出全部数据」备份。
-- **云端模式**：内容在 Supabase；本机只保存站长登录态（`richang:auth:v1`）、访客 ID、昵称与上次同步缓存（`richang:cloud-cache:v1`）。导出仍可用，但导入备份在云端模式下会提示“不需要”（避免误覆盖线上数据）。
-- 环境声需要一次用户点击后才能播放（浏览器自动播放策略）；不点完全静音。
+1. 先打开 `index.html` 滚一遍，切换 Light / Dark 主题，感受节奏；
+2. 读 `docs/设计拆解报告.md` 的「视觉系统」与「逐段拆解」；
+3. 打开 `docs/design-tokens.json`，对照 `css/style.css` 顶部的 `:root` 与 `html.dark`；
+4. 想改 3D：看 `src/scene.js`（天空 shader、`GLASS_FRAG`、`createStage`）；
+5. 想改交互：看 `src/fx.js`（贴纸雨 / 点击爆发、指针标块、卷页、`createZoomRays`）与 `src/app.js`（`setManifestoStage`、`onScrollFrame`）；
+6. 对照 `docs/reference/` 与 `docs/screenshots/` 看还原度与取舍。
+
+
+## 嵌套的个人博客：日长 SOLARLOG
+
+首页导航新增 `JOURNAL`（移动端菜单同步新增 `Journal`）。点击后，个人博客会以全屏层从下方滑入、嵌套在原站内部打开；关闭后原站状态保持不变。原站的所有样式、3D 场景、贴纸雨、点击爆发、指针标块、卷页、Manifesto 放射隧道与主题切换均未改动。
+
+- 嵌套层：`index.html` 末尾的 `#journalLayer`（含顶部条与 `iframe`），内容来自 `journal/index.html`，首次打开/悬停时才加载。
+- 打开时：关闭移动端菜单、锁定页面滚动、暂停主渲染循环与贴纸层、隐藏指针标块；`Esc` 或 `BACK TO HAOQI` 关闭后恢复。
+- 同步来源：`journal/` 是 `richang/` 的副本。改完 `richang/` 后运行 `node tools/sync_journal.js` 即可同步。
+- 可直接打开 `journal/index.html` 单独浏览博客。
 
 ---
 
-## 9. 资产与版权
+## 9. 个人博客 `journal/` 的云端模式与部署
 
-- **示例照片**：7 张均由 AI 生成的原创图片（暖调胶片日常），可自由替换为你的生活照。
-- **字体**：TikTok Sans（同样取自原站公开的 OFL 字体，用于 HAOQI 联动皮肤）、Fraunces、Geist Mono、Departure Mono，均为 SIL Open Font License 开源字体，已本地化。
-- **文案与代码**：本站示例文案与实现为原创；参考站仅作气质与交互思路参考，未使用其任何图片、视频、文案或代码。
+`journal/` 是工作区 `richang/`（日长 SOLARLOG）的同步副本，支持两种数据模式：
+
+- **本地演示模式**：不配置则所有动态 / 评论 / 留言只存在当前浏览器（localStorage）。
+- **云端共享 + 实时模式**：在 `journal/cloud-config.js`（普通脚本，不需要重新打包）填入 Supabase 的 Project URL 与 anon key；并先在 Supabase SQL Editor 执行一次 `journal/supabase/schema.sql`（建表、RLS、Realtime 发布、`photos` 存储桶、站长权限）。之后你在线上登录站长（右上角小锁）发布的新日常、照片，访客不用登录发表的评论 / 喜欢 / 便签都会**实时**出现在所有人的页面上（Supabase Realtime）。完整步骤、权限边界与限额见 `journal/README.md` 第 6 节。
+
+### 部署到 GitHub Pages（当前线上）
+
+**线上地址：<https://jacksonw1127.github.io/solarlog/>** —— 仓库 `JacksonW1127/solarlog` 的 `main` 根目录就是本目录（含 `journal/`）。打开先进入本站首屏，点 **JOURNAL** 才滑入博客；`journal/` 已套用与本站一致的 HAOQI 皮肤（暖白点阵纸 + 墨黑 + 荧光青柠 + TikTok Sans / Departure Mono，详见 `journal/README.md`），实时云端已接通。
+
+- 工作流 `.github/workflows/pages.yml`：push `main` 自动 `node --check` 校验并整目录发布；仓库 Settings → Pages → Source 选 **GitHub Actions**。
+- 迁移 / 重新部署：GitHub 新建空仓库 → `cd haoqi-clone && git remote add origin https://github.com/<用户名>/<仓库名>.git && git push -u origin main` → 开启 Pages。
+- 上线后的内容更新（发日常、删评论等）都在站内完成，不需要重新部署；改了 `richang/`（博客部分）需在工作区根目录运行 `node tools/build_richang.js && node tools/sync_journal.js` 再提交本目录；改了本站 `src/` 或 `css/` 运行 `node tools/build_site.js`。
+- ⚠️ **版权提醒**：本目录含 haoqi.design 复刻素材，仅限学习。当前仓库为公开状态（免费账号 Pages 需公开仓库）；若要长期公开运营，建议把 `assets/` 中的作品图 / 贴纸 / 模型 / 文案替换为自有素材，或改用私有仓库 + Cloudflare Pages / Vercel（输出目录填 `.`）。

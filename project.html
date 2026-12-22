@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Project — HAOQI©2026 Study</title>
+  <meta name="description" content="Project notes — study recreation of haoqi.design" />
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/project.css" />
+</head>
+<body data-zone="paper" class="loaded">
+
+  <div class="grid-overlay" id="gridOverlay" aria-hidden="true"></div>
+
+  <header class="site-header" id="siteHeader">
+    <div class="header-top">
+      <a class="logo nav-dotted" href="index.html" aria-label="haoqi.design — home">
+        <span>haoqi</span><span>.design</span>
+      </a>
+      <nav class="nav-desktop" aria-label="Primary">
+        <a class="nav-btn" href="index.html#selected-work"><span>Work</span></a>
+        <a class="nav-btn" href="index.html#contact"><span>Contact</span></a>
+        <button type="button" class="nav-btn" id="themeBtn" aria-label="Theme: system"><span id="themeLabel">THEME[A]</span></button>
+        <button type="button" class="nav-btn" id="soundBtn" aria-label="Sound off" aria-pressed="false"><span id="soundLabel">SOUND[ ]</span></button>
+      </nav>
+      <button type="button" class="menu-toggle" id="menuToggle" aria-label="Open menu" aria-expanded="false">
+        <span></span><span></span>
+      </button>
+    </div>
+    <div class="header-bottom">
+      <span class="time-label">
+        <span class="time-desktop" id="timeDesktop">GMT+8 CN --:-- 2°C</span>
+        <span class="time-mobile" id="timeMobile">--:--</span>
+      </span>
+      <button type="button" class="coords" id="coords" aria-label="Pointer coordinates">0001 X 0001 Y</button>
+      <a class="globe" href="index.html" aria-label="Back to home">
+        <svg viewBox="0 0 34 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+          <ellipse cx="17" cy="12" rx="15" ry="10.5"/>
+          <ellipse cx="17" cy="12" rx="6.5" ry="10.5"/>
+          <path d="M2 12h30M4.5 6.2h25M4.5 17.8h25"/>
+        </svg>
+      </a>
+    </div>
+  </header>
+
+  <div class="mobile-menu" id="mobileMenu" aria-hidden="true">
+    <a href="index.html#selected-work">Work</a>
+    <a href="index.html#contact">Contact</a>
+    <div class="mm-small">
+      <button type="button" id="themeBtnMobile"><span id="themeLabelMobile">THEME[A]</span></button>
+      <button type="button" id="soundBtnMobile"><span id="soundLabelMobile">SOUND[ ]</span></button>
+    </div>
+  </div>
+
+  <main class="project-page" id="projectRoot">
+    <!-- rendered by js/project.js -->
+  </main>
+
+  <script src="js/project.js"></script>
+</body>
+</html>
