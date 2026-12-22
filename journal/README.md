@@ -233,7 +233,7 @@ window.SOLARLOG_CLOUD = {
 
 ## 7. 部署到 GitHub Pages（当前线上：`haoqi-clone/` 作为根目录）
 
-**当前线上地址：<https://jacksonw1127.github.io/solarlog/>** —— 仓库 `JacksonW1127/solarlog` 的 `main` 根目录是 **`haoqi-clone/`**（内含 `journal/` 嵌套副本）：
+**当前线上地址：<https://onedoi1127.github.io/>** —— 仓库 `OneDoi1127/onedoi1127.github.io` 的 `main` 根目录是 **`haoqi-clone/`**（内含 `journal/` 嵌套副本）：
 
 - 打开域名 → **先进入 haoqi-clone**（3D Hello、光束、贴纸雨、卷页、Manifesto…）；
 - 点顶部导航 **JOURNAL**（移动端菜单里的 Journal）→ 博客从下方滑入覆盖整屏（iframe），顶部条可 `BACK TO HAOQI` 或按 `Esc` 返回；

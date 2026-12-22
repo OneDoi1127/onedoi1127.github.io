@@ -205,7 +205,7 @@ node tools/build_site.js     # 重新打包 js/bundle.js 与 js/project.js
 
 ### 部署到 GitHub Pages（当前线上）
 
-**线上地址：<https://jacksonw1127.github.io/solarlog/>** —— 仓库 `JacksonW1127/solarlog` 的 `main` 根目录就是本目录（含 `journal/`）。打开先进入本站首屏，点 **JOURNAL** 才滑入博客；`journal/` 已套用与本站一致的 HAOQI 皮肤（暖白点阵纸 + 墨黑 + 荧光青柠 + TikTok Sans / Departure Mono，详见 `journal/README.md`），实时云端已接通。
+**线上地址：<https://onedoi1127.github.io/>** —— 仓库 `OneDoi1127/onedoi1127.github.io` 的 `main` 根目录就是本目录（含 `journal/`）。打开先进入本站首屏，点 **JOURNAL** 才滑入博客；`journal/` 已套用与本站一致的 HAOQI 皮肤（暖白点阵纸 + 墨黑 + 荧光青柠 + TikTok Sans / Departure Mono，详见 `journal/README.md`），实时云端已接通。
 
 - 工作流 `.github/workflows/pages.yml`：push `main` 自动 `node --check` 校验并整目录发布；仓库 Settings → Pages → Source 选 **GitHub Actions**。
 - 迁移 / 重新部署：GitHub 新建空仓库 → `cd haoqi-clone && git remote add origin https://github.com/<用户名>/<仓库名>.git && git push -u origin main` → 开启 Pages。
