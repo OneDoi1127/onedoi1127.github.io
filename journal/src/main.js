@@ -1260,6 +1260,59 @@ async function handleGalleryUrlSubmit(e) {
     previewGalleryUrl();
   }
 }
+let composeUrlPreviewSeq = 0;
+let composeUrlTimer = null;
+function previewComposeUrl() {
+  const input = $('#composeUrlInput'), box = $('#composeUrlPreview'), save = $('#composeUrlSaveBtn');
+  if (!input || !box || !save) return;
+  const parsed = parseGalleryUrl(input.value);
+  const seq = ++composeUrlPreviewSeq;
+  save.disabled = true;
+  box.classList.remove('is-bad');
+  if (!parsed) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = '';
+  const el = document.createElement(parsed.type === 'video' ? 'video' : 'img');
+  if (parsed.type === 'video') { el.muted = true; el.playsInline = true; el.preload = 'metadata'; }
+  else el.alt = '';
+  const ok = () => { if (seq === composeUrlPreviewSeq) { box.classList.remove('is-bad'); save.disabled = false; } };
+  const bad = () => {
+    if (seq !== composeUrlPreviewSeq) return;
+    save.disabled = true;
+    box.classList.add('is-bad');
+    box.textContent = '这条链接不能直接显示图片 / 视频，请换成图片直链（如 .jpg / .png / .gif / .mp4）。';
+  };
+  el.onload = ok;
+  el.onloadedmetadata = ok;
+  el.onerror = bad;
+  el.src = parsed.url;
+  box.appendChild(el);
+}
+async function addComposeExternalMedia(url, kind, name) {
+  if (composeMediaItems.length >= MAX_MEDIA_ITEMS) { toast(`一次最多 ${MAX_MEDIA_ITEMS} 项媒体，先删掉几项再加`); return false; }
+  const poster = kind === 'video' ? await grabVideoPoster(url) : '';
+  composeMediaItems.push({
+    id: mediaId(), kind, name: String(name || '').slice(0, 40), url, external: true,
+    dataUrl: kind === 'video' ? '' : url, poster, objectUrl: '', file: null,
+  });
+  renderComposeMedia();
+  updatePreview();
+  return true;
+}
+async function handleComposeUrlSubmit(e) {
+  e.preventDefault();
+  const input = $('#composeUrlInput'), name = $('#composeUrlName'), save = $('#composeUrlSaveBtn');
+  const parsed = parseGalleryUrl(input && input.value);
+  if (!parsed) { toast('请填一条 http/https 开头的图片 / 视频直链'); return; }
+  if (save) save.disabled = true;
+  const ok = await addComposeExternalMedia(parsed.url, parsed.type, name && name.value);
+  if (!ok) { if (save) save.disabled = false; return; }
+  closeModal('composeUrlModal');
+  if (input) input.value = '';
+  if (name) name.value = '';
+  const box = $('#composeUrlPreview'); if (box) { box.hidden = true; box.innerHTML = ''; box.classList.remove('is-bad'); }
+  toast('已放进这一则 · 发布后直接显示，不上传云端');
+}
 function wireGalleryEvents() {
   const gi = $('#galleryInput');
   $('#galleryAddBtn')?.addEventListener('click', () => { if (!canManage()) return; openModal('galleryChooseModal'); });
@@ -2269,8 +2322,8 @@ function renderComposeMoods() {
 /* 第一项媒体的预览图：图片/动图用自身，视频用封面帧（没有就露出天气底色） */
 function mediaPreviewSrc(item) {
   if (!item) return '';
-  if (item.kind === 'video') return item.poster || '';
-  return item.dataUrl || item.objectUrl || '';
+  if (item.kind === 'video') return item.poster || item.url || '';
+  return item.dataUrl || item.objectUrl || item.url || '';
 }
 
 function updatePreview() {
@@ -2387,7 +2440,7 @@ function renderComposeMedia() {
   if (empty) empty.hidden = list.length > 0;
   if (wrap) wrap.hidden = list.length === 0;
   grid.innerHTML = list.map((it, i) => {
-    const src = it.kind === 'video' ? (it.poster || '') : (it.dataUrl || it.objectUrl || '');
+    const src = it.kind === 'video' ? (it.poster || it.url || '') : (it.dataUrl || it.objectUrl || it.url || '');
     const badge = it.kind === 'video' ? '▶ 视频' : (it.kind === 'gif' ? 'GIF' : (it.kind === 'audio' ? '♪ 音频' : '照片'));
     const thumb = it.kind === 'audio'
       ? `<span class="mg-audio" aria-hidden="true">♪</span>`
@@ -2576,9 +2629,9 @@ function parseMusicTitle(str) {
 /* 把编辑区里的媒体 / 音乐整理成「待上传」描述；云端与本地模式通用 */
 function collectComposeExtras() {
   const media = composeMediaItems.map((it) => ({
-    kind: it.kind, name: it.name || '', poster: it.poster || '',
-    source: (it.kind === 'image') ? it.dataUrl : it.file,
-    preview: (it.kind === 'image') ? it.dataUrl : (it.objectUrl || it.dataUrl || ''),
+    kind: it.kind, name: it.name || '', poster: it.poster || '', external: Boolean(it.external),
+    source: it.external ? it.url : ((it.kind === 'image') ? it.dataUrl : it.file),
+    preview: it.external ? it.url : ((it.kind === 'image') ? it.dataUrl : (it.objectUrl || it.dataUrl || '')),
   }));
   let music = null;
   const typed = ($('#postMusic')?.value || '').trim();
@@ -2624,8 +2677,8 @@ async function publishPost(e) {
       for (let i = 0; i < extras.media.length; i++) {
         const it = extras.media[i];
         if (btn) btn.textContent = `正在上传 ${i + 1}/${extras.media.length}…`;
-        const url = await uploadMedia(it.source, `posts/${postId}/${i}`);
-        mediaOut.push({ url, type: it.kind, poster: '', name: it.name || '' });
+        const url = it.external ? it.source : await uploadMedia(it.source, `posts/${postId}/${i}`);
+        mediaOut.push({ url, type: it.kind, poster: it.poster || '', name: it.name || '' });
       }
       let musicOut = null;
       if (extras.music) {
@@ -3563,8 +3616,19 @@ function initEvents() {
   $('#composeForm')?.addEventListener('submit', publishPost);
   ['#postTitle', '#postBody', '#postPlace', '#postDate'].forEach((s) => $(s)?.addEventListener('input', updatePreview));
   const dz = $('#dropzone'), fileInput = $('#photoInput');
-  dz?.addEventListener('click', (e) => { if (e.target.closest('#uploadRemove') || e.target.closest('.mg-del') || e.target.closest('[data-mg-move]')) return; fileInput.click(); });
-  dz?.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === dz) { e.preventDefault(); fileInput.click(); } });
+  dz?.addEventListener('click', (e) => { if (e.target.closest('#uploadRemove') || e.target.closest('.mg-del') || e.target.closest('[data-mg-move]')) return; openModal('composeChooseModal'); });
+  dz?.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === dz) { e.preventDefault(); openModal('composeChooseModal'); } });
+  $('#composeChooseUpload')?.addEventListener('click', () => { closeModal('composeChooseModal'); fileInput?.click(); });
+  $('#composeChooseUrl')?.addEventListener('click', () => {
+    closeModal('composeChooseModal');
+    openModal('composeUrlModal');
+    setTimeout(() => { $('#composeUrlInput')?.focus(); }, 320);
+  });
+  $('#composeUrlInput')?.addEventListener('input', () => {
+    clearTimeout(composeUrlTimer);
+    composeUrlTimer = setTimeout(previewComposeUrl, 260);
+  });
+  $('#composeUrlForm')?.addEventListener('submit', handleComposeUrlSubmit);
   fileInput?.addEventListener('change', async () => { const fs = [...(fileInput.files || [])]; fileInput.value = ''; if (fs.length) await addComposeMediaFiles(fs); });
   ['dragenter', 'dragover'].forEach((ev) => dz?.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('dragover'); }));
   ['dragleave', 'drop'].forEach((ev) => dz?.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('dragover'); }));
