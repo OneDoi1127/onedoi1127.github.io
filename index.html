@@ -7,7 +7,7 @@
   <meta name="description" content="OneDoi的日长 SOLARLOG：一个把日常过成天气的个人气象站。记录生活、照片、心情与那些容易被忘记的小事。" />
   <meta name="theme-color" content="#F2EDE3" />
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/style.css?v=16" />
+  <link rel="stylesheet" href="css/style.css?v=17" />
 </head>
 <body class="booting">
 
@@ -1057,6 +1057,26 @@
   <div class="cursor" id="cursor" aria-hidden="true"><span class="cursor-label" id="cursorLabel"></span></div>
 
   <script src="cloud-config.js"></script>
-  <script src="js/app.js?v=16"></script>
+  <script>
+  (function () {
+    function release() {
+      if (!document.body.classList.contains('booting')) return;
+      document.body.classList.remove('booting');
+    }
+    var quip = document.getElementById('bootQuip');
+    setTimeout(function () {
+      if (document.body.classList.contains('booting') && quip) {
+        quip.textContent = '啊久等了，似乎网速有点慢，让我们再等等吧，千万别离开！！！';
+        quip.style.opacity = '1';
+      }
+    }, 5000);
+    setTimeout(release, 8000);
+    window.addEventListener('error', function (e) {
+      var t = e && e.target;
+      if (t && t.tagName === 'SCRIPT') release();
+    }, true);
+  })();
+  </script>
+  <script src="js/app.js?v=17"></script>
 </body>
 </html>
