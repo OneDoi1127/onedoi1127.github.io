@@ -211,18 +211,26 @@ function setMenu(open) {
   $('#mobileMenu')?.setAttribute('aria-hidden', String(!open));
 }
 
+function applyNavCopy() {
+  document.querySelectorAll('[data-site]').forEach((el) => {
+    const key = el.getAttribute('data-site');
+    if (key in siteCopy) el.textContent = siteCopy[key];
+  });
+}
 function boot() {
   renderProject();
+  applyNavCopy();
   // 云端项目页文案（站长在首页「编辑页面 → 项目详情页」改的）
   const pull = async () => {
     const res = await fetchRemoteCopy().catch(() => null);
     if (res && res.copy) {
       siteCopy = mergeCopy(res.copy);
       renderProject();
+      applyNavCopy();
     }
   };
   pull();
-  watchRemoteCopy((copy) => { siteCopy = mergeCopy(copy); renderProject(); });
+  watchRemoteCopy((copy) => { siteCopy = mergeCopy(copy); renderProject(); applyNavCopy(); });
   buildGridOverlay();
   updateThemeUI();
   updateClock();

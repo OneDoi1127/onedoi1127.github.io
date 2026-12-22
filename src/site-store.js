@@ -33,7 +33,16 @@ export const DEFAULT_SITE = {
   manSecondary: 'TBD',
   manEnd: 'TBD',
   note1: 'TBD', note2: 'TBD', note3: 'TBD', note4: 'TBD',
+  logoText: "OneDoi's Vivid Circle",
+  navWork: 'Work', navJournal: 'Journal', navContact: 'Contact',
+  introLead: 'TBD', introSub: 'TBD',
+  pkKicker: 'FROM THE JOURNAL · 日长一角',
+  pkTitle: '最近在过的日子',
+  pkSub: '碎碎念和最近相册会在日长里实时更新，这里只挑最新的几张贴出来。点任意一张，直接翻进日长对应的那一页。',
+  pkOpen: '翻开日长', pkStamp: 'LIVE · 实时同步',
+  pkNotesLabel: '碎碎念', pkGalleryLabel: '最近相册', pkMore: '全部',
   footLet: 'TBD', footCreate: 'TBD', footSomething: 'TBD', footExtra: 'TBD',
+  footCopyright: 'ONEDOI (C) 2026',
   projTitle: 'TBD', projDate: 'TBD', projYear: 'TBD', projKind: 'TBD',
   projLead: 'TBD — 待补充', projBody: '', projNote: '',
 };
@@ -77,11 +86,32 @@ export const SITE_GROUPS = (() => {
       { key: 'note4', label: '漂浮小字 4', type: 'text' },
     ] },
     { key: 'work', label: '作品卡片', fields: cardFields },
-    { key: 'footer', label: '页脚大字', fields: [
+    { key: 'nav', label: '导航与页眉', fields: [
+      { key: 'navWork', label: '导航 · Work', type: 'text' },
+      { key: 'navJournal', label: '导航 · Journal', type: 'text' },
+      { key: 'navContact', label: '导航 · Contact', type: 'text' },
+      { key: 'logoText', label: '站名 / Logo 文案', type: 'text', hint: '默认保留 OneDoi\'s Vivid Circle 原文大小写；留空则隐藏 Logo 文字' },
+    ] },
+    { key: 'about', label: 'About 区', fields: [
+      { key: 'introLead', label: '大字引言', type: 'textarea' },
+      { key: 'introSub', label: '小字补充', type: 'textarea' },
+    ] },
+    { key: 'journalpeek', label: '日长一角', fields: [
+      { key: 'pkKicker', label: '小标', type: 'text' },
+      { key: 'pkTitle', label: '标题', type: 'text' },
+      { key: 'pkSub', label: '说明', type: 'textarea' },
+      { key: 'pkOpen', label: '按钮文字', type: 'text' },
+      { key: 'pkStamp', label: '右侧印章', type: 'text' },
+      { key: 'pkNotesLabel', label: '左栏标题（碎碎念）', type: 'text' },
+      { key: 'pkGalleryLabel', label: '右栏标题（最近相册）', type: 'text' },
+      { key: 'pkMore', label: '「全部」按钮文字', type: 'text' },
+    ] },
+    { key: 'footer', label: '页脚 / Contact', fields: [
       { key: 'footLet', label: '第 1 行 · 左（LET\'S）', type: 'text' },
       { key: 'footCreate', label: '第 1 行 · 右（CREATE）', type: 'text' },
       { key: 'footSomething', label: '第 2 行（SOMETHING）', type: 'text' },
       { key: 'footExtra', label: '第 3 行（EXTRA）', type: 'text' },
+      { key: 'footCopyright', label: '底部版权一行', type: 'text' },
     ] },
     { key: 'project', label: '项目详情页', fields: [
       { key: 'projTitle', label: '项目标题', type: 'text' },
@@ -126,13 +156,12 @@ export function saveLocalCopy(obj) {
   try { localStorage.setItem(LS_COPY, JSON.stringify(obj)); return true; } catch (e) { return false; }
 }
 
-/* 合并：默认值 ← 本地缓存 ← 云端值；空字符串表示恢复默认 */
+/* 合并：默认值 ← 本地缓存 ← 云端值；显式空字符串 = 留空（不回退默认） */
 export function mergeCopy(raw) {
   const out = defaultSiteCopy();
   if (raw && typeof raw === 'object') {
     Object.keys(raw).forEach((k) => {
-      // 空字符串 = 留空恢复默认（不覆盖默认值）
-      if (k in out && raw[k] !== undefined && raw[k] !== null && String(raw[k]) !== '') out[k] = String(raw[k]);
+      if (k in out && raw[k] !== undefined && raw[k] !== null) out[k] = String(raw[k]);
     });
   }
   return out;
@@ -167,18 +196,24 @@ export function applySiteCopy(rawCopy, hooks = {}) {
   // 普通节点
   document.querySelectorAll('[data-site]').forEach((el) => {
     const key = el.getAttribute('data-site');
-    if (key === 'heroTitle') return;
+    if (key === 'heroTitle' || key === 'logoText') return;
     if (key.startsWith('card')) return; // 卡片由回调处理
     if (!(key in copy)) return;
-    const val = copy[key];
-    el.textContent = val;
+    el.textContent = copy[key];
   });
-  // 首屏大标题（多行 .line > span，保留入场动画结构）
+  // Logo：默认保留两色结构，改过则按原文显示（含大小写），留空则清空
+  const logo = document.querySelector('[data-site="logoText"]');
+  if (logo) {
+    const val = copy.logoText;
+    if (val === DEFAULT_SITE.logoText) logo.innerHTML = "<span>OneDoi's</span> <span class=\"logo-accent\">Vivid Circle</span>";
+    else logo.textContent = val || '';
+  }
+  // 首屏大标题（多行 .line > span，保留入场动画结构；允许留空）
   const ht = document.querySelector('[data-site="heroTitle"]');
   if (ht) {
-    const lines = String(copy.heroTitle || 'TBD').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 3);
+    const lines = String(copy.heroTitle || '').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 3);
     const prev = [...ht.querySelectorAll('.line > span')].map((s) => s.textContent);
-    if (lines.length && prev.join('\n') !== lines.join('\n')) {
+    if (prev.join('\n') !== lines.join('\n')) {
       ht.innerHTML = lines.map((l) => `<span class="line"><span>${escapeText(l)}</span></span>`).join('');
     }
   }
@@ -218,9 +253,8 @@ export function applySiteCopy(rawCopy, hooks = {}) {
   if (hooks.cards) hooks.cards(copy);
 }
 
-export function splitLines(text, fallback) {
-  const arr = String(text == null ? '' : text).split('\n').map((s) => s.trim()).filter(Boolean);
-  return arr.length ? arr : String(fallback || '').split('\n');
+export function splitLines(text) {
+  return String(text == null ? '' : text).split('\n').map((s) => s.trim()).filter(Boolean);
 }
 
 /* ------------------------------ 云端：会话 & 站长 ------------------------------ */
@@ -307,9 +341,16 @@ export async function checkOwner(token) {
 }
 
 /* ------------------------------ 云端：读写文案 ------------------------------ */
+/* 保存世代守卫：本机保存期间/之前发出的只读轮询结果一律丢弃，
+ * 避免「刚点保存，8 秒轮询拿到的旧数据把页面改回原状」。 */
+let saveEpoch = 0;
+let lastSavedAt = '';
+export function syncState() { return { epoch: saveEpoch, lastSavedAt }; }
+
 export async function fetchRemoteCopy() {
   const { url, anonKey, enabled } = cloudCfg();
   if (!enabled) return null;
+  const epoch = saveEpoch;
   try {
     const r = await fetch(`${url}/rest/v1/site_profile?id=eq.1&select=now,updated_at`, {
       headers: { apikey: anonKey, Accept: 'application/json' },
@@ -317,32 +358,39 @@ export async function fetchRemoteCopy() {
     });
     if (!r.ok) return null;
     const rows = await r.json();
+    if (epoch !== saveEpoch) return null; // 保存已发生，这份是旧快照
     const row = Array.isArray(rows) ? rows[0] : null;
     if (!row || !Array.isArray(row.now)) return null;
+    const updatedAt = row.updated_at || null;
+    if (updatedAt && lastSavedAt && updatedAt <= lastSavedAt) return null;
     const item = row.now.find((n) => n && n.label === '__haoqi');
-    if (!item || !item.value) return { copy: null, updatedAt: row.updated_at || null };
+    if (!item || !item.value) return { copy: null, updatedAt };
     let copy = null;
     try { copy = JSON.parse(item.value); } catch (e) { copy = null; }
-    return { copy: copy && typeof copy === 'object' ? copy : null, updatedAt: row.updated_at || null };
+    return { copy: copy && typeof copy === 'object' ? copy : null, updatedAt };
   } catch (e) { return null; }
 }
 
 export async function saveRemoteCopy(copyObj) {
   const { url } = cloudCfg();
+  const epoch = ++saveEpoch;
   const s = await ensureFreshSession();
   if (!s) throw new Error('请先登录站长账号');
   // 先取最新一行，替换 __haoqi 项后再写回，避免覆盖别人刚改的 now 条目
-  const r1 = await fetch(`${url}/rest/v1/site_profile?id=eq.1&select=now`, { headers: apiHeaders(s.access_token), cache: 'no-store' });
+  const r1 = await fetch(`${url}/rest/v1/site_profile?id=eq.1&select=now,updated_at`, { headers: apiHeaders(s.access_token), cache: 'no-store' });
   if (!r1.ok) throw new Error('读取云端资料失败');
   const rows = await r1.json();
   const now = Array.isArray(rows) && rows[0] && Array.isArray(rows[0].now) ? rows[0].now.slice() : [];
   const rest = now.filter((n) => !(n && n.label === '__haoqi'));
   rest.push({ label: '__haoqi', value: JSON.stringify(copyObj) });
+  const updatedAt = new Date().toISOString();
   const r2 = await fetch(`${url}/rest/v1/site_profile?id=eq.1`, {
     method: 'PATCH',
     headers: { ...apiHeaders(s.access_token), Prefer: 'return=representation' },
-    body: JSON.stringify({ now: rest, updated_at: new Date().toISOString() }),
+    body: JSON.stringify({ now: rest, updated_at: updatedAt }),
   });
+  lastSavedAt = updatedAt;
+  saveEpoch = Math.max(saveEpoch, epoch + 1); // 丢弃保存期间发出的旧读取
   if (!r2.ok) {
     const t = await r2.text().catch(() => '');
     throw new Error(`保存失败（${r2.status}）${t.slice(0, 80)}`);
@@ -395,7 +443,7 @@ export function watchRemoteCopy(onChange, intervalMs = 8000) {
     if (typeof document !== 'undefined' && document.hidden) { timer = setTimeout(tick, intervalMs); return; }
     const res = await fetchRemoteCopy();
     if (res && res.copy) {
-      const sig = JSON.stringify(res.copy);
+      const sig = `${res.updatedAt || ''}|${JSON.stringify(res.copy)}`;
       if (sig !== last) { last = sig; onChange(res.copy, res.updatedAt); }
     }
     if (!stop) timer = setTimeout(tick, intervalMs);

@@ -24650,10 +24650,25 @@
     note2: "TBD",
     note3: "TBD",
     note4: "TBD",
+    logoText: "OneDoi's Vivid Circle",
+    navWork: "Work",
+    navJournal: "Journal",
+    navContact: "Contact",
+    introLead: "TBD",
+    introSub: "TBD",
+    pkKicker: "FROM THE JOURNAL \xB7 \u65E5\u957F\u4E00\u89D2",
+    pkTitle: "\u6700\u8FD1\u5728\u8FC7\u7684\u65E5\u5B50",
+    pkSub: "\u788E\u788E\u5FF5\u548C\u6700\u8FD1\u76F8\u518C\u4F1A\u5728\u65E5\u957F\u91CC\u5B9E\u65F6\u66F4\u65B0\uFF0C\u8FD9\u91CC\u53EA\u6311\u6700\u65B0\u7684\u51E0\u5F20\u8D34\u51FA\u6765\u3002\u70B9\u4EFB\u610F\u4E00\u5F20\uFF0C\u76F4\u63A5\u7FFB\u8FDB\u65E5\u957F\u5BF9\u5E94\u7684\u90A3\u4E00\u9875\u3002",
+    pkOpen: "\u7FFB\u5F00\u65E5\u957F",
+    pkStamp: "LIVE \xB7 \u5B9E\u65F6\u540C\u6B65",
+    pkNotesLabel: "\u788E\u788E\u5FF5",
+    pkGalleryLabel: "\u6700\u8FD1\u76F8\u518C",
+    pkMore: "\u5168\u90E8",
     footLet: "TBD",
     footCreate: "TBD",
     footSomething: "TBD",
     footExtra: "TBD",
+    footCopyright: "ONEDOI (C) 2026",
     projTitle: "TBD",
     projDate: "TBD",
     projYear: "TBD",
@@ -24702,11 +24717,32 @@
         { key: "note4", label: "\u6F02\u6D6E\u5C0F\u5B57 4", type: "text" }
       ] },
       { key: "work", label: "\u4F5C\u54C1\u5361\u7247", fields: cardFields },
-      { key: "footer", label: "\u9875\u811A\u5927\u5B57", fields: [
+      { key: "nav", label: "\u5BFC\u822A\u4E0E\u9875\u7709", fields: [
+        { key: "navWork", label: "\u5BFC\u822A \xB7 Work", type: "text" },
+        { key: "navJournal", label: "\u5BFC\u822A \xB7 Journal", type: "text" },
+        { key: "navContact", label: "\u5BFC\u822A \xB7 Contact", type: "text" },
+        { key: "logoText", label: "\u7AD9\u540D / Logo \u6587\u6848", type: "text", hint: "\u9ED8\u8BA4\u4FDD\u7559 OneDoi's Vivid Circle \u539F\u6587\u5927\u5C0F\u5199\uFF1B\u7559\u7A7A\u5219\u9690\u85CF Logo \u6587\u5B57" }
+      ] },
+      { key: "about", label: "About \u533A", fields: [
+        { key: "introLead", label: "\u5927\u5B57\u5F15\u8A00", type: "textarea" },
+        { key: "introSub", label: "\u5C0F\u5B57\u8865\u5145", type: "textarea" }
+      ] },
+      { key: "journalpeek", label: "\u65E5\u957F\u4E00\u89D2", fields: [
+        { key: "pkKicker", label: "\u5C0F\u6807", type: "text" },
+        { key: "pkTitle", label: "\u6807\u9898", type: "text" },
+        { key: "pkSub", label: "\u8BF4\u660E", type: "textarea" },
+        { key: "pkOpen", label: "\u6309\u94AE\u6587\u5B57", type: "text" },
+        { key: "pkStamp", label: "\u53F3\u4FA7\u5370\u7AE0", type: "text" },
+        { key: "pkNotesLabel", label: "\u5DE6\u680F\u6807\u9898\uFF08\u788E\u788E\u5FF5\uFF09", type: "text" },
+        { key: "pkGalleryLabel", label: "\u53F3\u680F\u6807\u9898\uFF08\u6700\u8FD1\u76F8\u518C\uFF09", type: "text" },
+        { key: "pkMore", label: "\u300C\u5168\u90E8\u300D\u6309\u94AE\u6587\u5B57", type: "text" }
+      ] },
+      { key: "footer", label: "\u9875\u811A / Contact", fields: [
         { key: "footLet", label: "\u7B2C 1 \u884C \xB7 \u5DE6\uFF08LET'S\uFF09", type: "text" },
         { key: "footCreate", label: "\u7B2C 1 \u884C \xB7 \u53F3\uFF08CREATE\uFF09", type: "text" },
         { key: "footSomething", label: "\u7B2C 2 \u884C\uFF08SOMETHING\uFF09", type: "text" },
-        { key: "footExtra", label: "\u7B2C 3 \u884C\uFF08EXTRA\uFF09", type: "text" }
+        { key: "footExtra", label: "\u7B2C 3 \u884C\uFF08EXTRA\uFF09", type: "text" },
+        { key: "footCopyright", label: "\u5E95\u90E8\u7248\u6743\u4E00\u884C", type: "text" }
       ] },
       { key: "project", label: "\u9879\u76EE\u8BE6\u60C5\u9875", fields: [
         { key: "projTitle", label: "\u9879\u76EE\u6807\u9898", type: "text" },
@@ -24758,7 +24794,7 @@
     const out = defaultSiteCopy();
     if (raw && typeof raw === "object") {
       Object.keys(raw).forEach((k) => {
-        if (k in out && raw[k] !== void 0 && raw[k] !== null && String(raw[k]) !== "") out[k] = String(raw[k]);
+        if (k in out && raw[k] !== void 0 && raw[k] !== null) out[k] = String(raw[k]);
       });
     }
     return out;
@@ -24770,17 +24806,22 @@
     const copy = mergeCopy(rawCopy);
     document.querySelectorAll("[data-site]").forEach((el) => {
       const key = el.getAttribute("data-site");
-      if (key === "heroTitle") return;
+      if (key === "heroTitle" || key === "logoText") return;
       if (key.startsWith("card")) return;
       if (!(key in copy)) return;
-      const val = copy[key];
-      el.textContent = val;
+      el.textContent = copy[key];
     });
+    const logo = document.querySelector('[data-site="logoText"]');
+    if (logo) {
+      const val = copy.logoText;
+      if (val === DEFAULT_SITE.logoText) logo.innerHTML = `<span>OneDoi's</span> <span class="logo-accent">Vivid Circle</span>`;
+      else logo.textContent = val || "";
+    }
     const ht = document.querySelector('[data-site="heroTitle"]');
     if (ht) {
-      const lines = String(copy.heroTitle || "TBD").split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 3);
+      const lines = String(copy.heroTitle || "").split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 3);
       const prev = [...ht.querySelectorAll(".line > span")].map((s) => s.textContent);
-      if (lines.length && prev.join("\n") !== lines.join("\n")) {
+      if (prev.join("\n") !== lines.join("\n")) {
         ht.innerHTML = lines.map((l) => `<span class="line"><span>${escapeText(l)}</span></span>`).join("");
       }
     }
@@ -24817,9 +24858,8 @@
     if (hooks.reveal) hooks.reveal(copy);
     if (hooks.cards) hooks.cards(copy);
   }
-  function splitLines(text, fallback) {
-    const arr = String(text == null ? "" : text).split("\n").map((s) => s.trim()).filter(Boolean);
-    return arr.length ? arr : String(fallback || "").split("\n");
+  function splitLines(text) {
+    return String(text == null ? "" : text).split("\n").map((s) => s.trim()).filter(Boolean);
   }
   function readSession() {
     try {
@@ -24922,9 +24962,12 @@
       return false;
     }
   }
+  var saveEpoch = 0;
+  var lastSavedAt = "";
   async function fetchRemoteCopy() {
     const { url, anonKey, enabled } = cloudCfg();
     if (!enabled) return null;
+    const epoch = saveEpoch;
     try {
       const r = await fetch(`${url}/rest/v1/site_profile?id=eq.1&select=now,updated_at`, {
         headers: { apikey: anonKey, Accept: "application/json" },
@@ -24932,36 +24975,43 @@
       });
       if (!r.ok) return null;
       const rows = await r.json();
+      if (epoch !== saveEpoch) return null;
       const row = Array.isArray(rows) ? rows[0] : null;
       if (!row || !Array.isArray(row.now)) return null;
+      const updatedAt = row.updated_at || null;
+      if (updatedAt && lastSavedAt && updatedAt <= lastSavedAt) return null;
       const item = row.now.find((n) => n && n.label === "__haoqi");
-      if (!item || !item.value) return { copy: null, updatedAt: row.updated_at || null };
+      if (!item || !item.value) return { copy: null, updatedAt };
       let copy = null;
       try {
         copy = JSON.parse(item.value);
       } catch (e) {
         copy = null;
       }
-      return { copy: copy && typeof copy === "object" ? copy : null, updatedAt: row.updated_at || null };
+      return { copy: copy && typeof copy === "object" ? copy : null, updatedAt };
     } catch (e) {
       return null;
     }
   }
   async function saveRemoteCopy(copyObj) {
     const { url } = cloudCfg();
+    const epoch = ++saveEpoch;
     const s = await ensureFreshSession();
     if (!s) throw new Error("\u8BF7\u5148\u767B\u5F55\u7AD9\u957F\u8D26\u53F7");
-    const r1 = await fetch(`${url}/rest/v1/site_profile?id=eq.1&select=now`, { headers: apiHeaders(s.access_token), cache: "no-store" });
+    const r1 = await fetch(`${url}/rest/v1/site_profile?id=eq.1&select=now,updated_at`, { headers: apiHeaders(s.access_token), cache: "no-store" });
     if (!r1.ok) throw new Error("\u8BFB\u53D6\u4E91\u7AEF\u8D44\u6599\u5931\u8D25");
     const rows = await r1.json();
     const now2 = Array.isArray(rows) && rows[0] && Array.isArray(rows[0].now) ? rows[0].now.slice() : [];
     const rest = now2.filter((n) => !(n && n.label === "__haoqi"));
     rest.push({ label: "__haoqi", value: JSON.stringify(copyObj) });
+    const updatedAt = (/* @__PURE__ */ new Date()).toISOString();
     const r2 = await fetch(`${url}/rest/v1/site_profile?id=eq.1`, {
       method: "PATCH",
       headers: { ...apiHeaders(s.access_token), Prefer: "return=representation" },
-      body: JSON.stringify({ now: rest, updated_at: (/* @__PURE__ */ new Date()).toISOString() })
+      body: JSON.stringify({ now: rest, updated_at: updatedAt })
     });
+    lastSavedAt = updatedAt;
+    saveEpoch = Math.max(saveEpoch, epoch + 1);
     if (!r2.ok) {
       const t = await r2.text().catch(() => "");
       throw new Error(`\u4FDD\u5B58\u5931\u8D25\uFF08${r2.status}\uFF09${t.slice(0, 80)}`);
@@ -25015,7 +25065,7 @@
       }
       const res = await fetchRemoteCopy();
       if (res && res.copy) {
-        const sig = JSON.stringify(res.copy);
+        const sig = `${res.updatedAt || ""}|${JSON.stringify(res.copy)}`;
         if (sig !== last) {
           last = sig;
           onChange(res.copy, res.updatedAt);
@@ -25280,7 +25330,8 @@
     const rings = [...mNotes.querySelectorAll(".m-ring")].map((el) => el.outerHTML).join("");
     let html = rings;
     for (let i = 0; i < 4; i++) {
-      const txt = String(copy[`note${i + 1}`] || "TBD");
+      const rawNote = copy[`note${i + 1}`];
+      const txt = rawNote === void 0 || rawNote === null ? "TBD" : String(rawNote);
       html += `<div class="m-note n${i + 1}"><span class="m-line">${charSpans(txt, NOTE_SLOTS[i])}</span></div>`;
     }
     mNotes.innerHTML = html;
@@ -25846,20 +25897,6 @@
     })();
     window.__wxDebug = { buildWeatherAdvice, wmoScene, WMO_LABEL };
   }
-  var PK_SAMPLE_WHISPERS = [
-    { text: "\u4ECA\u5929\u7684\u5149\u592A\u597D\u4E86\uFF0C\u820D\u4E0D\u5F97\u5F00\u7A97\u5E18\u3002", tone: 0, mood: "\u5E73\u9759", created_at: "2026-12-20T10:20:00+08:00" },
-    { text: "\u4FBF\u5229\u5E97\u7684\u70ED\u725B\u5976\uFF0C\u662F\u51AC\u5929\u7684\u7EED\u547D\u6C34\u3002", tone: 1, mood: "\u5F00\u5FC3", created_at: "2026-12-19T23:10:00+08:00" },
-    { text: "\u628A\u5F85\u529E\u6E05\u5355\u5212\u6389\u4E00\u534A\uFF0C\u5269\u4E0B\u7684\u660E\u5929\u518D\u8BF4\u3002", tone: 2, mood: "\u677E\u5F1B", created_at: "2026-12-18T18:40:00+08:00" },
-    { text: "\u60F3\u7ED9\u4E24\u5E74\u524D\u7684\u81EA\u5DF1\u56DE\u4E00\u5C01\u4FE1\uFF1A\u522B\u6025\uFF0C\u90FD\u4F1A\u597D\u7684\u3002", tone: 3, mood: "\u60F3\u4E8B", created_at: "2026-12-17T21:05:00+08:00" }
-  ];
-  var PK_SAMPLE_GALLERY = [
-    { url: "journal/assets/photos/sunset.jpg", type: "image", caption: "\u508D\u665A\u516D\u70B9\u7684\u5929\u6865", created_at: "2026-12-20T18:12:00+08:00" },
-    { url: "journal/assets/photos/cat-window.jpg", type: "image", caption: "\u7A97\u53F0\u4E0A\u7684\u732B", created_at: "2026-12-18T15:40:00+08:00" },
-    { url: "journal/assets/photos/rain-room.jpg", type: "image", caption: "\u4E0B\u96E8\u5929\u7684\u623F\u95F4", created_at: "2026-12-15T21:05:00+08:00" },
-    { url: "journal/assets/photos/persimmon.jpg", type: "image", caption: "\u971C\u6253\u8FC7\u7684\u67FF\u5B50", created_at: "2026-12-12T10:26:00+08:00" },
-    { url: "journal/assets/photos/night-store.jpg", type: "image", caption: "\u51CC\u6668\u7684\u4FBF\u5229\u5E97", created_at: "2026-12-03T23:17:00+08:00" },
-    { url: "journal/assets/photos/wildflowers.jpg", type: "image", caption: "\u6CB3\u8FB9\u7684\u91CE\u82B1", created_at: "2026-11-29T16:32:00+08:00" }
-  ];
   function pkEscape(v) {
     return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
@@ -25878,8 +25915,7 @@
     return "image";
   }
   function pkPickGallery(remote) {
-    const real = (remote || []).filter((g) => g && g.url && !/\/gallery\/sample-|\/gallery\/g-sample/i.test(g.url));
-    return (real.length ? real : PK_SAMPLE_GALLERY).slice(0, 6);
+    return (remote || []).filter((g) => g && g.url && !/\/gallery\/sample-|\/gallery\/g-sample|assets\/photos\//i.test(g.url)).slice(0, 6);
   }
   function initJournalPeek() {
     const host = $("#journal-peek");
@@ -25890,7 +25926,11 @@
     const journalApi = window.__journal;
     const renderNotes = (list) => {
       if (!notesEl) return;
-      const items = (list && list.length ? list : PK_SAMPLE_WHISPERS).slice(0, 4);
+      const items = Array.isArray(list) ? list.slice(0, 4) : [];
+      if (!items.length) {
+        notesEl.innerHTML = '<p class="pk-empty">\u8FD8\u6CA1\u6709\u788E\u788E\u5FF5\uFF0C\u53BB\u65E5\u957F\u8D34\u4E00\u5F20\u5427</p>';
+        return;
+      }
       notesEl.innerHTML = items.map((w, i) => {
         const tone = Math.max(0, Math.min(4, Number(w.tone) || 0));
         const label = pkEscape(w.mood || ["\u5E73\u9759", "\u5F00\u5FC3", "\u677E\u5F1B", "\u60F3\u4E8B", "\u53D1\u5446"][tone] || "");
@@ -25903,7 +25943,11 @@
     };
     const renderGallery = (list) => {
       if (!galEl) return;
-      const items = (list && list.length ? list : PK_SAMPLE_GALLERY).slice(0, 6);
+      const items = Array.isArray(list) ? list.slice(0, 6) : [];
+      if (!items.length) {
+        galEl.innerHTML = '<p class="pk-empty">\u6700\u8FD1\u76F8\u518C\u8FD8\u7A7A\u7740\uFF0C\u53BB\u65E5\u957F\u653E\u4E00\u5F20\u5427</p>';
+        return;
+      }
       galEl.innerHTML = items.map((g, i) => {
         const type = pkMediaType(g);
         const big = i === 0 || i === 3;
@@ -25913,8 +25957,8 @@
       </button>`;
       }).join("");
     };
-    renderNotes(PK_SAMPLE_WHISPERS);
-    renderGallery(PK_SAMPLE_GALLERY);
+    renderNotes([]);
+    renderGallery([]);
     const jump = (target) => {
       const api = window.__journal;
       if (api && api.openAt) api.openAt(target);
@@ -25934,8 +25978,8 @@
         fetchRemoteWhispers(4).catch(() => null),
         fetchRemoteGallery(12).catch(() => null)
       ]);
-      if (Array.isArray(w) && w.length) renderNotes(w);
-      if (Array.isArray(g) && g.length) renderGallery(pkPickGallery(g));
+      renderNotes(Array.isArray(w) ? w : []);
+      renderGallery(pkPickGallery(Array.isArray(g) ? g : []));
     };
     refresh();
     let timer = 0;
@@ -26162,9 +26206,9 @@
         }
       },
       manifesto: (copy) => {
-        LINE_SETS.primary = splitLines(copy.manPrimary, DEFAULT_SITE.manPrimary);
-        LINE_SETS.secondary = splitLines(copy.manSecondary, DEFAULT_SITE.manSecondary);
-        LINE_SETS.end = splitLines(copy.manEnd, DEFAULT_SITE.manEnd);
+        LINE_SETS.primary = splitLines(copy.manPrimary);
+        LINE_SETS.secondary = splitLines(copy.manSecondary);
+        LINE_SETS.end = splitLines(copy.manEnd);
         rebuildNotesTemplate(copy);
         notesTemplate = "";
         captureNotesTemplate();
@@ -26192,7 +26236,7 @@
       if (res && res.copy) {
         saveLocalCopy(res.copy);
         applyCopyAll(res.copy);
-        if (ownerState.open && !ownerState.dirty) {
+        if (ownerState.open && !ownerState.dirty && !ownerState.busy) {
           ownerState.draft = null;
           renderOwnerPanel();
         }
@@ -26202,7 +26246,7 @@
     watchRemoteCopy((copy) => {
       saveLocalCopy(copy);
       applyCopyAll(copy);
-      if (ownerState.open && !ownerState.dirty) {
+      if (ownerState.open && !ownerState.dirty && !ownerState.busy) {
         ownerState.draft = null;
         renderOwnerPanel();
       }
@@ -26298,7 +26342,6 @@
     Object.keys(draft).forEach((k) => {
       const v = draft[k];
       if (v === void 0 || v === null) return;
-      if (String(v).trim() === "") return;
       out[k] = String(v);
     });
     return out;
@@ -26425,14 +26468,12 @@
       ownerToast("\u6B63\u5728\u4FDD\u5B58\u2026");
       try {
         const copy = collectOwner();
-        Object.keys(copy).forEach((k) => {
-          if (copy[k] === "") delete copy[k];
-        });
         await saveRemoteCopy(copy);
         saveLocalCopy(copy);
         applyCopyAll(copy);
         ownerState.dirty = false;
         ownerState.draft = null;
+        renderOwnerPanel();
         ownerToast("\u5DF2\u4FDD\u5B58\u5E76\u540C\u6B65\u7ED9\u6240\u6709\u8BBF\u5BA2 \u2713", "ok");
       } catch (err) {
         ownerToast(err && err.message ? err.message : "\u4FDD\u5B58\u5931\u8D25", "bad");

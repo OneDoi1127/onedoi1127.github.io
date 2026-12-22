@@ -6,8 +6,8 @@
   <title>OneDoi's Vivid Circle</title>
   <meta name="description" content="OneDoi's Vivid Circle — design engineering and AI exploration, with a personal journal." />
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/style.css?v=13" />
-  <link rel="stylesheet" href="css/effects.css?v=13" />
+  <link rel="stylesheet" href="css/style.css?v=15" />
+  <link rel="stylesheet" href="css/effects.css?v=15" />
 </head>
 <body data-zone="hero" class="loading">
 
@@ -67,13 +67,11 @@
   <!-- header -->
   <header class="site-header" id="siteHeader">
     <div class="header-top">
-      <a class="logo nav-dotted" href="#top" data-scroll="#top" aria-label="OneDoi's Vivid Circle — back to top">
-        <span>OneDoi's</span> <span class="logo-accent">Vivid Circle</span>
-      </a>
+      <a class="logo nav-dotted" href="#top" data-scroll="#top" aria-label="OneDoi's Vivid Circle — back to top" data-site="logoText"><span>OneDoi's</span> <span class="logo-accent">Vivid Circle</span></a>
       <nav class="nav-desktop" aria-label="Primary">
-        <button type="button" class="nav-btn" data-scroll="#selected-work"><span>Work</span></button>
-        <button type="button" class="nav-btn" id="journalBtn" aria-haspopup="dialog"><span>Journal</span></button>
-        <button type="button" class="nav-btn" data-scroll="#contact"><span>Contact</span></button>
+        <button type="button" class="nav-btn" data-scroll="#selected-work"><span data-site="navWork">Work</span></button>
+        <button type="button" class="nav-btn" id="journalBtn" aria-haspopup="dialog"><span data-site="navJournal">Journal</span></button>
+        <button type="button" class="nav-btn" data-scroll="#contact"><span data-site="navContact">Contact</span></button>
         <button type="button" class="nav-btn" id="themeBtn" aria-label="Theme: system"><span id="themeLabel">THEME[A]</span></button>
         <button type="button" class="nav-btn" id="soundBtn" aria-label="Sound off" aria-pressed="false"><span id="soundLabel">SOUND[ ]</span></button>
       </nav>
@@ -99,9 +97,9 @@
 
   <!-- mobile full-screen menu -->
   <div class="mobile-menu" id="mobileMenu" aria-hidden="true">
-    <button type="button" data-scroll="#selected-work">Work</button>
-    <button type="button" id="journalBtnMobile">Journal</button>
-    <button type="button" data-scroll="#contact">Contact</button>
+    <button type="button" data-scroll="#selected-work"><span data-site="navWork">Work</span></button>
+    <button type="button" id="journalBtnMobile"><span data-site="navJournal">Journal</span></button>
+    <button type="button" data-scroll="#contact"><span data-site="navContact">Contact</span></button>
     <div class="mm-small">
       <button type="button" id="themeBtnMobile"><span id="themeLabelMobile">THEME[A]</span></button>
       <button type="button" id="soundBtnMobile"><span id="soundLabelMobile">SOUND[ ]</span></button>
@@ -128,7 +126,7 @@
         <p class="jl-quip" id="jlQuip">正在把日子一页页翻开…</p>
         <p class="jl-wait" id="jlWait" hidden>啊久等了，似乎网速有点慢，让我们再等等吧，千万别离开！！！</p>
       </div>
-      <iframe class="journal-frame" id="journalFrame" title="OneDoi的日长 SOLARLOG — 个人博客" data-src="journal/index.html?v=14"></iframe>
+      <iframe class="journal-frame" id="journalFrame" title="OneDoi的日长 SOLARLOG — 个人博客" data-src="journal/index.html?v=15"></iframe>
     </div>
   </div>
 
@@ -256,8 +254,8 @@
           </svg>
         </div>
         <div class="intro-copy">
-          <p class="intro-lead curl">TBD</p>
-          <p class="intro-sub curl">TBD</p>
+          <p class="intro-lead curl" data-site="introLead">TBD</p>
+          <p class="intro-sub curl" data-site="introSub">TBD</p>
         </div>
       </div>
     </section>
@@ -266,16 +264,16 @@
     <section class="paper journal-peek" id="journal-peek" aria-label="日长一角 — whispers & recent gallery">
       <div class="pk-head">
         <div class="pk-head-l">
-          <p class="pk-kicker"><i aria-hidden="true"></i> FROM THE JOURNAL · 日长一角</p>
-          <h2 class="pk-title">最近在过的日子<span>.</span></h2>
-          <p class="pk-sub">碎碎念和最近相册会在日长里实时更新，这里只挑最新的几张贴出来。点任意一张，直接翻进日长对应的那一页。</p>
+          <p class="pk-kicker"><i aria-hidden="true"></i> <span data-site="pkKicker">FROM THE JOURNAL · 日长一角</span></p>
+          <h2 class="pk-title"><span data-site="pkTitle">最近在过的日子</span><span>.</span></h2>
+          <p class="pk-sub" data-site="pkSub">碎碎念和最近相册会在日长里实时更新，这里只挑最新的几张贴出来。点任意一张，直接翻进日长对应的那一页。</p>
         </div>
         <div class="pk-head-r">
           <button type="button" class="pk-open" data-journal-jump="journal">
-            <span>翻开日长</span>
+            <span data-site="pkOpen">翻开日长</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </button>
-          <span class="pk-stamp" aria-hidden="true">LIVE · 实时同步</span>
+          <span class="pk-stamp" aria-hidden="true" data-site="pkStamp">LIVE · 实时同步</span>
         </div>
       </div>
 
@@ -283,8 +281,8 @@
         <!-- 碎碎念便签 -->
         <div class="pk-col pk-col-notes" data-pk-col="whispers">
           <div class="pk-col-head">
-            <span class="pk-col-t"><i aria-hidden="true">✎</i> 碎碎念</span>
-            <button type="button" class="pk-more" data-journal-jump="whispers">全部 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+            <span class="pk-col-t"><i aria-hidden="true">✎</i> <span data-site="pkNotesLabel">碎碎念</span></span>
+            <button type="button" class="pk-more" data-journal-jump="whispers"><span data-site="pkMore">全部</span> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
           </div>
           <div class="pk-notes" id="pkNotes" aria-live="polite"></div>
         </div>
@@ -292,8 +290,8 @@
         <!-- 最近相册 -->
         <div class="pk-col pk-col-gallery" data-pk-col="gallery">
           <div class="pk-col-head">
-            <span class="pk-col-t"><i aria-hidden="true">▣</i> 最近相册</span>
-            <button type="button" class="pk-more" data-journal-jump="gallery">全部 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+            <span class="pk-col-t"><i aria-hidden="true">▣</i> <span data-site="pkGalleryLabel">最近相册</span></span>
+            <button type="button" class="pk-more" data-journal-jump="gallery"><span data-site="pkMore">全部</span> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
           </div>
           <div class="pk-gallery" id="pkGallery" aria-live="polite"></div>
         </div>
@@ -502,7 +500,7 @@
 
       <div class="footer-bottom">
         <div class="f-contact-left">
-          <span class="copyright">ONEDOI (C) 2026</span>
+          <span class="copyright" data-site="footCopyright">ONEDOI (C) 2026</span>
         </div>
       </div>
     </footer>
@@ -553,6 +551,6 @@
     </div>
   </div>
 
-  <script src="js/bundle.js?v=13"></script>
+  <script src="js/bundle.js?v=15"></script>
 </body>
 </html>

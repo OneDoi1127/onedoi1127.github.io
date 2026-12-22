@@ -505,6 +505,11 @@ export async function deleteLetter(id) {
 /* ------------------------------- profile ------------------------------- */
 export async function saveProfile(profile) {
   const sb = getClient();
+  // 先读云端最新 now：主站编辑器会把 __haoqi 文案存在同一行，日长保存时不能把它覆盖掉
+  const { data: cur } = await sb.from('site_profile').select('now').eq('id', 1).maybeSingle();
+  const incoming = Array.isArray(profile.now) ? profile.now.slice() : [];
+  const incomingLabels = new Set(incoming.filter((n) => n && n.label).map((n) => n.label));
+  const keep = ((cur && cur.now) || []).filter((n) => n && n.label && n.label.startsWith('__') && !incomingLabels.has(n.label));
   const row = {
     id: 1,
     name: profile.name,
@@ -514,7 +519,7 @@ export async function saveProfile(profile) {
     tagline: profile.tagline,
     email: profile.email,
     since: profile.since,
-    now: profile.now || [],
+    now: [...keep, ...incoming],
     updated_at: new Date().toISOString(),
   };
   const { data, error } = await sb.from('site_profile').upsert(row).select('*').single();

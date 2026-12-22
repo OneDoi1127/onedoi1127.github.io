@@ -728,7 +728,7 @@ function samplesHiddenGlobally() { return nowMeta('hideSamples') === '1'; }
 function copyText(key) {
   if (!(key in DEFAULT_COPY)) return '';
   const v = getCopy()[key];
-  return (v === undefined || v === '') ? DEFAULT_COPY[key] : v;
+  return (v === undefined || v === null) ? DEFAULT_COPY[key] : String(v);
 }
 function getCopy() {
   try {
@@ -749,7 +749,7 @@ function applyCopy() {
   document.querySelectorAll('[data-copy]').forEach((el) => {
     const key = el.getAttribute('data-copy');
     const custom = copy[key];
-    const text = (custom === undefined || custom === '') ? DEFAULT_COPY[key] : custom;
+    const text = (custom === undefined || custom === null) ? DEFAULT_COPY[key] : String(custom);
     if (text === undefined) return;
     if (key === 'aboutStory') {
       // 默认删除：没填内容就整块隐藏；填了才显示
@@ -776,8 +776,8 @@ function applyCopy() {
   document.querySelectorAll('[data-copy-placeholder]').forEach((el) => {
     const key = el.getAttribute('data-copy-placeholder');
     const custom = copy[key];
-    const text = (custom === undefined || custom === '') ? DEFAULT_COPY[key] : custom;
-    if (text !== undefined) el.setAttribute('placeholder', String(text));
+    const text = (custom === undefined || custom === null) ? DEFAULT_COPY[key] : String(custom);
+    if (text !== undefined) el.setAttribute('placeholder', text);
   });
 }
 
@@ -3490,25 +3490,23 @@ function initEvents() {
     if (!canManage()) return;
     const next = {
       ...profile,
-      name: $('#setName').value.trim() || '小满',
-      en: $('#setEn').value.trim() || 'XIAOMAN',
-      city: $('#setCity').value.trim() || '地球',
-      email: $('#setEmail').value.trim() || '2633257829@qq.com',
-      bio: $('#setBio').value.trim() || DEFAULT_PROFILE.bio,
-      tagline: $('#setTagline').value.trim() || DEFAULT_PROFILE.tagline,
+      name: $('#setName').value.trim(),
+      en: $('#setEn').value.trim(),
+      city: $('#setCity').value.trim(),
+      email: $('#setEmail').value.trim(),
+      bio: $('#setBio').value.trim(),
+      tagline: $('#setTagline').value.trim(),
       now: collectNowEditor(),
     };
     // 头像：新上传的图片优先，其次文字/emoji
     if (avatarPendingUrl) setNowMeta('avatarUrl', avatarPendingUrl);
     setNowMeta('avatarText', ($('#setAvatarText')?.value || '').trim().slice(0, 8));
     setNowMeta('hideSamples', $('#setHideSamples')?.checked ? '1' : '');
-    // 页面文案：只保存与默认值不同（用户真正改过）的字段，空值表示恢复默认
+    // 页面文案：与默认值不同就保存，允许留空 / 只填空格（空字符串会原样保存并显示为空）
     const copy = {};
     document.querySelectorAll('[data-copy-input]').forEach((el) => {
       const key = el.getAttribute('data-copy-input');
-      const val = el.value.trim();
-      const fallback = copyFallback(key).trim();
-      if (val && val !== fallback) copy[key] = el.value; // 保留原始换行；空值=恢复默认
+      if (el.value !== copyFallback(key)) copy[key] = el.value;
     });
     setNowMeta('copy', JSON.stringify(copy));
     // 用户新增/修改的条目 + 元数据项（头像、开关、文案）合并保存，避免被覆盖丢失

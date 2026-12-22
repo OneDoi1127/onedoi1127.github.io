@@ -247,7 +247,8 @@ function rebuildNotesTemplate(copy) {
   const rings = [...mNotes.querySelectorAll('.m-ring')].map((el) => el.outerHTML).join('');
   let html = rings;
   for (let i = 0; i < 4; i++) {
-    const txt = String(copy[`note${i + 1}`] || 'TBD');
+    const rawNote = copy[`note${i + 1}`];
+    const txt = rawNote === undefined || rawNote === null ? 'TBD' : String(rawNote);
     html += `<div class="m-note n${i + 1}"><span class="m-line">${charSpans(txt, NOTE_SLOTS[i])}</span></div>`;
   }
   mNotes.innerHTML = html;
@@ -774,23 +775,8 @@ function initLoaderScene() {
 }
 
 /* --------------------- journal peek · 日长一角（碎碎念 / 相册） --------------------- */
-/* 主站不跑日长的 bundle：先用内置示例立刻出画面（首屏不空），随后用 anon key 读云端
- * whispers / gallery 最新几条；如果日长表里还只有示例数据，就继续用本地示例图，
- * 保证主站上的缩略图始终能显示（云端示例图路径在日长目录下，主站相对路径取不到）。 */
-const PK_SAMPLE_WHISPERS = [
-  { text: '今天的光太好了，舍不得开窗帘。', tone: 0, mood: '平静', created_at: '2026-12-20T10:20:00+08:00' },
-  { text: '便利店的热牛奶，是冬天的续命水。', tone: 1, mood: '开心', created_at: '2026-12-19T23:10:00+08:00' },
-  { text: '把待办清单划掉一半，剩下的明天再说。', tone: 2, mood: '松弛', created_at: '2026-12-18T18:40:00+08:00' },
-  { text: '想给两年前的自己回一封信：别急，都会好的。', tone: 3, mood: '想事', created_at: '2026-12-17T21:05:00+08:00' },
-];
-const PK_SAMPLE_GALLERY = [
-  { url: 'journal/assets/photos/sunset.jpg', type: 'image', caption: '傍晚六点的天桥', created_at: '2026-12-20T18:12:00+08:00' },
-  { url: 'journal/assets/photos/cat-window.jpg', type: 'image', caption: '窗台上的猫', created_at: '2026-12-18T15:40:00+08:00' },
-  { url: 'journal/assets/photos/rain-room.jpg', type: 'image', caption: '下雨天的房间', created_at: '2026-12-15T21:05:00+08:00' },
-  { url: 'journal/assets/photos/persimmon.jpg', type: 'image', caption: '霜打过的柿子', created_at: '2026-12-12T10:26:00+08:00' },
-  { url: 'journal/assets/photos/night-store.jpg', type: 'image', caption: '凌晨的便利店', created_at: '2026-12-03T23:17:00+08:00' },
-  { url: 'journal/assets/photos/wildflowers.jpg', type: 'image', caption: '河边的野花', created_at: '2026-11-29T16:32:00+08:00' },
-];
+/* 只显示云端 whispers / gallery 的真实内容；不内置任何样例照片或文案，
+ * 没有内容时显示空态，绝不出现示例数据（样例图在日长本地模式里也另有开关）。 */
 function pkEscape(v) {
   return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -809,9 +795,8 @@ function pkMediaType(item) {
   return 'image';
 }
 function pkPickGallery(remote) {
-  // 远端如果只剩示例（或没有真实上传的图），用本地示例，避免主站上路径失效
-  const real = (remote || []).filter((g) => g && g.url && !/\/gallery\/sample-|\/gallery\/g-sample/i.test(g.url));
-  return (real.length ? real : PK_SAMPLE_GALLERY).slice(0, 6);
+  // 过滤掉任何残留的示例路径，只保留真实上传的图片 / 动图 / 视频
+  return (remote || []).filter((g) => g && g.url && !/\/gallery\/sample-|\/gallery\/g-sample|assets\/photos\//i.test(g.url)).slice(0, 6);
 }
 function initJournalPeek() {
   const host = $('#journal-peek');
@@ -822,7 +807,8 @@ function initJournalPeek() {
 
   const renderNotes = (list) => {
     if (!notesEl) return;
-    const items = (list && list.length ? list : PK_SAMPLE_WHISPERS).slice(0, 4);
+    const items = Array.isArray(list) ? list.slice(0, 4) : [];
+    if (!items.length) { notesEl.innerHTML = '<p class="pk-empty">还没有碎碎念，去日长贴一张吧</p>'; return; }
     notesEl.innerHTML = items.map((w, i) => {
       const tone = Math.max(0, Math.min(4, Number(w.tone) || 0));
       const label = pkEscape(w.mood || ['平静', '开心', '松弛', '想事', '发呆'][tone] || '');
@@ -835,7 +821,8 @@ function initJournalPeek() {
   };
   const renderGallery = (list) => {
     if (!galEl) return;
-    const items = (list && list.length ? list : PK_SAMPLE_GALLERY).slice(0, 6);
+    const items = Array.isArray(list) ? list.slice(0, 6) : [];
+    if (!items.length) { galEl.innerHTML = '<p class="pk-empty">最近相册还空着，去日长放一张吧</p>'; return; }
     galEl.innerHTML = items.map((g, i) => {
       const type = pkMediaType(g);
       const big = i === 0 || i === 3;
@@ -848,8 +835,8 @@ function initJournalPeek() {
     }).join('');
   };
 
-  renderNotes(PK_SAMPLE_WHISPERS);
-  renderGallery(PK_SAMPLE_GALLERY);
+  renderNotes([]);
+  renderGallery([]);
 
   // 点任意便签 / 照片 / 更多：打开日长并跳到对应区块
   const jump = (target) => {
@@ -864,14 +851,14 @@ function initJournalPeek() {
     jump(el.dataset.journalJump || 'journal');
   });
 
-  // 云端：拉最新碎碎念 / 相册（失败或未建表自动保留示例）
+  // 云端：只拉真实内容；空表或失败显示空态，不回退到样例
   const refresh = async () => {
     const [w, g] = await Promise.all([
       fetchRemoteWhispers(4).catch(() => null),
       fetchRemoteGallery(12).catch(() => null),
     ]);
-    if (Array.isArray(w) && w.length) renderNotes(w);
-    if (Array.isArray(g) && g.length) renderGallery(pkPickGallery(g));
+    renderNotes(Array.isArray(w) ? w : []);
+    renderGallery(pkPickGallery(Array.isArray(g) ? g : []));
   };
   refresh();
   // 每 45 秒静默刷新一次（页面可见时），日长那边发了新的，这边也能跟上
@@ -1076,9 +1063,9 @@ function applyCopyAll(rawCopy) {
       }
     },
     manifesto: (copy) => {
-      LINE_SETS.primary = splitLines(copy.manPrimary, DEFAULT_SITE.manPrimary);
-      LINE_SETS.secondary = splitLines(copy.manSecondary, DEFAULT_SITE.manSecondary);
-      LINE_SETS.end = splitLines(copy.manEnd, DEFAULT_SITE.manEnd);
+      LINE_SETS.primary = splitLines(copy.manPrimary);
+      LINE_SETS.secondary = splitLines(copy.manSecondary);
+      LINE_SETS.end = splitLines(copy.manEnd);
       rebuildNotesTemplate(copy);
       notesTemplate = ''; // force re-capture from rebuilt DOM
       captureNotesTemplate();
@@ -1109,7 +1096,7 @@ function initSiteCopy() {
     if (res && res.copy) {
       saveLocalCopy(res.copy);
       applyCopyAll(res.copy);
-      if (ownerState.open && !ownerState.dirty) { ownerState.draft = null; renderOwnerPanel(); }
+      if (ownerState.open && !ownerState.dirty && !ownerState.busy) { ownerState.draft = null; renderOwnerPanel(); }
     }
   };
   pull();
@@ -1117,7 +1104,7 @@ function initSiteCopy() {
   watchRemoteCopy((copy) => {
     saveLocalCopy(copy);
     applyCopyAll(copy);
-    if (ownerState.open && !ownerState.dirty) { ownerState.draft = null; renderOwnerPanel(); }
+    if (ownerState.open && !ownerState.dirty && !ownerState.busy) { ownerState.draft = null; renderOwnerPanel(); }
   });
   // 4) 作品卡片链接
   $$('.work-card').forEach((card) => {
@@ -1195,13 +1182,12 @@ function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 function collectOwner() {
-  // 以草稿为准（切换 tab 不丢未保存的修改）；空字符串表示恢复默认，直接丢掉该键
+  // 以草稿为准（切换 tab 不丢未保存的修改）；空字符串 / 空格都是合法内容，按原样保存
   const draft = ownerState.draft || {};
   const out = {};
   Object.keys(draft).forEach((k) => {
     const v = draft[k];
     if (v === undefined || v === null) return;
-    if (String(v).trim() === '') return;
     out[k] = String(v);
   });
   return out;
@@ -1316,13 +1302,12 @@ function initOwnerEdit() {
     ownerToast('正在保存…');
     try {
       const copy = collectOwner();
-      // 清掉空字符串，真正“留空恢复默认”
-      Object.keys(copy).forEach((k) => { if (copy[k] === '') delete copy[k]; });
       await saveRemoteCopy(copy);
       saveLocalCopy(copy);
       applyCopyAll(copy);
       ownerState.dirty = false;
       ownerState.draft = null;
+      renderOwnerPanel();
       ownerToast('已保存并同步给所有访客 ✓', 'ok');
     } catch (err) {
       ownerToast(err && err.message ? err.message : '保存失败', 'bad');

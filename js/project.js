@@ -26,10 +26,25 @@
     note2: "TBD",
     note3: "TBD",
     note4: "TBD",
+    logoText: "OneDoi's Vivid Circle",
+    navWork: "Work",
+    navJournal: "Journal",
+    navContact: "Contact",
+    introLead: "TBD",
+    introSub: "TBD",
+    pkKicker: "FROM THE JOURNAL \xB7 \u65E5\u957F\u4E00\u89D2",
+    pkTitle: "\u6700\u8FD1\u5728\u8FC7\u7684\u65E5\u5B50",
+    pkSub: "\u788E\u788E\u5FF5\u548C\u6700\u8FD1\u76F8\u518C\u4F1A\u5728\u65E5\u957F\u91CC\u5B9E\u65F6\u66F4\u65B0\uFF0C\u8FD9\u91CC\u53EA\u6311\u6700\u65B0\u7684\u51E0\u5F20\u8D34\u51FA\u6765\u3002\u70B9\u4EFB\u610F\u4E00\u5F20\uFF0C\u76F4\u63A5\u7FFB\u8FDB\u65E5\u957F\u5BF9\u5E94\u7684\u90A3\u4E00\u9875\u3002",
+    pkOpen: "\u7FFB\u5F00\u65E5\u957F",
+    pkStamp: "LIVE \xB7 \u5B9E\u65F6\u540C\u6B65",
+    pkNotesLabel: "\u788E\u788E\u5FF5",
+    pkGalleryLabel: "\u6700\u8FD1\u76F8\u518C",
+    pkMore: "\u5168\u90E8",
     footLet: "TBD",
     footCreate: "TBD",
     footSomething: "TBD",
     footExtra: "TBD",
+    footCopyright: "ONEDOI (C) 2026",
     projTitle: "TBD",
     projDate: "TBD",
     projYear: "TBD",
@@ -78,11 +93,32 @@
         { key: "note4", label: "\u6F02\u6D6E\u5C0F\u5B57 4", type: "text" }
       ] },
       { key: "work", label: "\u4F5C\u54C1\u5361\u7247", fields: cardFields },
-      { key: "footer", label: "\u9875\u811A\u5927\u5B57", fields: [
+      { key: "nav", label: "\u5BFC\u822A\u4E0E\u9875\u7709", fields: [
+        { key: "navWork", label: "\u5BFC\u822A \xB7 Work", type: "text" },
+        { key: "navJournal", label: "\u5BFC\u822A \xB7 Journal", type: "text" },
+        { key: "navContact", label: "\u5BFC\u822A \xB7 Contact", type: "text" },
+        { key: "logoText", label: "\u7AD9\u540D / Logo \u6587\u6848", type: "text", hint: "\u9ED8\u8BA4\u4FDD\u7559 OneDoi's Vivid Circle \u539F\u6587\u5927\u5C0F\u5199\uFF1B\u7559\u7A7A\u5219\u9690\u85CF Logo \u6587\u5B57" }
+      ] },
+      { key: "about", label: "About \u533A", fields: [
+        { key: "introLead", label: "\u5927\u5B57\u5F15\u8A00", type: "textarea" },
+        { key: "introSub", label: "\u5C0F\u5B57\u8865\u5145", type: "textarea" }
+      ] },
+      { key: "journalpeek", label: "\u65E5\u957F\u4E00\u89D2", fields: [
+        { key: "pkKicker", label: "\u5C0F\u6807", type: "text" },
+        { key: "pkTitle", label: "\u6807\u9898", type: "text" },
+        { key: "pkSub", label: "\u8BF4\u660E", type: "textarea" },
+        { key: "pkOpen", label: "\u6309\u94AE\u6587\u5B57", type: "text" },
+        { key: "pkStamp", label: "\u53F3\u4FA7\u5370\u7AE0", type: "text" },
+        { key: "pkNotesLabel", label: "\u5DE6\u680F\u6807\u9898\uFF08\u788E\u788E\u5FF5\uFF09", type: "text" },
+        { key: "pkGalleryLabel", label: "\u53F3\u680F\u6807\u9898\uFF08\u6700\u8FD1\u76F8\u518C\uFF09", type: "text" },
+        { key: "pkMore", label: "\u300C\u5168\u90E8\u300D\u6309\u94AE\u6587\u5B57", type: "text" }
+      ] },
+      { key: "footer", label: "\u9875\u811A / Contact", fields: [
         { key: "footLet", label: "\u7B2C 1 \u884C \xB7 \u5DE6\uFF08LET'S\uFF09", type: "text" },
         { key: "footCreate", label: "\u7B2C 1 \u884C \xB7 \u53F3\uFF08CREATE\uFF09", type: "text" },
         { key: "footSomething", label: "\u7B2C 2 \u884C\uFF08SOMETHING\uFF09", type: "text" },
-        { key: "footExtra", label: "\u7B2C 3 \u884C\uFF08EXTRA\uFF09", type: "text" }
+        { key: "footExtra", label: "\u7B2C 3 \u884C\uFF08EXTRA\uFF09", type: "text" },
+        { key: "footCopyright", label: "\u5E95\u90E8\u7248\u6743\u4E00\u884C", type: "text" }
       ] },
       { key: "project", label: "\u9879\u76EE\u8BE6\u60C5\u9875", fields: [
         { key: "projTitle", label: "\u9879\u76EE\u6807\u9898", type: "text" },
@@ -117,14 +153,17 @@
     const out = defaultSiteCopy();
     if (raw && typeof raw === "object") {
       Object.keys(raw).forEach((k) => {
-        if (k in out && raw[k] !== void 0 && raw[k] !== null && String(raw[k]) !== "") out[k] = String(raw[k]);
+        if (k in out && raw[k] !== void 0 && raw[k] !== null) out[k] = String(raw[k]);
       });
     }
     return out;
   }
+  var saveEpoch = 0;
+  var lastSavedAt = "";
   async function fetchRemoteCopy() {
     const { url, anonKey, enabled } = cloudCfg();
     if (!enabled) return null;
+    const epoch = saveEpoch;
     try {
       const r = await fetch(`${url}/rest/v1/site_profile?id=eq.1&select=now,updated_at`, {
         headers: { apikey: anonKey, Accept: "application/json" },
@@ -132,17 +171,20 @@
       });
       if (!r.ok) return null;
       const rows = await r.json();
+      if (epoch !== saveEpoch) return null;
       const row = Array.isArray(rows) ? rows[0] : null;
       if (!row || !Array.isArray(row.now)) return null;
+      const updatedAt = row.updated_at || null;
+      if (updatedAt && lastSavedAt && updatedAt <= lastSavedAt) return null;
       const item = row.now.find((n) => n && n.label === "__haoqi");
-      if (!item || !item.value) return { copy: null, updatedAt: row.updated_at || null };
+      if (!item || !item.value) return { copy: null, updatedAt };
       let copy = null;
       try {
         copy = JSON.parse(item.value);
       } catch (e) {
         copy = null;
       }
-      return { copy: copy && typeof copy === "object" ? copy : null, updatedAt: row.updated_at || null };
+      return { copy: copy && typeof copy === "object" ? copy : null, updatedAt };
     } catch (e) {
       return null;
     }
@@ -162,7 +204,7 @@
       }
       const res = await fetchRemoteCopy();
       if (res && res.copy) {
-        const sig = JSON.stringify(res.copy);
+        const sig = `${res.updatedAt || ""}|${JSON.stringify(res.copy)}`;
         if (sig !== last) {
           last = sig;
           onChange(res.copy, res.updatedAt);
@@ -419,19 +461,28 @@
     $("#menuToggle")?.setAttribute("aria-expanded", String(open));
     $("#mobileMenu")?.setAttribute("aria-hidden", String(!open));
   }
+  function applyNavCopy() {
+    document.querySelectorAll("[data-site]").forEach((el) => {
+      const key = el.getAttribute("data-site");
+      if (key in siteCopy) el.textContent = siteCopy[key];
+    });
+  }
   function boot() {
     renderProject();
+    applyNavCopy();
     const pull = async () => {
       const res = await fetchRemoteCopy().catch(() => null);
       if (res && res.copy) {
         siteCopy = mergeCopy(res.copy);
         renderProject();
+        applyNavCopy();
       }
     };
     pull();
     watchRemoteCopy((copy) => {
       siteCopy = mergeCopy(copy);
       renderProject();
+      applyNavCopy();
     });
     buildGridOverlay();
     updateThemeUI();
