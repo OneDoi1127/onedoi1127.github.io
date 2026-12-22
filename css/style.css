@@ -19,14 +19,16 @@
 }
 @font-face {
   font-family: "geist-mono";
-  src: url("../assets/fonts/GeistMono.ttf") format("truetype");
+  src: url("../assets/fonts/GeistMono.subset.woff2") format("woff2"),
+       url("../assets/fonts/GeistMono.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "departure";
-  src: url("../assets/fonts/DepartureMono-Regular.otf") format("opentype");
+  src: url("../assets/fonts/DepartureMono-Regular.subset.woff2") format("woff2"),
+       url("../assets/fonts/DepartureMono-Regular.otf") format("opentype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -1197,7 +1199,8 @@ body.is-admin .admin-btn::after {
    ========================================================================== */
 @font-face {
   font-family: "tiktok";
-  src: url("../assets/fonts/TikTokSans.ttf") format("truetype");
+  src: url("../assets/fonts/TikTokSans.subset.woff2") format("woff2"),
+       url("../assets/fonts/TikTokSans.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -2940,4 +2943,34 @@ html[data-mode="night"] .music-edit { box-shadow: inset 0 1px 0 rgba(255, 255, 2
   .fw-board { transform: none !important; transition: none !important; }
   .file-wall.is-open .fw-spread { animation: none !important; }
   .fw-disc, .post-media img, .gal-inner img { transition: none !important; }
+}
+
+
+/* ==========================================================================
+   v18 · 字体提速：优先使用 latin 子集 woff2（体积约为原 ttf 的 1/5~1/12）
+   追加在文件末尾覆盖同名 font-family，原 ttf/otf 声明保留不动
+   ========================================================================== */
+@font-face {
+  font-family: "tiktok";
+  src: url("../assets/fonts/TikTokSans.subset.woff2") format("woff2"),
+       url("../assets/fonts/TikTokSans.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "geist-mono";
+  src: url("../assets/fonts/GeistMono.subset.woff2") format("woff2"),
+       url("../assets/fonts/GeistMono.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "departure";
+  src: url("../assets/fonts/DepartureMono-Regular.subset.woff2") format("woff2"),
+       url("../assets/fonts/DepartureMono-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
 }
