@@ -6,18 +6,42 @@
   <title>OneDoi's Vivid Circle</title>
   <meta name="description" content="OneDoi's Vivid Circle — design engineering and AI exploration, with a personal journal." />
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/style.css?v=6" />
-  <link rel="stylesheet" href="css/effects.css?v=6" />
+  <link rel="stylesheet" href="css/style.css?v=8" />
+  <link rel="stylesheet" href="css/effects.css?v=8" />
 </head>
 <body data-zone="hero" class="loading">
 
-  <!-- loading curtain -->
+  <!-- loading curtain · OneDoi's Vivid Circle -->
   <div class="loader" id="loader" aria-hidden="true">
-    <div class="loader-sky" aria-hidden="true"><span></span><span></span><span></span></div>
-    <div class="loader-hello">Hello<span class="loader-dot">.</span></div>
+    <div class="loader-top">
+      <i class="lt-dot"></i>
+      <span>ONEDOI · EST. 2026 · ORDINARY DAYS, VIVIDLY KEPT</span>
+    </div>
+
+    <div class="loader-badge">
+      <svg class="loader-orbit" viewBox="0 0 264 264" aria-hidden="true">
+        <defs><path id="loOrbit" d="M132,132 m-118,0 a118,118 0 1,1 236,0 a118,118 0 1,1 -236,0"/></defs>
+        <circle class="lo-ring" cx="132" cy="132" r="118" fill="none"/>
+        <text><textPath href="#loOrbit" startOffset="0%">ONEDOI'S VIVID CIRCLE · ONEDOI'S VIVID CIRCLE · ONEDOI'S VIVID CIRCLE · </textPath></text>
+      </svg>
+      <svg class="loader-star st-a" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2c1.4 10.6 7.4 16.6 18 18-10.6 1.4-16.6 7.4-18 18-1.4-10.6-7.4-16.6-18-18 10.6-1.4 16.6-7.4 18-18Z" fill="currentColor"/></svg>
+      <svg class="loader-star st-b" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2c1.4 10.6 7.4 16.6 18 18-10.6 1.4-16.6 7.4-18 18-1.4-10.6-7.4-16.6-18-18 10.6-1.4 16.6-7.4 18-18Z" fill="currentColor"/></svg>
+      <div class="loader-sky" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="loader-hello">
+        <span class="lh-char">H</span><span class="lh-char">e</span><span class="lh-char">l</span><span class="lh-char">l</span><span class="lh-char">o</span><span class="loader-dot">.</span>
+      </div>
+    </div>
+
+    <div class="loader-wordmark">
+      <span class="lw-main">OneDoi's</span><span class="lw-sep">/</span><span class="lw-main lw-lime">Vivid Circle</span>
+    </div>
     <p class="loader-quip" id="loaderQuip">正在把太阳装进浏览器…</p>
     <p class="loader-wait" id="loaderWait" hidden>啊久等了，似乎网速有点慢，让我们再等等吧，千万别离开！！！</p>
-    <div class="loader-bar"><div class="loader-fill" id="loaderFill"></div></div>
+    <div class="loader-bottom">
+      <div class="loader-bar"><div class="loader-fill" id="loaderFill"></div></div>
+      <span class="loader-pct" id="loaderPct">00%</span>
+    </div>
+    <p class="loader-tagline">A small, sunlit archive of ordinary days</p>
   </div>
 
   <!-- fixed WebGL stage: procedural sky + Hello / cursor / footer sculptures -->
@@ -142,6 +166,36 @@
           <span class="line"><span>TBD</span></span>
         </h1>
       </div>
+
+      <!-- 显眼的日长入口：天气传送门 / 车票 -->
+      <a class="journal-portal" id="journalPortal" href="#" role="button" aria-haspopup="dialog" aria-label="打开 OneDoi 的日长 · 个人日常博客">
+        <span class="jp-glow" aria-hidden="true"></span>
+        <span class="jp-stamp" aria-hidden="true">
+          <svg viewBox="0 0 120 120" fill="none">
+            <defs><path id="jpOrbit" d="M60,60 m-46,0 a46,46 0 1,1 92,0 a46,46 0 1,1 -92,0"/></defs>
+            <circle cx="60" cy="60" r="46" stroke="currentColor" stroke-width="1" stroke-dasharray="3 5"/>
+            <text><textPath href="#jpOrbit" startOffset="0%">日长 · SOLARLOG · DAILY JOURNAL · OPEN ME · </textPath></text>
+            <circle cx="60" cy="60" r="7" fill="currentColor"/>
+            <g stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <path d="M60 40v6M60 74v6M40 60h6M74 60h6M46 46l4.5 4.5M69.5 69.5L74 74M74 46l-4.5 4.5M50.5 69.5L46 74"/>
+            </g>
+          </svg>
+        </span>
+        <span class="jp-body">
+          <span class="jp-kicker"><i class="jp-dot" aria-hidden="true"></i> JOURNAL · 日长 · 新页已翻开</span>
+          <span class="jp-title">把日子，<em>过成一种天气</em></span>
+          <span class="jp-meta">
+            <span class="jp-weathers" aria-hidden="true">
+              <i style="--c:#EF6A2E"></i><i style="--c:#7E9089"></i><i style="--c:#4F7392"></i><i style="--c:#6F8F5E"></i><i style="--c:#B4597E"></i><i style="--c:#5A63B8"></i>
+            </span>
+            <span class="jp-caption">7 则日常 · 留言墙 · 颜色光谱 · 随便逛逛</span>
+          </span>
+        </span>
+        <span class="jp-go" aria-hidden="true">
+          <span class="jp-go-label">翻开</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </span>
+      </a>
     </section>
 
     <!-- ============================== INTRO ============================== -->
@@ -371,6 +425,6 @@
 
   </main>
 
-  <script src="js/bundle.js?v=6"></script>
+  <script src="js/bundle.js?v=8"></script>
 </body>
 </html>

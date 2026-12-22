@@ -547,6 +547,25 @@ function initJournal() {
     btn.addEventListener('click', () => setJournal(true, btn));
     btn.addEventListener('pointerenter', load, { once: true });
   });
+  // 首屏「日长」传送门车票：点击/回车打开，悬停预加载 + 指针 3D 倾斜
+  const portal = $('#journalPortal');
+  if (portal) {
+    portal.addEventListener('click', (e) => { e.preventDefault(); setJournal(true, portal); });
+    portal.addEventListener('pointerenter', load, { once: true });
+    if (!isTouch) {
+      portal.addEventListener('pointermove', (e) => {
+        const r = portal.getBoundingClientRect();
+        const nx = (e.clientX - r.left) / r.width - 0.5;
+        const ny = (e.clientY - r.top) / r.height - 0.5;
+        portal.style.setProperty('--ry', `${(nx * 5).toFixed(2)}deg`);
+        portal.style.setProperty('--rx', `${(-ny * 4).toFixed(2)}deg`);
+      });
+      portal.addEventListener('pointerleave', () => {
+        portal.style.setProperty('--ry', '0deg');
+        portal.style.setProperty('--rx', '0deg');
+      });
+    }
+  }
   closeBtn && closeBtn.addEventListener('click', () => setJournal(false));
   window.addEventListener('keydown', (e) => {
     if ((e.key === 'Escape' || e.key === 'Esc') && open) {
@@ -624,6 +643,7 @@ function boot() {
 
   // loader + reveal
   const fill = $('#loaderFill');
+  const pctEl = $('#loaderPct');
   const quip = $('#loaderQuip');
   const QUIPS = [
     '正在把太阳装进浏览器…',
@@ -656,6 +676,7 @@ function boot() {
     const target = Math.min(88, ((performance.now() - started) / 1300) * 88);
     progress += (target - progress) * 0.18;
     if (fill) fill.style.width = `${progress.toFixed(1)}%`;
+    if (pctEl) pctEl.textContent = `${String(Math.round(progress)).padStart(2, '0')}%`;
     if (progress > 87.4 || document.body.classList.contains('loaded')) { loaderStop = true; return; }
     loaderRaf = requestAnimationFrame(tick);
   };
@@ -664,6 +685,7 @@ function boot() {
   const minDelay = new Promise((res) => setTimeout(res, bootBudget));
     Promise.all([stage ? stage.ready.catch(() => false) : Promise.resolve(false), minDelay]).then(() => {
       if (fill) fill.style.width = '100%';
+      if (pctEl) pctEl.textContent = '100%';
       setTimeout(() => {
         loaderStop = true;
         cancelAnimationFrame(loaderRaf);

@@ -152,9 +152,12 @@ img { max-width: 100%; }
 .grid-overlay .gc::before { left: 6px; top: 0; width: 1px; height: 13px; }
 .grid-overlay .gc::after { top: 6px; left: 0; height: 1px; width: 13px; }
 
-/* --------------------------------------------------------------------------
-   Loader
-   -------------------------------------------------------------------------- */
+/* ==========================================================================
+   LOADER · OneDoi's Vivid Circle 入场幕（重设计）
+   - 四角星标 + 旋转「轨道字」（OneDoi's Vivid Circle）
+   - 大号 Hello. 居中，青柠句点缓慢呼吸
+   - 轨道点环绕，地平线弧 + 百分比，底部 quip 与 5 秒耐心提示
+   ========================================================================== */
 .loader {
   position: fixed;
   inset: 0;
@@ -163,74 +166,294 @@ img { max-width: 100%; }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: 14px;
   background: var(--bg-1);
+  overflow: hidden;
   transition: opacity 0.7s var(--ease-out), visibility 0.7s;
 }
-/* playful loader: three orbiting dots around a bouncing Hello */
-.loader-sky { position: relative; width: 54px; height: 54px; }
+.loader::before {
+  /* 情绪底光 */
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(46% 40% at 50% 44%, rgba(192, 254, 4, 0.20) 0%, rgba(106, 183, 255, 0.13) 42%, transparent 74%),
+    radial-gradient(80% 50% at 50% 108%, rgba(255, 246, 220, 0.9) 0%, transparent 62%);
+  pointer-events: none;
+}
+html.dark .loader::before {
+  background:
+    radial-gradient(46% 40% at 50% 44%, rgba(192, 254, 4, 0.12) 0%, rgba(60, 110, 255, 0.16) 44%, transparent 76%),
+    radial-gradient(80% 50% at 50% 108%, rgba(10, 12, 16, 0.92) 0%, transparent 62%);
+}
+.loader::after {
+  /* 网格纸纹，呼应主站 dot-grid */
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-image:
+    linear-gradient(to right, var(--grid-line, rgba(0,0,0,0.05)) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line, rgba(0,0,0,0.05)) 1px, transparent 1px);
+  background-size: 96px 96px;
+  -webkit-mask-image: radial-gradient(62% 56% at 50% 48%, #000 0%, transparent 100%);
+  mask-image: radial-gradient(62% 56% at 50% 48%, #000 0%, transparent 100%);
+  opacity: 0.5;
+  pointer-events: none;
+}
+.loader > * { position: relative; z-index: 1; }
+
+/* 顶部小标 */
+.loader-top {
+  position: absolute;
+  top: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  font-family: var(--font-mono2);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--label-2, var(--label-1));
+  opacity: 0.62;
+}
+.loader-top .lt-dot {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: #c0fe04;
+  box-shadow: 0 0 8px rgba(192, 254, 4, 0.85);
+  animation: lo-blink 1.6s ease-in-out infinite;
+}
+@keyframes lo-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+/* 中央徽章：旋转轨道字 + 四角星标 + 大 Hello */
+.loader-badge {
+  position: relative;
+  width: 264px;
+  height: 264px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 2px;
+}
+.loader-orbit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--label-1);
+  animation: lo-rotate 30s linear infinite;
+  will-change: transform;
+}
+.loader-orbit text {
+  fill: currentColor;
+  font-family: var(--font-mono2);
+  font-size: 8.6px;
+  letter-spacing: 2.05px;
+  opacity: 0.86;
+}
+.loader-orbit .lo-ring {
+  stroke: currentColor;
+  stroke-width: 0.8;
+  opacity: 0.28;
+  stroke-dasharray: 2 5;
+}
+@keyframes lo-rotate { to { transform: rotate(360deg); } }
+
+/* 四角星标（核心图形） */
+.loader-star {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  color: #c0fe04;
+  filter: drop-shadow(0 0 10px rgba(192, 254, 4, 0.55));
+  animation: lo-halfspin 5.4s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+  will-change: transform;
+  z-index: 2;
+}
+.loader-star.st-a { top: 8px; right: 34px; }
+.loader-star.st-b { bottom: 12px; left: 30px; width: 20px; height: 20px; opacity: 0.9; animation-duration: 6.6s; }
+@keyframes lo-halfspin {
+  0% { transform: rotate(0deg) scale(1); }
+  35% { transform: rotate(90deg) scale(1.12); }
+  70% { transform: rotate(180deg) scale(1); }
+  100% { transform: rotate(180deg) scale(1); }
+}
+
+.loader-hello {
+  position: relative;
+  z-index: 3;
+  display: inline-flex;
+  align-items: baseline;
+  font-family: var(--font-display, var(--font-sans, sans-serif));
+  font-size: clamp(52px, 9vw, 82px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  color: var(--label-1);
+  margin: 0;
+}
+.loader-hello .lh-char {
+  display: inline-block;
+  transform: translateY(120%);
+  opacity: 0;
+  animation: lo-rise 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.loader-hello .lh-char:nth-child(1) { animation-delay: 0.05s; }
+.loader-hello .lh-char:nth-child(2) { animation-delay: 0.10s; }
+.loader-hello .lh-char:nth-child(3) { animation-delay: 0.15s; }
+.loader-hello .lh-char:nth-child(4) { animation-delay: 0.20s; }
+.loader-hello .lh-char:nth-child(5) { animation-delay: 0.25s; }
+@keyframes lo-rise { to { transform: translateY(0); opacity: 1; } }
+.loader-dot {
+  display: inline-block;
+  margin-left: 2px;
+  color: #c0fe04;
+  animation: lo-dotpulse 1.5s ease-in-out infinite;
+  transform-origin: 50% 80%;
+}
+@keyframes lo-dotpulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.72); opacity: 0.6; }
+}
+
+/* 轨道点环绕（保留原有三色点，缩小并环绕在徽章外圈） */
+.loader-sky {
+  position: absolute;
+  inset: -6px;
+  width: auto;
+  height: auto;
+  pointer-events: none;
+}
 .loader-sky span {
   position: absolute; top: 50%; left: 50%;
-  width: 12px; height: 12px; margin: -6px;
+  width: 8px; height: 8px; margin: -4px;
   border-radius: 50%;
-  animation: lo-orbit 1.5s linear infinite;
+  animation: lo-orbit 3.6s linear infinite;
 }
-.loader-sky span:nth-child(1) { background: #c0fe04; animation-delay: 0s; }
-.loader-sky span:nth-child(2) { background: #ff6b4a; animation-delay: -0.5s; }
-.loader-sky span:nth-child(3) { background: #6ab7ff; animation-delay: -1s; }
+.loader-sky span:nth-child(1) { background: #c0fe04; box-shadow: 0 0 12px rgba(192,254,4,.8); animation-delay: 0s; }
+.loader-sky span:nth-child(2) { background: #ff6b4a; animation-delay: -1.2s; }
+.loader-sky span:nth-child(3) { background: #6ab7ff; animation-delay: -2.4s; }
 @keyframes lo-orbit {
-  0%   { transform: rotate(0deg) translateX(26px); opacity: 1; }
-  70%  { opacity: 1; }
-  100% { transform: rotate(360deg) translateX(26px); opacity: 0.35; }
+  0%   { transform: rotate(0deg) translateX(126px) scale(1); opacity: 1; }
+  75%  { opacity: 1; }
+  100% { transform: rotate(360deg) translateX(126px) scale(0.6); opacity: 0.2; }
 }
-.loader-hello {
-  font-family: var(--font-display, var(--font-sans, sans-serif));
-  font-size: clamp(28px, 6vw, 44px);
-  font-weight: 700;
-  letter-spacing: -0.02em;
+
+/* 品牌字标：OneDoi's Vivid Circle */
+.loader-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  font-family: var(--font-mono2);
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
   color: var(--label-1);
-  animation: lo-bob 1.8s ease-in-out infinite;
+  margin-top: 4px;
 }
-.loader-dot { color: #c0fe04; }
-@keyframes lo-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+.loader-wordmark .lw-main { font-weight: 700; }
+.loader-wordmark .lw-lime { color: #c0fe04; }
+.loader-wordmark .lw-en {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font-size: 14px;
+  opacity: 0.66;
+}
+.loader-wordmark .lw-sep { opacity: 0.32; }
+
 .loader-quip {
-  font-family: var(--font-sans, sans-serif);
+  font-family: var(--font-cn, var(--font-sans, sans-serif));
   font-size: 13px;
   color: var(--label-3);
   max-width: 78vw;
   text-align: center;
   min-height: 1.4em;
+  margin: 2px 0 0;
   transition: opacity 0.25s ease;
 }
 .loader-wait {
   font-family: var(--font-cn, var(--font-sans, sans-serif));
   font-size: 13.5px; line-height: 1.7; color: #c0fe04;
-  max-width: 82vw; text-align: center; margin: -4px 0 0; padding: 9px 15px;
+  max-width: 82vw; text-align: center; margin: 0; padding: 9px 15px;
   border: 1px solid rgba(192, 254, 4, 0.32); border-radius: 10px;
   background: rgba(192, 254, 4, 0.06);
-  animation: lo-fadein .4s ease;
+  animation: lo-fadein 0.4s ease;
 }
 .loader-wait[hidden] { display: none; }
 @keyframes lo-fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* 进度：细条 + 百分比 */
+.loader-bottom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
 .loader-bar {
-  width: 140px;
-  height: 6px;
+  width: 168px;
+  height: 3px;
   border-radius: 999px;
   overflow: hidden;
   background: var(--label-3);
+  opacity: 0.35;
 }
 .loader-fill {
   height: 100%;
   width: 0%;
   border-radius: 999px;
-  background: var(--label-1);
+  background: linear-gradient(90deg, #c0fe04 0%, #6ab7ff 100%);
+  box-shadow: 0 0 10px rgba(192, 254, 4, 0.55);
   transition: width 0.3s var(--ease-out);
 }
-body.loaded .loader { opacity: 0; visibility: hidden; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) {
-  .loader-sky span, .loader-hello { animation: none; }
+.loader-pct {
+  font-family: var(--font-mono2);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--label-2, var(--label-3));
+  min-width: 3.4ch;
+  font-variant-numeric: tabular-nums;
+}
+.loader-tagline {
+  font-family: var(--font-mono2);
+  font-size: 9.5px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--label-3);
+  opacity: 0.75;
+  margin-top: 2px;
 }
 
+/* 退出时整体轻微上浮淡出 */
+body.loaded .loader { opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(-10px) scale(1.015); transition: opacity .7s var(--ease-out), visibility .7s, transform .9s var(--ease-out); }
+
+@media (max-width: 767px) {
+  .loader { gap: 12px; }
+  .loader-badge { width: 210px; height: 210px; }
+  .loader-hello { font-size: clamp(46px, 15vw, 62px); }
+  .loader-top { font-size: 8px; letter-spacing: 0.1em; top: 20px; gap: 6px; max-width: 92vw; overflow: hidden; }
+  .loader-tagline { font-size: 8px; letter-spacing: 0.18em; max-width: 92vw; text-align: center; }
+  .loader-wordmark { font-size: 10px; letter-spacing: 0.14em; gap: 6px; }
+  .loader-wordmark .lw-en { font-size: 11px; }
+  .loader-bar { width: 128px; }
+  .loader-star { width: 26px; height: 26px; }
+  .loader-star.st-b { width: 16px; height: 16px; }
+  @keyframes lo-orbit {
+    0%   { transform: rotate(0deg) translateX(99px) scale(1); opacity: 1; }
+    75%  { opacity: 1; }
+    100% { transform: rotate(360deg) translateX(99px) scale(0.6); opacity: 0.2; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader-orbit, .loader-star, .loader-sky span, .loader-dot, .lt-dot { animation: none; }
+  .loader-hello .lh-char { transform: none; opacity: 1; animation: none; }
+  body.loaded .loader { transform: none; }
+}
 /* --------------------------------------------------------------------------
    Header
    -------------------------------------------------------------------------- */
