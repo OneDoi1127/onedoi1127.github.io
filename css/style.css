@@ -3472,6 +3472,8 @@ html[data-mode="night"] .music-edit { box-shadow: inset 0 1px 0 rgba(255, 255, 2
 .cf-card.is-active .cf-floor { opacity: 0.7; }
 /* 拖动时不要过渡（要跟手） */
 .cf-stage.is-dragging .cf-card { transition: none !important; }
+.cf-stage.is-dragging .cf-deco-screen, .cf-stage.is-dragging .cf-deco-leak, .cf-stage.is-dragging .cf-deco-grain { animation-play-state: paused; }
+.cf-stage.is-dragging .cf-card .cf-sleeve { animation-play-state: paused; }
 
 /* --- 5) 铭牌：电影字幕的呼吸感 --- */
 .cf-plate { margin-top: 18px; }
@@ -4380,3 +4382,377 @@ html[data-mode="night"] .rd-cm .mini-rx.is-on { color: #e07a5a; }
 
 /* 旧阅读页的关闭键/翻页条已不再渲染；若别处仍有残留，一律不显示 */
 .modal#detailModal .reader-close, .modal#detailModal .book-bar { display: none !important; }
+
+/* ==========================================================================
+   v30 · 纸张放映厅（#coverflow）—— 来自 samples/screening-room + paper-v2 的做旧
+   --------------------------------------------------------------------------
+   容器的改版：
+   · 暗房（幕布 + 顶光 + 地面光池），不再是一圈霓虹灯箱；银幕投影光改成
+     「预模糊小图」（JS 生成 28px canvas dataURL），不再实时 filter: blur(46px)
+   · 每则日常是一张「写满字的旧纸」：书封照片（4:5，整张不裁切） + 编号日期
+     + 标题摘录 + 票根（虚线上打孔 / 地点 · 心情 / 调色板）
+   · 做旧由「写下的那天到现在过了几天」驱动（main.js applyPaperAge 写
+     --page-base / --page-edge-* / --page-lum）：
+       今天 → 米白新纸；1 天 → 泛黄开始；7 天 → 明显旧；30 天+ → 深黄 + 揉皱 + 污渍
+   · 流畅：卡片每帧只改 transform / 几个自定义属性；文字、圆点、时间线、银幕投影
+     只在换页时同步（cfSyncChrome）；拖动时暂停装饰动画 + 关闭重滤镜。
+   ========================================================================== */
+.cf {
+  --cfw: 252px;                  /* 纸宽（桌面） */
+  --cfink: #4a2f20;
+  --cfaccent: #b0492c;
+  position: relative;
+  margin: 4px 0 6px;
+  padding: 26px 0 18px;
+  border-radius: 30px;
+  color: #eee3cf;
+  font-family: "fraunces", "Songti SC", "Noto Serif SC", Georgia, serif;
+  background:
+    radial-gradient(120% 80% at 50% 4%, #35291d 0%, rgba(53, 41, 29, 0) 58%),
+    radial-gradient(100% 56% at 50% 102%, #201811 0%, rgba(32, 24, 17, 0) 72%),
+    linear-gradient(180deg, #211a13 0%, #15100b 62%, #0c0906 100%);
+  box-shadow:
+    0 40px 80px -46px rgba(0, 0, 0, 0.82),
+    0 0 0 1px rgba(255, 236, 208, 0.07),
+    inset 0 1px 0 rgba(255, 236, 208, 0.1),
+    inset 0 -30px 60px -30px rgba(0, 0, 0, 0.85);
+  isolation: isolate;
+  overflow: hidden;
+}
+/* 旧的装饰层：全部收起（v25 的漏光/颗粒/格线/光晕/暗角/齿孔 —— 它们要么贵、要么和新容器不搭） */
+.cf > .cf-deco { display: none !important; }
+
+/* 极重要：旧 v25 装饰层（.cf-deco-*）带着 filter: blur(46px) / blur(20px) / blur(26px) 与动画（cfBobA/cfLeak/
+   cfGrain/cfBobB）—— 下面把这几层重新「启用」时，必须先把它们的滤镜/动画/混合模式全关掉，
+   否则会重新把每帧重算模糊的元凶拉回来（实测拖动 p50 从 8ms 恶化到 50ms）。 */
+.cf > .cf-deco-leak, .cf > .cf-deco-grain, .cf > .cf-deco-glow, .cf > .cf-deco-grid,
+.cf > .cf-deco-vignette, .cf > .cf-deco-perfs {
+  display: none !important; }
+.cf > .cf-deco-screen, .cf > .cf-deco-beam, .cf > .cf-deco-floor {
+  filter: none !important; animation: none !important; mix-blend-mode: normal !important; }
+
+/* 新容器的四层氛围（全部静态渐变 / 预模糊小图，零重绘成本）：顶光 · 幕布 · 地面光池 · 银幕投影光 */
+.cf > .cf-deco-beam { display: block !important; position: absolute; left: 50%; top: -8%; width: min(880px, 118%); height: 78%;
+  transform: translateX(-50%); pointer-events: none; z-index: 0;
+  background: radial-gradient(50% 48% at 50% 10%, rgba(255, 214, 150, 0.15) 0%, rgba(255, 206, 140, 0.06) 40%, transparent 72%); }
+.cf > .cf-deco-floor { display: block !important; position: absolute; left: 0; right: 0; bottom: 0; height: 40%; pointer-events: none; z-index: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.46) 100%); border-top: 1px solid rgba(255, 225, 185, 0.05);
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 30%); mask-image: linear-gradient(180deg, transparent, #000 30%); }
+.cf > .cf-deco-floor::before { content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(90deg, rgba(255, 230, 190, 0.05) 0 1px, transparent 1px 68px); }
+/* 银幕投影光：预模糊小图铺开（JS 写 background-image），外加一层暖色兜底（没有图时也不空） */
+.cf > .cf-deco-screen { display: block !important; position: absolute; left: 50%; top: 44%; width: min(90%, 760px); height: 74%; z-index: 0;
+  transform: translate(-50%, -50%); pointer-events: none; border-radius: 44px;
+  background-color: transparent;
+  background-image: radial-gradient(closest-side, rgba(217, 178, 122, 0.16), transparent 78%);
+  background-size: cover; background-position: center; background-repeat: no-repeat;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 50%, #000 0%, rgba(0, 0, 0, 0.5) 48%, transparent 76%);
+  mask-image: radial-gradient(ellipse at 50% 50%, #000 0%, rgba(0, 0, 0, 0.5) 48%, transparent 76%);
+  opacity: 0.55; }
+/* 幕布两侧的暗影 */
+.cf > .cf-deco-curtain { display: block !important; position: absolute; top: 0; bottom: 0; width: 64px; pointer-events: none; z-index: 1; opacity: 0.55;
+  background: repeating-linear-gradient(90deg, rgba(96, 18, 26, 0) 0 5px, rgba(96, 18, 26, 0.22) 5px 12px, rgba(40, 6, 12, 0.36) 12px 18px); }
+.cf > .cf-deco-curtain.left { left: 0; -webkit-mask-image: linear-gradient(90deg, #000, transparent); mask-image: linear-gradient(90deg, #000, transparent); }
+.cf > .cf-deco-curtain.right { right: 0; -webkit-mask-image: linear-gradient(270deg, #000, transparent); mask-image: linear-gradient(270deg, #000, transparent); }
+@media (max-width: 1023px) { .cf > .cf-deco-curtain { display: none !important; } }
+
+/* 顶栏 & 底部：纸张票据风 */
+.cf-top { position: relative; z-index: 5; padding: 0 28px 2px; font-family: var(--font-pix); font-size: 10px; letter-spacing: 0.16em; color: #b5a189; }
+.cf-top .cf-label { color: #b5a189; }
+.cf-top .cf-label i { background: #d9b27a; box-shadow: 0 0 0 3px rgba(217, 178, 122, 0.18); animation: none; }
+.cf-count { color: #d9b27a; }
+.cf-count b { color: #d9b27a; font-family: var(--font-pix); font-weight: 400; }
+.cf-hint { color: rgba(217, 198, 170, 0.55); }
+.cf-auto { border-color: rgba(255, 236, 208, 0.22); color: #cbb696; background: rgba(255, 236, 208, 0.04); }
+.cf-auto:hover { border-color: #d9b27a; color: #d9b27a; }
+.cf-auto.is-on { background: #d9b27a; border-color: #d9b27a; color: #1c1409; }
+
+/* 舞台：高度由 JS 按纸卡真实高度写（cfFitStage），这里只给初始值 */
+.cf-stage { position: relative; z-index: 2; height: 600px; margin: 4px 0 2px; perspective: 1600px; perspective-origin: 50% 44%; }
+.cf-track { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
+.cf-stage .cf-card, .cf-card { position: absolute; left: 0; top: 0; width: var(--cfw) !important; max-width: none !important; min-width: 0 !important; transform-style: preserve-3d; will-change: transform, opacity; cursor: pointer; }
+.cf-card * { box-sizing: border-box; }
+
+/* ---------- 一张纸：纸色由 --page-base 驱动（JS 写），边缘焦黄、纤维、皱褶、污渍都在 .cf-paper 里 ---------- */
+.cf-paper {
+  position: relative; isolation: isolate;
+  display: flex; flex-direction: column;
+  border-radius: 3px 5px 4px 6px;
+  background:
+    radial-gradient(140% 120% at 50% 0%, rgba(255, 252, 240, 0.86) 0%, transparent 46%),
+    radial-gradient(130% 120% at 50% 50%, transparent 55%, var(--page-edge-a, rgba(150,108,52,0)) 88%, var(--page-edge-b, rgba(110,74,30,.04)) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--page-base, #f3ecdc) 92%, #fff) 0%, var(--page-base, #f3ecdc) 48%, color-mix(in srgb, var(--page-base, #f3ecdc) 90%, #a98652) 100%);
+  color: #241a10;
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 252, 240, 0.86),
+    0 0 0 1px rgba(74, 44, 34, 0.62),
+    1px 1px 0 1px rgba(74, 44, 34, 0.32),
+    2px 3px 2px rgba(40, 24, 12, 0.42),
+    0 20px 30px -12px rgba(0, 0, 0, 0.62);
+  transition: box-shadow 0.4s ease;
+}
+/* 纸纤维（很轻的固定纹理） */
+.cf-paper::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
+  background: url("../assets/paper/real-fiber-shadow.jpg") 0 0 / 260px 260px;
+  mix-blend-mode: multiply; opacity: 0.42; }
+/* 揉皱光影 + 污渍：由 --page-age 控制（今天几乎看不见，越老越明显） */
+.cf-paper::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
+  background:
+    url("../assets/paper/real-crumple-a-light.jpg") center / cover,
+    url("../assets/paper/real-crumple-a-shadow.jpg") center / cover,
+    url("../assets/paper/stain2-mottle.png") center / cover;
+  background-blend-mode: screen, multiply, multiply;
+  mix-blend-mode: soft-light;
+  opacity: calc(0.05 + var(--page-age, 0) * 0.52); }
+.cf-paper > * { position: relative; z-index: 2; }
+/* 旧纸罩层：岁月带来的柔黄（比混色更自然，且只在 --page-age 变大时加深） */
+.cf-paper > .cf-aged { position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit;
+  background: radial-gradient(120% 100% at 50% 40%, rgba(214, 178, 120, 0.0) 20%, rgba(196, 158, 98, 0.34) 100%),
+              linear-gradient(180deg, rgba(255, 248, 228, 0.06) 0%, rgba(180, 140, 84, 0.16) 100%);
+  opacity: calc(var(--page-age, 0) * 0.55); mix-blend-mode: multiply; }
+
+/* 顶光 / 侧影：跟「靠近中心的程度」连续变化（不透明度渐变，不用 filter 压 3D） */
+/* 这两层每帧都会随 --cf-near / --cf-dim 改透明度 —— 用 will-change 让它们各自成合成层，
+   这样改 opacity 只更新图层透明度，不触发整张纸（含揉皱/混合纹理）的重绘 */
+.cf-sheen { position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(104deg, rgba(255, 248, 230, 0.55) 0%, transparent 36%, transparent 64%, rgba(60, 36, 14, 0.26) 100%);
+  opacity: calc(0.12 + var(--cf-near, 0) * 0.42); }
+/* 两侧的暗影：读 JS 写的 --cf-dim（1 = 正中，0.56 = 最远） */
+.cf-shade { position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit;
+  background: #0b0705; opacity: calc((1 - var(--cf-dim, 1)) * 1.05); }
+/* 折角：只有靠近中心的那张右上角微翘 */
+.cf-corner { position: absolute; top: 0; right: 0; width: 34px; height: 34px; z-index: 4; pointer-events: none;
+  background: linear-gradient(225deg, rgba(0, 0, 0, 0.001) 48%, var(--page-fold1, #fbf8f2) 50%, var(--page-fold2, #ece6da) 100%);
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
+  opacity: calc(0.04 + var(--cf-near, 0) * 0.92);
+  filter: drop-shadow(-1px 1px 1px rgba(50, 30, 10, 0.4)); }
+.cf-new { position: absolute; left: 14px; top: 14px; z-index: 6; background: #b0492c; color: #fdf6e6;
+  font-family: var(--font-pix); font-size: 8.5px; letter-spacing: 0.1em; padding: 3px 7px; border-radius: 2px; box-shadow: 0 2px 6px rgba(40, 20, 8, 0.35); }
+
+/* 书封照片：4:5，整张显示不裁切；两侧用同一张图做柔焦底衬 */
+.cf-photo { position: relative; margin: 12px 12px 0; aspect-ratio: 4 / 5; border-radius: 2px; overflow: hidden;
+  background: #241c14; box-shadow: 0 0 0 1px rgba(60, 36, 18, 0.5), 0 2px 4px rgba(0, 0, 0, 0.35); }
+.cf-photo .post-media { position: absolute; inset: 0; border: none; border-radius: 0; background: transparent; overflow: hidden; }
+/* 柔焦底衬：JS 写入预模糊小图（background-image），原来的 blur 大图不再显示；没有小图时退回模糊滤镜（首帧） */
+.cf-stage .cf-card .cf-photo .post-media { background-size: cover; background-position: center; background-repeat: no-repeat; background-color: #241c14; }
+.cf-stage .cf-card .cf-photo .post-media img.pm-blur { position: absolute !important; inset: -12% !important; width: 124% !important; height: 124% !important;
+  object-fit: cover !important; filter: blur(14px) saturate(1.1) brightness(0.82) !important; opacity: 0.9 !important; z-index: 0 !important; pointer-events: none; transform: none !important; }
+.cf-stage .cf-card .cf-photo .post-media[data-blur-src] img.pm-blur { display: none !important; }
+.cf-stage .cf-card .cf-photo .post-media img.pm-main { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important;
+  object-fit: contain !important; background: transparent !important; z-index: 1 !important; display: block; transition: none !important;
+  transform: translate3d(calc(var(--cf-lag, 0) * 0.8px), 0, 0) scale(1.012) !important; }
+.cf-stage.is-dragging .cf-card .cf-photo .post-media img.pm-blur { filter: blur(10px) saturate(1.05) brightness(0.8) !important; }
+.cf-photo .post-media.text-only { display: grid; place-items: center; background: linear-gradient(135deg, var(--sky-1, #f7c57d), var(--sky-2, #ee8a5a) 55%, var(--sky-3, #a7bde2)); }
+.cf-photo .post-media.text-only span { font-family: var(--font-serif); font-weight: 800; font-size: 84px; line-height: 1; color: rgba(255, 250, 236, 0.9); text-shadow: 0 8px 22px rgba(60, 30, 10, 0.3); }
+/* 书封上沿的压痕 + 下沿暗角（像照片被压在纸上） */
+.cf-photo::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 0 0 1px rgba(60, 36, 18, 0.18);
+  background: linear-gradient(180deg, rgba(255, 240, 210, 0.10) 0%, transparent 14%, transparent 86%, rgba(30, 18, 8, 0.30) 100%); }
+.cf-photo .cf-badge { position: absolute; z-index: 5; font-family: var(--font-pix); font-size: 8.5px; letter-spacing: 0.1em;
+  padding: 3px 7px; border-radius: 2px; background: rgba(22, 14, 8, 0.72); color: #f8ecd6;
+  box-shadow: 0 0 0 1px rgba(255, 236, 208, 0.18); }
+.cf-photo .cf-badge.is-video { left: 8px; top: 8px; }
+.cf-photo .cf-badge.is-count { right: 8px; bottom: 8px; }
+.cf-photo .cf-badge.is-music { left: 8px; bottom: 8px; background: #d9b27a; color: #1c1409; }
+
+/* 纸上的字：编号日期 / 标题 / 摘录 */
+.cf-copy { padding: 11px 16px 0; }
+.cf-kicker { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  font-family: var(--font-pix); font-size: 8.5px; letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--page-sub-a, #6f6658); margin-bottom: 5px; }
+.cf-copy .post-title { margin: 0; font-family: "fraunces", "Songti SC", "Noto Serif SC", Georgia, serif;
+  font-size: 16.5px; line-height: 1.4; font-weight: 700; color: var(--page-ink-a, #241a10); letter-spacing: 0.004em;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  text-shadow: 0 0 10px rgba(255, 250, 238, 0.55), 0 0 2px rgba(255, 250, 238, 0.4); }
+.cf-excerpt { margin: 5px 0 0; font-family: var(--font-sans); font-size: 11px; line-height: 1.66; color: var(--page-ink-b, #3d372f);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  text-shadow: 0 0 10px rgba(255, 250, 238, 0.5); }
+
+/* 票根：虚线上打孔 + 地点/心情/调色板（底部） */
+.cf-ticket { display: flex; align-items: center; gap: 7px; margin-top: 9px; padding: 8px 16px 10px;
+  border-top: 1px dashed rgba(110, 78, 44, 0.5); position: relative; }
+.cf-ticket::before, .cf-ticket::after { content: ""; position: absolute; top: -7px; width: 13px; height: 13px; border-radius: 50%;
+  background: #17110c; box-shadow: inset 0 0 0 1px rgba(74, 44, 34, 0.5); }
+.cf-ticket::before { left: -8px; } .cf-ticket::after { right: -8px; }
+.cf-tdot { width: 6px; height: 6px; border-radius: 50%; background: var(--mood-c, #b0492c); box-shadow: 0 0 0 1px rgba(60, 36, 18, 0.25); flex: 0 0 auto; }
+.cf-tplace { font-family: var(--font-pix); font-size: 9px; letter-spacing: 0.1em; color: #4a3826; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cf-tmood { font-family: var(--font-pix); font-size: 8.5px; letter-spacing: 0.14em; color: #5f4a30; flex: 0 0 auto; }
+.cf-ticket .post-social { font-family: var(--font-pix); font-size: 8.5px; color: #5a4733; display: inline-flex; gap: 5px; flex: 0 0 auto; }
+.cf-ticket .palette { margin-left: auto; display: inline-flex; gap: 4px; flex: 0 0 auto; }
+.cf-ticket .palette i { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(74, 44, 34, 0.4); }
+
+/* 纸在地面上的投影：画在 .cf-paper 自己的 ::after 之上会压字，所以用 .cf-shadow 这个空节点并隐藏，
+   投影改由 .cf-paper 的大阴影承担（已在 box-shadow 里） */
+.cf-shadow { display: none; }
+
+/* 正中那本：浮起一点 + 视角跟着鼠标轻微侧一下（都走 --cf-near / --cf-tx，连续） */
+.cf-stage .cf-card .cf-paper {
+  transform:
+    translateZ(calc(var(--cf-near, 0) * 30px))
+    rotateY(calc(var(--cf-near, 0) * -1.2deg + var(--cf-tx, 0deg)))
+    rotateX(var(--cf-ty, 0deg));
+  transition: box-shadow 0.4s ease;
+}
+.cf-stage .cf-card.is-active .cf-paper {
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 252, 240, 0.9),
+    0 0 0 1px rgba(74, 44, 34, 0.66),
+    1px 1px 0 1px rgba(74, 44, 34, 0.36),
+    2px 3px 2px rgba(40, 24, 12, 0.45),
+    0 34px 54px -18px rgba(0, 0, 0, 0.72),
+    0 0 60px -22px rgba(217, 178, 122, 0.35);
+}
+/* 静止时正中那张轻轻呼吸（只动 translate，不碰上面的 transform） */
+@media (prefers-reduced-motion: no-preference) {
+  .cf-card.is-active .cf-sheen { animation: cfSheenPulse 6.4s ease-in-out infinite; }
+}
+@keyframes cfSheenPulse { 0%, 100% { opacity: calc(0.12 + var(--cf-near, 0) * 0.42); } 50% { opacity: calc(0.2 + var(--cf-near, 0) * 0.42); } }
+
+/* 拖动期降载：停掉一切装饰动画（指针抬起就恢复） */
+.cf.is-dragging .cf-sheen,
+.cf.is-dragging .cf-deco-screen,
+.cf.is-dragging .cf-curtain { animation-play-state: paused; }
+.cf.is-dragging .cf-card .post-media img.pm-blur { filter: none; }
+.cf-stage.is-dragging { cursor: grabbing; }
+.cf-stage.is-dragging .cf-card { cursor: grabbing; }
+
+/* 胶片时间线：纸张放映厅里的「纸条」——每格是一个小相框 */
+.cf-reel { position: relative; z-index: 5; display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: max-content; max-width: min(720px, 92%); margin: 6px auto 0; padding: 10px 26px; overflow: hidden;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #2b2219 0%, #1d1711 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 225, 180, 0.08), 0 6px 18px rgba(0, 0, 0, 0.5); }
+.cf .cf-reel .cf-frame.is-far { display: block; }
+.cf-reel::before, .cf-reel::after { content: ""; position: absolute; top: 5px; bottom: 5px; width: 9px; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, #0d0a07 0 2.2px, transparent 2.3px) 0 0 / 9px 9px repeat-y; opacity: 0.9; }
+.cf-reel::before { left: 6px; } .cf-reel::after { right: 6px; }
+.cf-reel::-webkit-scrollbar { display: none; }
+.cf-frame { position: relative; flex: 0 0 auto; width: 40px; height: 50px; padding: 0; border-radius: 2px; cursor: pointer; overflow: hidden;
+  border: 1px solid rgba(255, 225, 180, 0.12); background-color: #1c1610; background-size: cover; background-position: center; background-repeat: no-repeat;
+  box-shadow: none; transition: none;
+  opacity: calc(0.42 + var(--cf-near, 0) * 0.58);
+  transform: translateY(calc(var(--cf-near, 0) * -3px)) scale(calc(1 + var(--cf-near, 0) * 0.12)); }
+.cf-frame.is-on { opacity: 1; border-color: #d9b27a; box-shadow: 0 0 0 1px #d9b27a, 0 0 14px rgba(217, 178, 122, 0.36); }
+.cf-frame .cf-frame-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+/* 帧上的缩图需要压暗非当前帧（纯 opacity，省 filter） */
+.cf-frame::after { content: ""; position: absolute; inset: 0; background: #0b0705; pointer-events: none; opacity: calc(1 - var(--cf-near, 0) * 0.9); }
+.cf-frame.is-on::after { opacity: 0; }
+.cf-frame .cf-frame-no { left: 3px; top: 2px; font-family: var(--font-pix); font-size: 7px; color: rgba(255, 240, 214, 0.92); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95); z-index: 2; }
+.cf-frame .cf-frame-date { right: 3px; bottom: 2px; font-family: var(--font-pix); font-size: 6.5px; color: rgba(255, 240, 214, 0.8); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95); opacity: 0.85; z-index: 2; }
+
+/* 底部：信息 + 纸按钮 */
+.cf-bottom { position: relative; z-index: 5; padding: 10px 28px 2px; margin-top: 4px; display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 22px; }
+.cf-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cf-meta .mono-label { font-family: var(--font-pix); font-size: 9.5px; letter-spacing: 0.14em; color: #b5a189; }
+.cf-sub { font-family: "fraunces", "Songti SC", Georgia, serif; font-size: 14px; color: #f1e5cf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: min(52vw, 520px); }
+.cf-nav { display: inline-flex; align-items: center; gap: 9px; margin-left: auto; }
+.cf-arrow, .cf-open {
+  position: relative; height: 44px; border: 0; border-radius: 3px 4px 3px 5px; cursor: pointer;
+  font-family: var(--font-pix); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: #3a2b1e; background: linear-gradient(180deg, #f7eedb, #e8d9b9);
+  box-shadow: inset 1px 1px 0 rgba(255, 252, 240, 0.8), 0 0 0 1px rgba(74, 44, 34, 0.7), 1px 2px 0 #cdb98f, 2px 3px 3px rgba(0, 0, 0, 0.42), 0 10px 16px rgba(0, 0, 0, 0.3);
+  transition: transform 0.09s, box-shadow 0.09s;
+}
+.cf-arrow { width: 44px; display: grid; place-items: center; font-size: 15px; }
+.cf-open { padding: 0 18px; display: inline-flex; align-items: center; gap: 7px;
+  background: linear-gradient(180deg, #c8573a, #a8412a); color: #fff5e6;
+  box-shadow: inset 1px 1px 0 rgba(255, 220, 190, 0.6), 0 0 0 1px rgba(60, 24, 14, 0.8), 1px 2px 0 #7a2d1c, 2px 3px 3px rgba(0, 0, 0, 0.42), 0 10px 18px rgba(120, 50, 20, 0.36); }
+.cf-arrow:hover:not(:disabled), .cf-open:hover { transform: translateY(-1px); }
+.cf-arrow:active:not(:disabled), .cf-open:active { transform: translate(1px, 2px); box-shadow: inset 1px 1px 0 rgba(255, 252, 240, 0.7), 0 0 0 1px rgba(74, 44, 34, 0.7), 1px 1px 1px rgba(0, 0, 0, 0.4); }
+.cf-arrow:disabled { opacity: 0.34; cursor: default; }
+.cf-open span { font-family: inherit; }
+.cf-dots { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; max-width: 190px; overflow: hidden; }
+.cf-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(217, 198, 170, 0.28); transition: none; flex-shrink: 0; }
+.cf-dot.is-on { width: 18px; border-radius: 999px; background: #d9b27a; }
+
+/* 第一张「揭幕」动画（只在列表首次渲染时） */
+@keyframes cfPaperIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ── 平板 ── */
+@media (max-width: 1023px) {
+  .cf { --cfw: 236px; border-radius: 24px; padding: 20px 0 14px; }
+  .cf-top, .cf-bottom { padding-left: 20px; padding-right: 20px; }
+  .cf-stage { perspective: 1300px; perspective-origin: 50% 44%; }
+  .cf-copy { padding: 10px 14px 0; }
+  .cf-copy .post-title { font-size: 15.5px; }
+  .cf-ticket { padding: 7px 14px 9px; }
+  .cf-reel { padding: 9px 20px; gap: 7px; max-width: 94%; }
+  .cf-frame { width: 38px; height: 48px; }
+}
+/* ── 手机：纸再小一点，两侧各露出一截；顶栏简化 ── */
+@media (max-width: 767px) {
+  .cf { --cfw: clamp(176px, 62vw, 260px); border-radius: 22px; padding: 18px 0 14px; }
+  .cf-top { padding: 0 18px 2px; font-size: 9px; letter-spacing: 0.14em; }
+  .cf-hint { display: none; }
+  .cf-auto span { display: none; }
+  .cf-auto { padding: 6px 9px; }
+  .cf-stage { perspective: 1100px; perspective-origin: 50% 42%; }
+  .cf-photo { margin: 9px 9px 0; }
+  .cf-copy { padding: 9px 12px 0; }
+  .cf-kicker { font-size: 8px; }
+  .cf-copy .post-title { font-size: 14.5px; line-height: 1.38; }
+  .cf-excerpt { font-size: 10.5px; -webkit-line-clamp: 1; }
+  .cf-ticket { margin-top: 7px; padding: 7px 12px 8px; gap: 6px; }
+  .cf-tplace { font-size: 8px; }
+  .cf-tmood, .cf-ticket .post-social { display: none; }
+  .cf-reel { padding: 9px 16px; gap: 6px; max-width: calc(100% - 24px); }
+  .cf-frame { width: 34px; height: 43px; }
+  .cf-bottom { padding: 8px 16px 2px; flex-direction: column; align-items: stretch; gap: 10px; }
+  .cf-meta { flex-direction: row; align-items: baseline; gap: 10px; }
+  .cf-meta .mono-label { flex: 0 0 auto; font-size: 8.5px; }
+  .cf-sub { max-width: 100%; font-size: 13.5px; }
+  .cf-nav { margin-left: 0; width: 100%; justify-content: center; gap: 8px; }
+  .cf-dots { display: none; }
+  .cf-open { margin-left: auto; padding: 0 14px; height: 46px; }
+  .cf-arrow { width: 46px; height: 46px; }
+  .cf-new { left: 10px; top: 10px; font-size: 8px; }
+  .cf-ticket::before, .cf-ticket::after { width: 11px; height: 11px; top: -6px; }
+}
+/* ── 横屏手机（矮而宽）：纸只留书封 + 标题一行，其余收紧 ── */
+@media (max-height: 520px) and (min-width: 560px) {
+  .cf { --cfw: clamp(132px, 25dvh, 178px); padding: 12px 0 8px; border-radius: 18px; }
+  .cf-top { padding: 0 18px 0; font-size: 8.5px; }
+  .cf-photo { margin: 7px 7px 0; }
+  .cf-copy { padding: 6px 10px 0; }
+  .cf-kicker { font-size: 7px; margin-bottom: 3px; }
+  .cf-copy .post-title { font-size: 12px; -webkit-line-clamp: 1; }
+  .cf-excerpt, .cf-ticket { display: none; }
+  .cf-reel { padding: 6px 16px; margin-top: 2px; }
+  .cf-frame { width: 28px; height: 36px; }
+  .cf-bottom { padding: 6px 18px 0; margin-top: 0; flex-direction: row; align-items: center; }
+  .cf-meta .mono-label { display: none; }
+  .cf-sub { font-size: 12px; }
+  .cf-arrow, .cf-open { height: 36px; }
+  .cf-arrow { width: 36px; }
+  .cf-new { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-card.is-active .cf-sheen { animation: none; }
+  .cf-arrow, .cf-open { transition: none; }
+}
+
+/* ==========================================================================
+   v30 · 阅读页也吃同一套「纸张做旧」：.rd-sheet（桌面纸）与 .rd-text（手机纸卡）
+   读 --page-base / --page-age / --page-ink-a（由 main.js applyPaperAge 写）
+   ========================================================================== */
+.modal#detailModal .rd-sheet {
+  background:
+    radial-gradient(120% 86% at 50% 0%, rgba(255, 252, 240, 0.72) 0%, rgba(255, 252, 240, 0) 44%),
+    radial-gradient(128% 118% at 50% 50%, transparent 56%, var(--page-edge-a, rgba(150, 104, 44, 0.12)) 86%, var(--page-edge-b, rgba(120, 78, 30, 0.22)) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--page-base, #f4ead6) 90%, #fff) 0%, var(--page-base, #f4ead6) 44%, color-mix(in srgb, var(--page-base, #f4ead6) 88%, #a98652) 100%);
+}
+.modal#detailModal .rd-sheet::before { opacity: calc(0.26 + var(--page-age, 0) * 0.24); }
+.modal#detailModal .rd-sheet::after { opacity: calc(0.40 + var(--page-age, 0) * 0.2); }
+.modal#detailModal .rd-title { color: var(--page-ink-a, #1c140c); }
+.modal#detailModal .rd-prose { color: #241b12; }
+.modal#detailModal .rd-kicker, .modal#detailModal .rd-meta { color: var(--page-sub-a, #5b4933); }
+.modal#detailModal .rd-meta { border-bottom-color: rgba(96, 66, 34, 0.2); }
+@media (max-width: 719px) {
+  .modal#detailModal .rd-text {
+    background:
+      radial-gradient(120% 70% at 50% 0%, rgba(255, 252, 240, 0.75) 0%, rgba(255, 252, 240, 0) 46%),
+      linear-gradient(180deg, color-mix(in srgb, var(--page-base, #f4ead6) 92%, #fff) 0%, var(--page-base, #f4ead6) 44%, color-mix(in srgb, var(--page-base, #f4ead6) 88%, #a98652) 100%);
+  }
+  .modal#detailModal .rd-text::before { opacity: calc(0.24 + var(--page-age, 0) * 0.24); }
+}
