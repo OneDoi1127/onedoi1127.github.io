@@ -505,9 +505,11 @@ function cardHTML(p, idx, total) {
   const extraBadges = cover
     ? `${cover.type === 'video' ? '<span class="post-badge media-play" aria-hidden="true">▶ 视频</span>' : ''}${cover.count > 1 ? `<span class="post-badge-count" aria-hidden="true">1 / ${cover.count}</span>` : ''}${p.music && p.music.url ? '<span class="post-badge-music" aria-hidden="true">♪</span>' : ''}`
     : (p.music && p.music.url ? '<span class="post-badge-music dark" aria-hidden="true">♪</span>' : '');
+  // v22: 统一书封大小（4:5）+ 图片完整显示不裁切；图片填不满的两侧用同一张图做柔焦底衬，书看起来是满的
+  const coverSrc = cover ? esc(cover.poster || cover.url) : '';
   const media = textOnly
     ? `<div class="post-media text-only" data-mood="${m.name}" style="--sky-1:${m.sky[0]};--sky-2:${m.sky[1]};--sky-3:${m.sky[2]}"><span class="post-badge">读一读</span>${extraBadges}</div>`
-    : `<div class="post-media${cover.type === 'video' ? ' is-video' : ''}"><img src="${esc(cover.poster || cover.url)}" alt="${esc(p.title)}" loading="lazy" decoding="async" style="background:${colors[0]}" /><span class="post-badge">读一读</span>${extraBadges}</div>`;
+    : `<div class="post-media${cover.type === 'video' ? ' is-video' : ''}"><img class="pm-blur" src="${coverSrc}" alt="" aria-hidden="true" loading="lazy" decoding="async" /><img class="pm-main" src="${coverSrc}" alt="${esc(p.title)}" loading="lazy" decoding="async" style="background:transparent" /><span class="post-badge">读一读</span>${extraBadges}</div>`;
   const cCount = commentsFor(p.id).length;
   const lCount = likesFor(p.id);
   const rCounts = reactionCounts(p.id);
@@ -537,13 +539,12 @@ function cardHTML(p, idx, total) {
 }
 
 function cfMetrics() {
-  const narrow = window.innerWidth < 720;
-  const mid = window.innerWidth < 1024;
-  return narrow
-    ? { ry: 38, gap: 0.5, step: 0.3, visible: 2, z: 46 }
-    : mid
-      ? { ry: 50, gap: 0.54, step: 0.4, visible: 4, z: 58 }
-      : { ry: 58, gap: 0.56, step: 0.3, visible: 6, z: 70 };
+  const w = window.innerWidth;
+  // v22: 手机端不再做 3D 叠压（以前两侧卡片会压在中间那本书上，看起来错乱）
+  // 改为「中间一张完整可见，左右各露出一小条」，每张书封大小一致。
+  if (w < 768) return { mode: 'flat', tilt: false, gap: 0.92, step: 0.06, visible: 1, z: 0, ry: 0 };
+  if (w < 1024) return { mode: 'tilt', tilt: true, gap: 0.6, step: 0.34, visible: 3, z: 54, ry: 48 };
+  return { mode: 'tilt', tilt: true, gap: 0.56, step: 0.3, visible: 6, z: 70, ry: 58 };
 }
 
 /* 把每一张封套摆到它该在的位置：越远越斜、越深、越暗 */
@@ -559,19 +560,33 @@ function layoutCoverFlow(animate = false) {
     const ad = Math.abs(d);
     const sign = d === 0 ? 0 : (d < 0 ? -1 : 1);
     const depth = Math.min(ad, 8);
-    // 离中心越远，横向距离增长越慢（压缩），形成两侧「扇形叠压」
-    const x = sign * (depth === 0 ? 0 : (pm.gap * depth + pm.step * Math.pow(Math.max(depth - 1, 0), 1.12))) * W;
-    // 中心封套正对观者；两侧向中心转（左窄右宽 / 右窄左宽），越远越斜
-    // rotateY(+θ) 让右侧远去 → 左侧封套应取正值、右侧封套取负值，所以是 -sign
-    const ry = d === 0 ? 0 : -sign * Math.min(72, pm.ry + (depth - 1) * 3.5);
-    const z = -depth * pm.z;
-    el.style.transform = `translate3d(calc(-50% + ${x.toFixed(1)}px), -50%, ${z}px) rotateY(${ry}deg)`;
+    let x, ry, z, scale, op, pe;
+    if (!pm.tilt) {
+      // v22 手机：平面轮播。中心卡片完整居中，相邻卡片只从两侧探出一小条，绝不互相叠压
+      x = sign * (depth === 0 ? 0 : (pm.gap + pm.step * Math.pow(depth - 1, 1.15)) * W);
+      ry = 0; z = 0;
+      scale = depth === 0 ? 1 : (depth === 1 ? 0.86 : 0.78);
+      op = depth === 0 ? 1 : (depth === 1 ? 0.55 : 0);
+      pe = depth <= 1 ? '' : 'none';
+    } else {
+      x = sign * (depth === 0 ? 0 : (pm.gap * depth + pm.step * Math.pow(Math.max(depth - 1, 0), 1.12))) * W;
+      ry = d === 0 ? 0 : -sign * Math.min(72, pm.ry + (depth - 1) * 3.5);
+      z = -depth * pm.z;
+      scale = 1;
+      op = ad <= pm.visible ? 1 : Math.max(0, 1 - (ad - pm.visible) * 0.35);
+      pe = ad <= pm.visible + 1 ? '' : 'none';
+    }
+    // v22 统一书封：所有卡片都是同一尺寸（只做等比缩小），不再因为图片比例而有的高有的矮
+    el.style.transform = pm.tilt
+      ? `translate3d(calc(-50% + ${x.toFixed(1)}px), -50%, ${z}px) rotateY(${ry}deg)`
+      : `translate3d(calc(-50% + ${x.toFixed(1)}px), -50%, 0) scale(${scale.toFixed(3)})`;
     el.style.zIndex = String(80 - depth);
-    el.style.opacity = ad <= pm.visible ? '1' : String(Math.max(0, 1 - (ad - pm.visible) * 0.35));
-    el.style.pointerEvents = ad <= pm.visible + 1 ? '' : 'none';
+    el.style.opacity = String(op);
+    el.style.pointerEvents = pe;
     el.classList.toggle('is-active', d === 0);
     el.classList.toggle('is-left', d < 0);
     el.classList.toggle('is-right', d > 0);
+    el.classList.toggle('is-near', ad === 1 && !pm.tilt);
     el.setAttribute('aria-current', d === 0 ? 'true' : 'false');
     el.tabIndex = d === 0 ? 0 : -1;
     if (animate) {

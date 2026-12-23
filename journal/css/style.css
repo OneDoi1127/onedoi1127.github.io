@@ -3068,3 +3068,113 @@ html[data-mode="night"] .music-edit { box-shadow: inset 0 1px 0 rgba(255, 255, 2
 /* v20 修正 3：旧有的 .reader-del 是按钮样式，给配乐按钮同款手感 */
 .book-page-right .reader-music-add { color: #2a2218; border-color: rgba(40, 30, 14, 0.28); }
 @media (max-width: 720px) { .reader-music-add { padding: 7px 10px; font-size: 11px; } }
+
+/* ==========================================================================
+   v22 · 手机 / 平板适配大修（只追加，不改动上面的规则）
+   1) 头部：窄屏下隐藏次要图标、品牌不换行
+   2) Cover Flow：手机端改为「单张聚焦 + 两侧探出」的稳定布局，统一书封大小
+   3) 卡片书封统一尺寸（不管图片原始比例），图片不裁切
+   ========================================================================== */
+/* --- 1) 头部：窄屏只留 写一则 / 菜单，其余收进菜单 --- */
+@media (max-width: 767px) {
+  .site-header { padding: 0 16px; gap: 8px; }
+  .site-header .brand { min-width: 0; flex: 1 1 auto; }
+  .brand-cn { white-space: nowrap; font-size: 15.5px; letter-spacing: 0; font-weight: 800; }
+  .brand-mark { width: 23px; height: 23px; flex-shrink: 0; }
+  .brand-en { display: none; }
+  .header-tools { gap: 2px; flex-shrink: 0; }
+  /* 锁定图标在手机端藏起来（登录入口保留在菜单里：写一则时会提示登录） */
+  .header-tools #adminBtn { display: none; }
+  .header-tools .icon-btn { width: 36px; height: 36px; }
+  .header-tools .icon-btn svg { width: 19px; height: 19px; }
+  .header-write { width: 38px; height: 38px; }
+  .menu-toggle { width: 38px; height: 38px; }
+}
+@media (max-width: 360px) {
+  .brand-cn { font-size: 14px; }
+  .mobile-menu nav a { font-size: clamp(30px, 11vw, 44px); }
+}
+
+/* --- 2) Cover Flow：手机端单张聚焦，两侧只做探出，不再叠成一团 --- */
+@media (max-width: 767px) {
+  .cf-stage { height: 372px; perspective: 900px; perspective-origin: 50% 42%; overflow: visible; }
+  .cf-card { width: 74vw; max-width: 300px; min-width: 210px; }
+  /* 手机端去掉倾斜透视叠压：左右卡片只是缩小、变暗、退后一点 */
+  .cf-card.is-left, .cf-card.is-right { filter: brightness(0.55) saturate(0.8); }
+  .cf-card.is-left .cf-plate, .cf-card.is-right .cf-plate { opacity: 0; }
+  .cf-sleeve { border-radius: 10px; }
+  .cf-plate { margin-top: 14px; }
+  .cf-plate .post-title { font-size: 19px; }
+  .cf-plate-date { font-size: 9px; letter-spacing: 0.12em; }
+  .cf-plate .post-foot { font-size: 9px; gap: 8px; }
+  .cf-top { font-size: 9px; letter-spacing: 0.1em; gap: 8px; }
+  .cf-count b { font-size: 15px; }
+  .cf-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cf-bottom { gap: 10px; margin-top: 6px; }
+  .cf-meta .mono-label { font-size: 9px; }
+  .cf-sub { font-size: 11.5px; }
+  .cf-nav { gap: 6px; }
+  .cf-open { padding: 9px 14px; font-size: 12px; }
+}
+/* 平板 / 小笔电：去掉过大的透视，卡片也统一宽度 */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .cf-stage { height: 392px; perspective: 1100px; }
+  .cf-card { width: 252px; }
+  .cf-plate .post-title { font-size: 19px; }
+}
+
+/* --- 3) 书封统一大小：卡片一律 4:5 书封比例（不是随图片比例变高变矮） --- */
+.cf-card .cf-sleeve,
+.cf-card.has-ar .cf-sleeve { aspect-ratio: 4 / 5 !important; }
+.cf-card .cf-sleeve .post-media,
+.cf-card.has-ar .cf-sleeve .post-media { aspect-ratio: auto !important; height: 100% !important; position: absolute; inset: 0; }
+/* 图片在统一的书封里「完整显示不裁切」，用 object-fit: contain，底色取主色 */
+.cf-sleeve .post-media img { object-fit: contain !important; background: color-mix(in srgb, var(--c1, #ddd) 45%, #14100c) !important; }
+
+/* v22 手机端平面轮播：相邻卡片只探出一小条（js 写 transform），不再叠在中间书封上 */
+@media (max-width: 767px) {
+  .cf-stage { overflow: hidden; touch-action: pan-y; }
+  .cf-track { transition: none; }
+  .cf-card { transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease; }
+  .cf-card.is-left .cf-sleeve, .cf-card.is-right .cf-sleeve { filter: none; }
+  .cf-card.is-left, .cf-card.is-right { filter: brightness(0.62) saturate(0.85); }
+  .cf-card.is-near { pointer-events: auto; }
+  /* 相邻的「下一本」可以点一下翻过去，但不再显示铭牌 */
+  .cf-card.is-near .cf-sleeve-band { opacity: 0.55; }
+}
+/* 统一书封：手机端高度跟着宽度走 4:5，铭牌在书封下方不会压住下一张 */
+@media (max-width: 767px) {
+  .cf-card { width: 76vw; max-width: 300px; min-width: 208px; }
+  .cf-stage { height: calc(76vw * 1.25 + 92px); max-height: 474px; min-height: 372px; }
+}
+
+/* v22 统一书封：底衬 = 同一张图做模糊放大铺满，主图 = 完整显示不裁切，书封永远 4:5 同大小 */
+.cf-sleeve .post-media { position: absolute; inset: 0; overflow: hidden; }
+.cf-sleeve .post-media .pm-blur {
+  position: absolute; inset: -12%;
+  width: 124%; height: 124%;
+  object-fit: cover !important;
+  filter: blur(18px) saturate(1.15) brightness(0.9);
+  transform: scale(1.08);
+  opacity: 0.92;
+  z-index: 0;
+  pointer-events: none;
+}
+.cf-sleeve .post-media .pm-main {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: contain !important;
+  z-index: 1;
+  display: block;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.35));
+}
+.cf-sleeve .post-media.is-video .pm-main { opacity: 0.96; }
+/* 卡片别的封面（写作预览等）仍保留原来的 object-fit 规则 */
+
+/* v22 fix：卡片 hover 时只让主图轻微放大，底衬保持不动；主图保持 contain 不被旧规则改回 cover */
+.cf-card:hover .post-media .pm-blur { transform: scale(1.08); }
+.cf-card:hover .post-media .pm-main { transform: scale(1.02); }
+.cf-card .post-media .pm-blur { transition: transform 0.6s var(--ease); }
+.cf-card .post-media .pm-main { transition: transform 0.6s var(--ease); }
+/* 主图 contain 优先级压过旧 img 规则与 hover 的 scale(1.045) */
+.cf-card .cf-sleeve .post-media .pm-main { object-fit: contain !important; background: transparent !important; }
