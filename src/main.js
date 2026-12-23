@@ -798,10 +798,15 @@ function cfPaintBlurCovers(root) {
     const main = card.querySelector('img.pm-main');
     if (!media || !main) return;
     const src = main.getAttribute('src') || '';
-    if (!src || media.dataset.blurSrc === src) return;
-    media.dataset.blurSrc = src;
+    if (!src || media.dataset.blurTried === src) return;
+    media.dataset.blurTried = src;
     cfBlurCover(src, (url) => {
-      if (url && media.dataset.blurSrc === src) media.style.backgroundImage = `url("${url}")`;
+      /* 只有拿到模糊小图才隐藏原来的模糊 <img>；跨域图（云端相册）canvas 读不了时
+         保持 <img class=pm-blur> 的 CSS 模糊兜底，底衬不会变黑 */
+      if (url && media.dataset.blurTried === src) {
+        media.dataset.blurSrc = src;
+        media.style.backgroundImage = `url("${url}")`;
+      }
     });
   });
 }
