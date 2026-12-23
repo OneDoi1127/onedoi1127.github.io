@@ -4612,7 +4612,7 @@ html[data-mode="night"] .rd-cm .mini-rx.is-on { color: #e07a5a; }
 .cf.is-dragging .cf-sheen,
 .cf.is-dragging .cf-deco-screen,
 .cf.is-dragging .cf-curtain { animation-play-state: paused; }
-.cf.is-dragging .cf-card .post-media img.pm-blur { filter: none; }
+.cf.is-dragging .cf-card .post-media img.pm-blur { /* 跨域图时这是唯一的底衬，不动 filter（改 filter 会整层重绘） */ }
 .cf-stage.is-dragging { cursor: grabbing; }
 .cf-stage.is-dragging .cf-card { cursor: grabbing; }
 
