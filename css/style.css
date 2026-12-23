@@ -3525,3 +3525,9 @@ html[data-mode="night"] .music-edit { box-shadow: inset 0 1px 0 rgba(255, 255, 2
   .cf-auto { padding: 6px 9px; }
   .cf-plate .post-title { font-size: 19px; }
 }
+
+/* v25 修正：舞台留出铭牌的位置（铭牌在书封下方），时间线居中，不再压住字幕 */
+.cf-stage { height: 480px; }
+.cf-reel { justify-content: safe center; margin-top: 8px; }
+@media (min-width: 768px) and (max-width: 1023px) { .cf-stage { height: 452px; } }
+@media (max-width: 767px) { .cf-stage { height: calc(62vw * 1.25 + 136px); min-height: 404px; max-height: 500px; } }

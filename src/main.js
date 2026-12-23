@@ -578,9 +578,11 @@ function layoutCoverFlow(animate = false, frac = 0) {
       op = ad <= 1 ? 1 - 0.04 * t1 : Math.max(0, 0.96 - (ad - 1) * 1.9);
       pe = depth <= 1 ? '' : 'none';
     } else {
-      x = sign * (depth === 0 ? 0 : (pm.gap * depth + pm.step * Math.pow(Math.max(depth - 1, 0), 1.12))) * W;
-      ry = d === 0 ? 0 : -sign * Math.min(72, pm.ry + (depth - 1) * 3.5);
-      z = -depth * pm.z;
+      // v25: 桌面 3D 叠压也改成连续函数，鼠标拖动时整排书跟手滑动
+      const t1 = Math.min(ad, 1);
+      x = sign * (pm.gap * t1 + pm.step * Math.pow(Math.max(ad - 1, 0), 1.12)) * W;
+      ry = -sign * Math.min(72, pm.ry * t1 + Math.max(ad - 1, 0) * 3.5);
+      z = -ad * pm.z;
       scale = 1;
       op = ad <= pm.visible ? 1 : Math.max(0, 1 - (ad - pm.visible) * 0.35);
       pe = ad <= pm.visible + 1 ? '' : 'none';
