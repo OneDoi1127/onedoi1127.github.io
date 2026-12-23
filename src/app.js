@@ -590,10 +590,10 @@ const IP_GEO_SOURCES = [
     base: 'https://ipinfo.io/json', pin: (ip) => `https://ipinfo.io/${ip}/json`,
     parse: (j) => { const m = /^\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*$/.exec((j && j.loc) || ''); return m ? { ip: j.ip || '', city: j.city || '', lat: Number(m[1]), lon: Number(m[2]), tz: j.timezone || '' } : null; } },
   { name: 'ipapi.is', weight: 1.0,
-    base: 'https://ipapi.is/json/', pin: (ip) => `https://ipapi.is/json/?q=${ip}`,
+    base: 'https://api.ipapi.is/', pin: (ip) => `https://api.ipapi.is/?q=${ip}`,
     parse: (j) => (j && j.lat != null ? { ip: j.ip || '', city: j.city || '', lat: Number(j.lat), lon: Number(j.lon), tz: j.timezone || '' } : null) },
   { name: 'freeipapi.com', weight: 0.8,
-    base: 'https://freeipapi.com/api/json', pin: (ip) => `https://freeipapi.com/api/json/${ip}`,
+    base: 'https://free.freeipapi.com/api/v1/json', pin: (ip) => `https://free.freeipapi.com/api/v1/json/${ip}`,
     parse: (j) => (j && j.latitude != null ? { ip: j.ipAddress || '', city: j.cityName || '', lat: Number(j.latitude), lon: Number(j.longitude), tz: (Array.isArray(j.timeZones) && j.timeZones[0]) || '' } : null) },
   { name: 'get.geojs.io', weight: 0.5,
     base: 'https://get.geojs.io/v1/ip/geo.json', pin: (ip) => `https://get.geojs.io/v1/ip/geo/${ip}.json`,
@@ -893,7 +893,13 @@ function initWeatherPicker() {
       b.type = 'button';
       b.className = 'wx-city-item';
       const subParts = [];
-      [r.admin1, r.admin2, r.country].forEach((v) => { if (v && v !== r.name && subParts.indexOf(v) === -1) subParts.push(v); });
+      // 去重：上级名和城市名相同或包含它（如 上海 / 上海市）就不再重复显示
+      [r.admin1, r.admin2, r.country].forEach((v) => {
+        if (!v) return;
+        const s = String(v);
+        if (s === r.name || s.indexOf(r.name) !== -1) return;
+        if (subParts.indexOf(s) === -1) subParts.push(s);
+      });
       const nm = document.createElement('span'); nm.className = 'wci-name'; nm.textContent = r.name || '';
       const sb = document.createElement('span'); sb.className = 'wci-sub'; sb.textContent = subParts.join(' · ');
       b.appendChild(nm); b.appendChild(sb);
@@ -1677,7 +1683,7 @@ function boot() {
   if (window.__HaoqiStage) mountStage();
   else {
     const sc = document.createElement('script');
-    sc.src = 'js/scene.chunk.js?v=23';
+    sc.src = 'js/scene.chunk.js?v=25';
     sc.async = true;
     sc.onload = mountStage;
     sc.onerror = () => { document.body.classList.add('no-webgl'); };

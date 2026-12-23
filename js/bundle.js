@@ -1531,15 +1531,15 @@
     {
       name: "ipapi.is",
       weight: 1,
-      base: "https://ipapi.is/json/",
-      pin: (ip) => `https://ipapi.is/json/?q=${ip}`,
+      base: "https://api.ipapi.is/",
+      pin: (ip) => `https://api.ipapi.is/?q=${ip}`,
       parse: (j) => j && j.lat != null ? { ip: j.ip || "", city: j.city || "", lat: Number(j.lat), lon: Number(j.lon), tz: j.timezone || "" } : null
     },
     {
       name: "freeipapi.com",
       weight: 0.8,
-      base: "https://freeipapi.com/api/json",
-      pin: (ip) => `https://freeipapi.com/api/json/${ip}`,
+      base: "https://free.freeipapi.com/api/v1/json",
+      pin: (ip) => `https://free.freeipapi.com/api/v1/json/${ip}`,
       parse: (j) => j && j.latitude != null ? { ip: j.ipAddress || "", city: j.cityName || "", lat: Number(j.latitude), lon: Number(j.longitude), tz: Array.isArray(j.timeZones) && j.timeZones[0] || "" } : null
     },
     {
@@ -1867,7 +1867,10 @@
         b.className = "wx-city-item";
         const subParts = [];
         [r.admin1, r.admin2, r.country].forEach((v) => {
-          if (v && v !== r.name && subParts.indexOf(v) === -1) subParts.push(v);
+          if (!v) return;
+          const s = String(v);
+          if (s === r.name || s.indexOf(r.name) !== -1) return;
+          if (subParts.indexOf(s) === -1) subParts.push(s);
         });
         const nm = document.createElement("span");
         nm.className = "wci-name";
@@ -2727,7 +2730,7 @@
     if (window.__HaoqiStage) mountStage();
     else {
       const sc = document.createElement("script");
-      sc.src = "js/scene.chunk.js?v=23";
+      sc.src = "js/scene.chunk.js?v=25";
       sc.async = true;
       sc.onload = mountStage;
       sc.onerror = () => {
