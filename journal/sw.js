@@ -16,7 +16,7 @@
  *       （不再是那句吓人的纯文本）。
  *  约定：缓存名 onedoi-pages-v<版本>；不触碰任何站点源文件。
  * ========================================================================== */
-const V = '29';
+const V = '30';
 const CACHE = 'onedoi-pages-v' + V;
 const CACHE_PREFIX = 'onedoi-pages-v';
 

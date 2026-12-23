@@ -190,6 +190,55 @@ function nowInputValue() { const b = bjNow(); return `${b.y}-${pad2(b.m)}-${pad2
 function inputToISO(v) { return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v) ? `${v.slice(0, 16)}:00+08:00` : new Date().toISOString(); }
 function shortNow() { const b = bjNow(); return `${pad2(b.m)}.${pad2(b.d)} · ${pad2(b.hh)}:${pad2(b.mm)}`; }
 
+
+/* ==========================================================================
+ * v30 · 纸张做旧（来自 samples/paper-v2 的曲线）：按「写下的那天到现在过了几天」
+ * 决定纸色 / 墨色 / 纸边 / 折角 / 揉搓光影 / 污渍的强度。
+ * 只作用于放映厅里的纸页（.cf-sleeve / .cf-plate）和阅读页纸张（.rd-sheet/.rd-text）。
+ * ========================================================================== */
+const PAPER_AGE = { paper: [[0,'#f7f4ee'],[0.25,'#f1e9d8'],[0.5,'#e8d9ba'],[0.8,'#dcc79e'],[1,'#d5be93']],
+  inkA: [[0,'#231f1b'],[0.5,'#2e2519'],[1,'#281f14']], inkB: [[0,'#3d372f'],[0.5,'#3a2f22'],[1,'#382c1d']],
+  subA: [[0,'#6f6658'],[0.5,'#665340'],[1,'#5a4733']], fold1: [[0,'#fbf8f2'],[0.5,'#efe3cb'],[1,'#dcc59c']], fold2: [[0,'#ece6da'],[0.5,'#e0d1b2'],[1,'#cbb086']] };
+function paperAgeCurve(days) { return 0.52 * (1 - Math.exp(-days / 1.1)) + 0.43 * (1 - Math.exp(-days / 16)); }
+function parseHex(h) { return [1,3,5].map((i) => parseInt(h.slice(i, i + 2), 16)); }
+function rampHex(stops, t) {
+  const tt = Math.max(0, Math.min(1, t));
+  if (tt <= stops[0][0]) return stops[0][1];
+  for (let i = 1; i < stops.length; i++) {
+    if (tt <= stops[i][0]) { const [t0, c0] = stops[i-1], [t1, c1] = stops[i]; const k = (tt - t0) / (t1 - t0); const a = parseHex(c0), b = parseHex(c1); return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * k)).join(',')})`; }
+  }
+  return stops[stops.length - 1][1];
+}
+/* 天差：从 date(ISO) 到「现在」（按天，允许小数） */
+function paperDaysAgo(iso) {
+  const t = new Date(iso || Date.now()).getTime();
+  return Math.max(0, (Date.now() - t) / 86400000);
+}
+/* 给一个元素写上「年龄变量」：--page-base / --page-edge-a / --page-edge-b / --page-lum / --page-mottle / --page-glow */
+function applyPaperAge(el, days) {
+  if (!el) return;
+  const a = Math.max(0, Math.min(1, paperAgeCurve(days)));
+  const k = Math.max(0, Math.min(1, a * 1.05));           /* 揉搓程度随年龄增长（和样稿 CRUMPLE 趋势一致） */
+  el.style.setProperty('--page-base', rampHex(PAPER_AGE.paper, a));
+  el.style.setProperty('--page-ink-a', rampHex(PAPER_AGE.inkA, a));
+  el.style.setProperty('--page-ink-b', rampHex(PAPER_AGE.inkB, a));
+  el.style.setProperty('--page-sub-a', rampHex(PAPER_AGE.subA, a));
+  el.style.setProperty('--page-fold1', rampHex(PAPER_AGE.fold1, a));
+  el.style.setProperty('--page-fold2', rampHex(PAPER_AGE.fold2, a));
+  el.style.setProperty('--page-edge-a', `rgba(150,108,52,${(0.22 * a).toFixed(3)})`);
+  el.style.setProperty('--page-edge-b', `rgba(110,74,30,${(0.02 + 0.34 * a).toFixed(3)})`);
+  el.style.setProperty('--page-lum', (0.10 + 0.82 * k).toFixed(3));
+  el.style.setProperty('--page-glow', `rgba(255,250,238,${(0.78 - 0.28 * a).toFixed(3)})`);
+  el.style.setProperty('--page-age', a.toFixed(3));
+}
+/* 一次给页面上所有 [data-age] 元素上色（卡片 / 阅读页在 render 时调用） */
+function paintPaperAges(root) {
+  (root || document).querySelectorAll('[data-age-at], [data-age]').forEach((el) => {
+    const drift = Number(el.dataset.age || 0);   /* 0 = 按真实日期；1+ = 额外做旧几档（预览用） */
+    applyPaperAge(el, paperDaysAgo(el.dataset.ageAt || el.dataset.ageIso || '') + drift * 2);
+  });
+}
+
 /* ------------------------------- posts merge ------------------------------- */
 function allPosts() {
   const hideSamples = samplesHiddenGlobally();
@@ -550,25 +599,27 @@ function postCover(p) {
 }
 
 function cardHTML(p, idx, total) {
+  /* v30 · 纸张放映厅：每则日常是一张「写满字的旧纸」——
+     书封照片（4:5、整张不裁切） + 编号日期 + 标题摘录 + 票根（地点/心情/调色板）；
+     纸的做旧程度由「写下的那天到现在过了多久」决定（data-age-at → paintPaperAges）。 */
   const m = moodOf(p);
   const d = postDateInfo(p.date);
   const no = String(total - idx).padStart(2, '0');
   const colors = (p.colors && p.colors.length >= 3 ? p.colors : [m.accent, m.soft, m.sky[0]]).slice(0, 3);
   const cover = postCover(p);
-  // v20: 封面媒体原始宽高比 → 卡片按原始比例显示（不裁切）
   const cw = cover && cover.w ? Number(cover.w) : 0, ch = cover && cover.h ? Number(cover.h) : 0;
   const arNum = (cw > 0 && ch > 0) ? Math.max(0.4, Math.min(2.6, cw / ch)) : 0;
   const arStyle = arNum ? `--ar:${arNum.toFixed(4)}` : '--ar:1';
   const hasAr = arNum > 0;
   const textOnly = !cover;
-  const extraBadges = cover
-    ? `${cover.type === 'video' ? '<span class="post-badge media-play" aria-hidden="true">▶ 视频</span>' : ''}${cover.count > 1 ? `<span class="post-badge-count" aria-hidden="true">1 / ${cover.count}</span>` : ''}${p.music && p.music.url ? '<span class="post-badge-music" aria-hidden="true">♪</span>' : ''}`
-    : (p.music && p.music.url ? '<span class="post-badge-music dark" aria-hidden="true">♪</span>' : '');
-  // v22: 统一书封大小（4:5）+ 图片完整显示不裁切；图片填不满的两侧用同一张图做柔焦底衬，书看起来是满的
   const coverSrc = cover ? esc(cover.poster || cover.url) : '';
+  const badges = cover
+    ? `${cover.type === 'video' ? '<span class="cf-badge is-video">▶ 视频</span>' : ''}${cover.count > 1 ? `<span class="cf-badge is-count">1 / ${cover.count}</span>` : ''}${p.music && p.music.url ? '<span class="cf-badge is-music">♪</span>' : ''}`
+    : (p.music && p.music.url ? '<span class="cf-badge is-music">♪</span>' : '');
+  const excerpt = String(p.body || '').replace(/\s+/g, ' ').trim().slice(0, 54);
   const media = textOnly
-    ? `<div class="post-media text-only" data-mood="${m.name}" style="--sky-1:${m.sky[0]};--sky-2:${m.sky[1]};--sky-3:${m.sky[2]}"><span class="post-badge">读一读</span>${extraBadges}</div>`
-    : `<div class="post-media${cover.type === 'video' ? ' is-video' : ''}"><img class="pm-blur" src="${coverSrc}" alt="" aria-hidden="true" loading="lazy" decoding="async" /><img class="pm-main" src="${coverSrc}" alt="${esc(p.title)}" loading="lazy" decoding="async" style="background:transparent" /><span class="post-badge">读一读</span>${extraBadges}</div>`;
+    ? `<div class="post-media text-only" data-mood="${m.name}" style="--sky-1:${m.sky[0]};--sky-2:${m.sky[1]};--sky-3:${m.sky[2]}"><span>${esc(m.name)}</span></div>`
+    : `<div class="post-media${cover.type === 'video' ? ' is-video' : ''}"><img class="pm-blur" src="${coverSrc}" alt="" aria-hidden="true" loading="lazy" decoding="async" /><img class="pm-main" src="${coverSrc}" alt="${esc(p.title)}" loading="lazy" decoding="async" /></div>`;
   const cCount = commentsFor(p.id).length;
   const lCount = likesFor(p.id);
   const rCounts = reactionCounts(p.id);
@@ -576,52 +627,60 @@ function cardHTML(p, idx, total) {
   const social = (cCount || lCount)
     ? `<span class="post-social">${cCount ? `<span title="评论">评 ${cCount}</span>` : ''}${rxTop.map((t) => `<span title="${t.label}">${t.icon} ${rCounts[t.key]}</span>`).join('')}</span>`
     : '';
-  return `<article class="post-card cf-card size-${p.size || 'md'}${p.id === lastNewId ? ' is-new' : ''}${hasAr ? ' has-ar' : ''}" data-id="${esc(p.id)}" data-mood="${p.mood}" data-no="${no}" tabindex="0" role="button" aria-label="阅读：${esc(p.title)}" style="--mood-color:${m.accent};--mood-soft:${m.soft};--c1:${colors[0]};--c2:${colors[1]};--c3:${colors[2]};--i:${idx};${arStyle}">
-    <div class="cf-sleeve">
-      <span class="cf-sleeve-spine" aria-hidden="true"></span>
-      <span class="cf-perfs top" aria-hidden="true" data-code="${no}A"><b>▸ ${no}A</b><em>SOLARLOG 400</em></span>
-      <span class="cf-perfs bottom" aria-hidden="true"></span>
-      ${media}
-      <span class="cf-stamp" aria-hidden="true">${d.y % 100}.${d.md.replace(/\./g, '.')}</span>
-      <div class="cf-sleeve-band">
-        <span class="post-idx"><b>No.${no}</b></span>
-        <span class="mood-tag"><i></i>${m.name}</span>
+  return `<article class="post-card cf-card size-${p.size || 'md'}${p.id === lastNewId ? ' is-new' : ''}${hasAr ? ' has-ar' : ''}" data-id="${esc(p.id)}" data-mood="${p.mood}" data-no="${no}" tabindex="0" role="button" aria-label="阅读：${esc(p.title)}" style="--mood-color:${m.accent};--mood-soft:${m.soft};--mood-c:${m.accent};--c1:${colors[0]};--c2:${colors[1]};--c3:${colors[2]};--i:${idx};${arStyle}">
+    <div class="cf-paper" data-age-at="${esc(p.date || '')}">
+      <i class="cf-aged" aria-hidden="true"></i>
+      <i class="cf-sheen" aria-hidden="true"></i>
+      <i class="cf-shade" aria-hidden="true"></i>
+      <i class="cf-corner" aria-hidden="true"></i>
+      ${p.id === lastNewId ? '<span class="cf-new" aria-hidden="true">NEW</span>' : ''}
+      <div class="cf-photo">
+        ${media}
+        ${badges}
       </div>
-    </div>
-    <span class="cf-floor" aria-hidden="true"></span>
-    <div class="cf-plate">
-      <span class="cf-plate-date">${d.y}.${d.md} · ${WEEKDAY_CN[(d.wd || 0)] || ''}</span>
-      <h3 class="post-title">${esc(p.title)}</h3>
-      <div class="post-foot">
-        <span class="post-place">${esc(p.place || '日常')} · ${d.hm}</span>
+      <div class="cf-copy">
+        <div class="cf-kicker"><span>NO.${no}</span><span>${d.y}.${d.md} · ${WEEKDAY_CN[(d.wd || 0)] || ''}</span></div>
+        <h3 class="post-title">${esc(p.title)}</h3>
+        <p class="cf-excerpt">${esc(excerpt)}</p>
+      </div>
+      <div class="cf-ticket">
+        <span class="cf-tdot" aria-hidden="true"></span>
+        <span class="cf-tplace">${esc(p.place || '日常')} · ${d.hm}</span>
+        <span class="cf-tmood">${esc(m.name)}</span>
         ${social}
         <span class="palette" aria-hidden="true"><i style="background:${colors[0]}"></i><i style="background:${colors[1]}"></i><i style="background:${colors[2]}"></i></span>
       </div>
     </div>
+    <span class="cf-shadow" aria-hidden="true"></span>
   </article>`;
 }
 
-function cfMetrics() {
+function cfMetrics(W = 300) {
   const w = window.innerWidth;
-  // v22: 手机端不再做 3D 叠压（以前两侧卡片会压在中间那本书上，看起来错乱）
-  // 改为「中间一张完整可见，左右各露出一小条」，每张书封大小一致。
-  if (w < 768) return { mode: 'soft', tilt: false, gap: 0.9, step: 0.08, visible: 1, z: 0, ry: 0 };
-  if (w < 1024) return { mode: 'tilt', tilt: true, gap: 0.6, step: 0.34, visible: 3, z: 54, ry: 48 };
-  return { mode: 'tilt', tilt: true, gap: 0.56, step: 0.3, visible: 6, z: 70, ry: 58 };
+  /* v30 纸张放映厅：桌面 3D 叠压（纸像在暗房的书架上依次侧转、后退、变暗），
+     手机/平板 轻封面流（中间一张完整，两侧各探出一小截）。数值按「纸宽 W」的比例给出。 */
+  if (w < 768) return { mode: 'soft', tilt: false, gap: 0.70, step: 0.14, visible: 1, z: 0, ry: 0 };
+  if (w < 1024) return { mode: 'tilt', tilt: true, gap: 0.78, step: 0.72, visible: 3, z: Math.round(W * 0.52), ry: 36 };
+  return { mode: 'tilt', tilt: true, gap: 0.86, step: 0.78, visible: 5, z: Math.round(W * 0.58), ry: 40 };
 }
 
-/* 把每一张封套摆到它该在的位置：越远越斜、越深、越暗
- * v27：pos 是「连续位置」（可以是小数），整条胶片由弹簧驱动，
- *      所以拖动、吸附、翻页共用同一条连续轨道，中间没有任何跳变。 */
+/* v30 · 布局只做「每张纸的变换」——拖动时每帧只改 transform / 几个自定义属性，
+   文字、圆点、胶片时间线、银幕投影这些「页面级」同步拆到 cfSyncChrome()，只在换页时才做。 */
+let cfLastChrome = '';
+let cfCardW = 0;            /* v30: 卡片宽度缓存（只在渲染/尺寸变化时量一次，拖动时零布局读取） */
+function cfMeasureWidth(cards) {
+  const first = (cards && cards[0]) || document.querySelector('#feed .cf-card');
+  const w = first ? first.offsetWidth : 0;
+  if (w > 0) cfCardW = w;
+  return cfCardW || 300;
+}
 function layoutCoverFlow(animate = false, pos) {
   const track = $('#feed');
   if (!track) return;
   const cards = $$('.cf-card', track);
-  const pm = cfMetrics();
-  const first = cards[0];
-  const W = first ? first.offsetWidth : 300;
+  const W = cfCardW || cfMeasureWidth(cards);
+  const pm = cfMetrics(W);
   const P = typeof pos === 'number' ? pos : cfPos;
-  // v27: 速度 → 让整排书顺着运动方向微微「带」一下（跟手时的惯性手感），静止时归零
   const lean = clamp(cfVel, -6, 6);
   cards.forEach((el, i) => {
     const d = i - P;
@@ -630,19 +689,17 @@ function layoutCoverFlow(animate = false, pos) {
     const depth = Math.min(ad, 8);
     let x, ry, z, scale, op, pe;
     if (!pm.tilt) {
-      // v22/v24 手机+平板：轻封面流。中心书完整居中、略微朝观者倾斜；旁侧的书只探出一角、向里倾且稍微下沉，
-      // 有起伏但不叠压，也不像一排硬卡片。
-      // v27：全部是连续函数（d 可以是小数），由弹簧驱动，松手后自然落定
+      /* 手机 / 平板：轻封面流（与纸张放映厅同一套连续函数） */
       const t1 = Math.min(ad, 1);
-      const sideTilt = 7 + Math.min(Math.max(depth - 1, 0), 3) * 2.5;
-      x = sign * (pm.gap * Math.pow(t1, 0.9) + pm.step * Math.pow(Math.max(ad - 1, 0), 1.15)) * W;
-      ry = -1.5 + (-sign * sideTilt + 1.5) * t1 - lean * 0.9;
-      z = -ad * 22;
-      scale = ad <= 1 ? 1 - 0.16 * t1 : Math.max(0.74, 0.84 - (ad - 1) * 0.1);
-      op = ad <= 1 ? 1 - 0.04 * t1 : Math.max(0, 0.96 - (ad - 1) * 1.9);
+      const sideTilt = 8 + Math.min(Math.max(depth - 1, 0), 3) * 2.5;
+      x = sign * (pm.gap * Math.pow(t1, 0.92) + pm.step * Math.pow(Math.max(ad - 1, 0), 1.15)) * W;
+      ry = -sign * sideTilt * t1 - lean * 0.9;
+      z = -ad * 30;
+      scale = ad <= 1 ? 1 - 0.07 * t1 : Math.max(0.80, 0.93 - (ad - 1) * 0.08);
+      op = ad <= 1 ? 1 - 0.02 * t1 : Math.max(0, 0.98 - (ad - 1) * 1.9);
       pe = depth <= 1 ? '' : 'none';
     } else {
-      // 桌面 3D 叠压，同样是连续函数
+      /* 桌面：封面流叠压，同样是连续函数 —— 两侧的纸后退、侧转、变矮 */
       const t1 = Math.min(ad, 1);
       x = sign * (pm.gap * t1 + pm.step * Math.pow(Math.max(ad - 1, 0), 1.12)) * W;
       ry = -sign * Math.min(72, pm.ry * t1 + Math.max(ad - 1, 0) * 3.5) - lean * 0.8;
@@ -651,33 +708,42 @@ function layoutCoverFlow(animate = false, pos) {
       op = ad <= pm.visible ? 1 : Math.max(0, 1 - (ad - pm.visible) * 0.35);
       pe = ad <= pm.visible + 1 ? '' : 'none';
     }
-    // v22 统一书封：所有卡片都是同一尺寸（只做等比缩小），不再因为图片比例而有的高有的矮
-    // v24: 手机端也给一点 rotateY 和 translateZ，让两侧书像翻开来的书页，不是硬邦邦的平面卡
     el.style.transform = pm.tilt
-      ? `translate3d(calc(-50% + ${x.toFixed(1)}px), -50%, ${z}px) rotateY(${ry.toFixed(2)}deg)`
+      ? `translate3d(calc(-50% + ${x.toFixed(1)}px), -50%, ${z.toFixed(1)}px) rotateY(${ry.toFixed(2)}deg)`
       : `translate3d(calc(-50% + ${x.toFixed(1)}px), -50%, ${z.toFixed(1)}px) rotateY(${ry.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
-    el.style.zIndex = String(80 - Math.round(depth * 4));
-    el.style.opacity = String(op);
-    el.style.pointerEvents = pe;
-    el.classList.toggle('is-active', ad < 0.5);
+    const zi = String(80 - Math.round(depth * 4));
+    if (el._cfZi !== zi) { el._cfZi = zi; el.style.zIndex = zi; }
+    const ops = op.toFixed(3);
+    if (el._cfOp !== ops) { el._cfOp = ops; el.style.opacity = ops; }
+    if (el._cfPe !== pe) { el._cfPe = pe; el.style.pointerEvents = pe; }
+    const active = ad < 0.5;
+    if (el._cfActive !== active) {
+      el._cfActive = active;
+      el.classList.toggle('is-active', active);
+      el.setAttribute('aria-current', active ? 'true' : 'false');
+      el.tabIndex = active ? 0 : -1;
+    }
     el.classList.toggle('is-left', d < -0.5);
     el.classList.toggle('is-right', d > 0.5);
     el.classList.toggle('is-near', Math.abs(ad - 1) < 0.5 && !pm.tilt);
-    el.setAttribute('aria-current', ad < 0.5 ? 'true' : 'false');
-    el.tabIndex = ad < 0.5 ? 0 : -1;
-    // v27: 离中心越近越「亮」，越远越沉 —— 亮度跟着连续位置走，翻页时是渐变而不是突变
+    /* 离中心越近越亮（纸面上的暗影层读 --cf-dim，不用 filter，省重绘） */
     const dim = ad <= 0.5 ? 1 : Math.max(0.56, 1 - (ad - 0.5) * 0.3);
     el.style.setProperty('--cf-dim', dim.toFixed(3));
-    // v27: 「靠近中心」的程度（0~1 连续）—— 铭牌浮现、书封浮起、倾角都跟着它走，
-    //      所以拖动 / 弹簧滑动时一切都是渐变，没有一帧是突然切换的。
+    /* 靠近中心的程度：折角 / 顶光 / 纸页浮起 都跟着它连续变化 */
     el.style.setProperty('--cf-near', Math.max(0, 1 - ad).toFixed(3));
-    // v27: 运动带来的「惯性拖尾」—— 封面图比书封慢半拍才跟上（pixelcore 的 follow-through）
+    /* 惯性拖尾：封面图比纸慢半拍 */
     el.style.setProperty('--cf-lag', clamp(-cfVel * 5, -18, 18).toFixed(2));
     if (animate) {
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 520, delay: Math.min(ad, 5) * 42, easing: 'cubic-bezier(0.22,1,0.36,1)', fill: 'backwards' });
     }
   });
-  // 同步顶部页码、底部信息与圆点
+  const key = `${cfIndex}|${cfShown.length}|${cfShown[cfIndex] ? cfShown[cfIndex].id : ''}`;
+  if (key !== cfLastChrome || animate) { cfLastChrome = key; cfSyncChrome(); }
+}
+
+/* 页面级同步：页码 / 铭牌文字 / 圆点 / 翻页按钮 / 银幕投影 / 胶片时间线高亮
+   只在一页真正改变时调用（拖动中每一帧只走 layoutCoverFlow 的变换分支）。 */
+function cfSyncChrome() {
   const p = cfShown[cfIndex];
   const total = cfShown.length;
   const idxEl = $('#cfIndex'); if (idxEl) idxEl.textContent = String(cfIndex + 1).padStart(2, '0');
@@ -702,24 +768,74 @@ function layoutCoverFlow(animate = false, pos) {
   const prevBtn = $('#cfPrev'); const nextBtn = $('#cfNext');
   if (prevBtn) prevBtn.disabled = cfIndex <= 0;
   if (nextBtn) nextBtn.disabled = cfIndex >= total - 1;
-  // v25: 银幕投影光 = 当前这一则的封面（模糊后铺在舞台后面），换一则就换一片光
+  /* 银幕投影光 = 当前这则封面的「小图模糊」（28px 画布 canvas 模糊成 dataURL 再铺开）——
+     以前是对一张 760px 大图实时 filter: blur(46px) 并带位移动画，每帧重算模糊 =
+     拖动卡顿的主因；改成预模糊小图后，拉伸是免费的插值，动画只剩 transform。 */
   const cfEl = $('#coverflow');
   if (cfEl) {
     const cov = p ? postCover(p) : null;
     const src = cov ? String(cov.poster || cov.url || '') : '';
     if (src && cfEl.dataset.cfCover !== src) {
       cfEl.dataset.cfCover = src;
-      /* v28: 相对路径写进 CSS 变量会按 style.css 的目录解析（css/assets/... → 404），
-         改为直接写到 .cf-deco-screen 的内联 background-image，按文档路径解析 */
-      const scr0 = cfEl.querySelector('.cf-deco-screen');
-      if (scr0) scr0.style.backgroundImage = `url("${src.replace(/["'()]/g, '')}")`;
-      const scr = scr0;
-      if (scr && scr.animate) { try { scr.animate([{ opacity: 0.06 }, { opacity: 0.52 }], { duration: 640, easing: 'ease-out' }); } catch (e) { /* ignore */ } }
+      cfBlurCover(src, (url) => {
+        const scr0 = cfEl.querySelector('.cf-deco-screen');
+        if (!scr0) return;
+        scr0.style.backgroundImage = url ? `url("${url}")` : '';
+        try { scr0.animate([{ opacity: 0.06 }, { opacity: 0.52 }], { duration: 640, easing: 'ease-out' }); } catch (e) { /* ignore */ }
+      });
     }
     if (!src) { const scr1 = cfEl.querySelector('.cf-deco-screen'); if (scr1) scr1.style.backgroundImage = ''; }
   }
   updateReel();
+  cfFitStage();
 }
+
+/* v30: 每张纸的「柔焦底衬」也用预模糊小图（写在 .post-media 的 background-image 上），
+   不再用 <img class="pm-blur"> 的 filter: blur(14px) —— 3D 旋转时滤镜每帧重算太贵。 */
+function cfPaintBlurCovers(root) {
+  (root || document).querySelectorAll('#feed .cf-card').forEach((card) => {
+    const media = card.querySelector('.post-media');
+    const main = card.querySelector('img.pm-main');
+    if (!media || !main) return;
+    const src = main.getAttribute('src') || '';
+    if (!src || media.dataset.blurSrc === src) return;
+    media.dataset.blurSrc = src;
+    cfBlurCover(src, (url) => {
+      if (url && media.dataset.blurSrc === src) media.style.backgroundImage = `url("${url}")`;
+    });
+  });
+}
+
+/* 预模糊小图缓存：把封面画进 28×28 的 canvas 并应用 canvas 模糊，输出 dataURL。
+   只有第一次遇到某张封面才算一次（几毫秒），之后换页零成本。 */
+const cfBlurCache = new Map();
+function cfBlurCover(src, done) {
+  if (!src) { done(''); return; }
+  if (cfBlurCache.has(src)) { done(cfBlurCache.get(src)); return; }
+  if (cfBlurCache.size > 64) cfBlurCache.clear();
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    let url = '';
+    try {
+      const S = 28;
+      const c = document.createElement('canvas'); c.width = S; c.height = S;
+      const g = c.getContext('2d');
+      const nw = img.naturalWidth || 1, nh = img.naturalHeight || 1;
+      const s = Math.min(nw, nh);
+      const sx = (nw - s) / 2, sy = (nh - s) / 2;
+      g.fillStyle = '#2a1c12'; g.fillRect(0, 0, S, S);
+      try { g.filter = 'blur(2px) saturate(1.25) brightness(.95)'; } catch (e) { /* ignore */ }
+      g.drawImage(img, sx, sy, s, s, -3, -3, S + 6, S + 6);
+      url = c.toDataURL('image/png');
+    } catch (e) { url = ''; }   /* 跨域图：直接放弃，CSS 里还有渐变光晕兜底 */
+    cfBlurCache.set(src, url);
+    done(url);
+  };
+  img.onerror = () => { cfBlurCache.set(src, ''); done(''); };
+  img.src = src;
+}
+
 function widthAt(depth) { return depth; }
 
 /* v27: 全站期号 —— 书封、铭牌、胶片帧统一用同一套「归档期号」（最新一期号最大），
@@ -742,8 +858,8 @@ function renderReel() {
     const src = cov ? esc(String(cov.poster || cov.url || '').replace(/["'()]/g, '')) : '';
     const d = postDateInfo(x.date);
     const no = postArchiveNo(x);
-    /* v28: 缩略图背景改为内联 background-image（CSS 里 var(--src) 里的相对路径会按 style.css 所在目录解析 → 404） */
-    return `<button type="button" class="cf-frame${cov ? '' : ' is-blank'}" data-cf-to="${i}" aria-label="第 ${i + 1} 则：${esc(x.title)}" title="${esc(x.title)}"${src ? ` style="background-image:url('${src}')"` : ''}><span class="cf-frame-no">${no || String(i + 1).padStart(2, '0')}</span><span class="cf-frame-date">${d.md}</span></button>`;
+    /* v30: 胶片帧改用 <img>（像一张贴在纸条上的小相片），不再用 background-image */
+    return `<button type="button" class="cf-frame${cov ? '' : ' is-blank'}" data-cf-to="${i}" aria-label="第 ${i + 1} 则：${esc(x.title)}" title="${esc(x.title)}">${src ? `<img class="cf-frame-img" src="${src}" alt="" loading="lazy" decoding="async">` : ''}<span class="cf-frame-no">${no || String(i + 1).padStart(2, '0')}</span><span class="cf-frame-date">${d.md}</span></button>`;
   }).join('');
   reel.dataset.cur = '';
   updateReel();
@@ -846,7 +962,7 @@ function renderFeed(animate = true) {
   const keepId = cfActiveId && shown.some((p) => p.id === cfActiveId) ? cfActiveId : null;
   cfShown = shown;
   cfIndex = keepId ? shown.findIndex((p) => p.id === keepId) : clamp(cfIndex, 0, Math.max(0, shown.length - 1));
-  if (!keepId && animate) cfIndex = 0;
+  if (!keepId && animate) cfIndex = Math.min(1, Math.max(0, shown.length - 1)); // 纸张放映厅：首屏居中第二则，两边各露出一张
   cfActiveId = shown[cfIndex] ? shown[cfIndex].id : null;
   // v27: 重新渲染后，弹簧位置对齐到当前这一则（列表变了就不再有旧的中间态）
   cfSpringStop();
@@ -860,8 +976,31 @@ function renderFeed(animate = true) {
     moreBtn.textContent = `看更早的日子（还有 ${Math.max(0, list.length - visibleLimit)} 则）`;
   }
   renderReel();
+  cfLastChrome = '';
+  cfCardW = 0;
+  paintPaperAges(feed);
+  cfPaintBlurCovers(feed);
+  cfMeasureWidth($$('.cf-card', feed));
   layoutCoverFlow(animate);
-  requestAnimationFrame(() => probeCardRatios());
+  requestAnimationFrame(() => { probeCardRatios(); cfFitStage(); });
+}
+
+/* v30: 舞台高度跟着「纸」的真实高度走（纸卡高 = 照片 + 字 + 票根，随断点变化）。
+   纸的高度会随着图片/字体载入而变化 → 用 ResizeObserver 盯住第一张纸，同时兜底多量几次。 */
+let cfStageRO = null;
+function cfFitStage() {
+  const stage = $('#cfStage');
+  const paper = document.querySelector('#feed .cf-card .cf-paper');
+  if (!stage || !paper) return;
+  const h = paper.offsetHeight;
+  if (h > 0) {
+    const want = Math.round(h + 46);
+    if (stage.style.height !== want + 'px') stage.style.height = want + 'px';
+  }
+  if (!cfStageRO && window.ResizeObserver) {
+    cfStageRO = new ResizeObserver(() => { const hh = paper.offsetHeight; if (hh > 0) { const w = Math.round(hh + 46); if (stage.style.height !== w + 'px') stage.style.height = w + 'px'; } });
+    try { cfStageRO.observe(paper); } catch (e) { /* ignore */ }
+  }
 }
 
 /* v20: 老动态没有存 w/h → 渲染后用图片/视频原始尺寸补上 --ar，保证卡片按原始比例显示 */
@@ -869,7 +1008,7 @@ function probeCardRatios() {
   const cards = $$('.cf-card');
   cards.forEach((card) => {
     if (card.dataset.probed === '1' || card.classList.contains('has-ar')) return;
-    const img = card.querySelector('.cf-sleeve img');
+    const img = card.querySelector('.cf-photo img.pm-main') || card.querySelector('.cf-photo img') || card.querySelector('img');
     if (!img) { card.dataset.probed = '1'; return; }
     const apply = () => {
       const nw = img.naturalWidth || 0, nh = img.naturalHeight || 0;
@@ -2657,7 +2796,7 @@ function openDetail(id) {
   </header>
 
   <div class="rd-wrap" id="rdWrap">
-    <article class="rd-sheet" id="rdSheet">
+    <article class="rd-sheet" id="rdSheet" data-age-at="${esc(p.date || '')}">
       <i class="rd-edge" aria-hidden="true"></i>
       <i class="rd-fold fold-desk" aria-hidden="true"></i>
 
@@ -2735,6 +2874,7 @@ function openDetail(id) {
   // 媒体 + 状态
   const state = { cur: 0, no, date: d, m };
   const rd = content.querySelector('#bookScene');
+  paintPaperAges(rd);            /* v30：阅读页的纸也按日期做旧（今天新纸 → 越旧越黄） */
   renderReaderMedia(rd, p, state);
 
   // 底部翻页（隐藏的 #bookBar 不再使用，保留节点只是为了兼容旧样式/测试）
@@ -4002,7 +4142,6 @@ function initEvents() {
     cfStage.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       cfDrag = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, moved: false, lastX: e.clientX, lastT: performance.now(), v: 0, start: cfPos };
-      cfDragged = false;
     });
     cfStage.addEventListener('pointermove', (e) => {
       if (!cfDrag || e.pointerId !== cfDrag.id) return;
@@ -4014,12 +4153,14 @@ function initEvents() {
         cfSpringStop();          // 手指接管：弹簧立刻停下，不要跟手指抢
         try { cfStage.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
         cfStage.classList.add('is-dragging');
+        cfStage.closest('.cf')?.classList.add('is-dragging');
+        /* 拖动期：纸张上的细碎装饰（颗粒 / 漏光 / 呼吸 / 扫光）先暂停，指针抬起再恢复 */
       }
       if (cfDrag.moved) {
         const card = $('#feed .cf-card');
         const W = card ? card.offsetWidth : 300;
         // 拖动一格所需的像素：按当前档位取一个舒服的比例（不用拖满一本书宽）
-        const unit = W * (cfMetrics().tilt ? 0.42 : 0.5);
+        const unit = W * (cfMetrics(W).tilt ? 0.44 : 0.52);
         // 首尾带阻尼：越往外越拉不动，像胶片被片夹拉住
         const max = Math.max(0, cfShown.length - 1);
         let pos = cfDrag.start - dx / unit;
@@ -4032,9 +4173,13 @@ function initEvents() {
         cfDrag.lastT = now;
         cfPos = pos;
         cfVel = 0;
-        // v27: 拖过中线时，页码 / 铭牌 / 时间线跟着手指实时走，而不是等松手才变
+        // 拖过中线时，页码 / 铭牌 / 时间线跟着手指实时走，而不是等松手才变
         const near = clamp(Math.round(cfPos), 0, max);
-        if (near !== cfIndex) { cfIndex = near; cfActiveId = cfShown[cfIndex] ? cfShown[cfIndex].id : null; }
+        if (near !== cfIndex) {
+          cfIndex = near;
+          cfActiveId = cfShown[cfIndex] ? cfShown[cfIndex].id : null;
+          cfLastChrome = '';
+        }
         layoutCoverFlow(false, cfPos);
         e.preventDefault();
       }
@@ -4045,6 +4190,7 @@ function initEvents() {
       const v = clamp(cfDrag.v || 0, -7, 7);
       cfDrag = null;
       cfStage.classList.remove('is-dragging');
+      cfStage.closest('.cf')?.classList.remove('is-dragging');
       if (!moved) { cfDragging = false; return; }
       cfDragged = true;
       setTimeout(() => { cfDragged = false; }, 360);
@@ -4084,6 +4230,10 @@ function initEvents() {
     window.__cfResize = setTimeout(() => {
       // v27: 视口变了（转屏 / 改窗口）→ 弹簧位置回到当前这一则，重新按新尺寸排一次
       cfSpringStop(); cfPos = cfIndex; cfTarget = cfIndex; cfVel = 0;
+      cfLastChrome = '';
+      cfCardW = 0;
+      cfFitStage();
+      cfMeasureWidth($$('.cf-card'));
       layoutCoverFlow(false);
     }, 140);
   });
