@@ -1372,10 +1372,11 @@
       el.textContent = seq[i];
     }, 2400);
   }
-  var WX_KEY = "onedoi:wx:v3";
+  var WX_KEY = "onedoi:wx:v4";
   var WX_TTL = 15 * 60 * 1e3;
-  var GEO_KEY = "onedoi:geo:v2";
+  var GEO_KEY = "onedoi:geo:v3";
   var GEO_TTL = 24 * 3600 * 1e3;
+  var CITY_KEY = "onedoi:city:v1";
   var WX_PLACES = [
     { tz: "Asia/Shanghai", city: "\u676D\u5DDE", lat: 30.27, lon: 120.15 },
     { tz: "Asia/Shanghai", city: "\u5317\u4EAC", lat: 39.9, lon: 116.4 },
@@ -1491,39 +1492,62 @@
     }
   }
   var isZhCity = (s) => /[\u4e00-\u9fff]/.test(String(s || ""));
+  var isIPv4 = (s) => /^(\d{1,3}\.){3}\d{1,3}$/.test(String(s || "").trim());
+  var IPV4_ECHO = [
+    { name: "icanhazip", url: "https://ipv4.icanhazip.com/", pick: (t) => t.trim() },
+    { name: "seeip", url: "https://ipv4.seeip.org/jsonip", pick: (t) => {
+      try {
+        return (JSON.parse(t).ip || "").trim();
+      } catch (e) {
+        return "";
+      }
+    } },
+    { name: "identme", url: "https://v4.ident.me/.json", pick: (t) => {
+      try {
+        return (JSON.parse(t).address || "").trim();
+      } catch (e) {
+        return "";
+      }
+    } }
+  ];
   var IP_GEO_SOURCES = [
     {
       name: "ipwho.is",
       weight: 1.2,
-      url: "https://ipwho.is/?lang=zh-CN",
-      parse: (j) => j && j.success !== false ? { city: j.city || "", lat: Number(j.latitude), lon: Number(j.longitude), tz: j.timezone && j.timezone.id || "" } : null
+      base: "https://ipwho.is/?lang=zh-CN",
+      pin: (ip) => `https://ipwho.is/${ip}?lang=zh-CN`,
+      parse: (j) => j && j.success !== false ? { ip: j.ip || "", city: j.city || "", lat: Number(j.latitude), lon: Number(j.longitude), tz: j.timezone && j.timezone.id || "" } : null
     },
     {
       name: "ipinfo.io",
       weight: 1,
-      url: "https://ipinfo.io/json",
+      base: "https://ipinfo.io/json",
+      pin: (ip) => `https://ipinfo.io/${ip}/json`,
       parse: (j) => {
         const m = /^\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*$/.exec(j && j.loc || "");
-        return m ? { city: j.city || "", lat: Number(m[1]), lon: Number(m[2]), tz: j.timezone || "" } : null;
+        return m ? { ip: j.ip || "", city: j.city || "", lat: Number(m[1]), lon: Number(m[2]), tz: j.timezone || "" } : null;
       }
     },
     {
       name: "ipapi.is",
       weight: 1,
-      url: "https://ipapi.is/json/",
-      parse: (j) => j && j.lat != null ? { city: j.city || "", lat: Number(j.lat), lon: Number(j.lon), tz: j.timezone || "" } : null
+      base: "https://ipapi.is/json/",
+      pin: (ip) => `https://ipapi.is/json/?q=${ip}`,
+      parse: (j) => j && j.lat != null ? { ip: j.ip || "", city: j.city || "", lat: Number(j.lat), lon: Number(j.lon), tz: j.timezone || "" } : null
     },
     {
       name: "freeipapi.com",
       weight: 0.8,
-      url: "https://freeipapi.com/api/json",
-      parse: (j) => j && j.latitude != null ? { city: j.cityName || "", lat: Number(j.latitude), lon: Number(j.longitude), tz: Array.isArray(j.timeZones) && j.timeZones[0] || "" } : null
+      base: "https://freeipapi.com/api/json",
+      pin: (ip) => `https://freeipapi.com/api/json/${ip}`,
+      parse: (j) => j && j.latitude != null ? { ip: j.ipAddress || "", city: j.cityName || "", lat: Number(j.latitude), lon: Number(j.longitude), tz: Array.isArray(j.timeZones) && j.timeZones[0] || "" } : null
     },
     {
       name: "get.geojs.io",
       weight: 0.5,
-      url: "https://get.geojs.io/v1/ip/geo.json",
-      parse: (j) => j && j.latitude != null ? { city: j.city || "", lat: Number(j.latitude), lon: Number(j.longitude), tz: j.timezone || "" } : null
+      base: "https://get.geojs.io/v1/ip/geo.json",
+      pin: (ip) => `https://get.geojs.io/v1/ip/geo/${ip}.json`,
+      parse: (j) => j && j.latitude != null ? { ip: j.ip || "", city: j.city || "", lat: Number(j.latitude), lon: Number(j.longitude), tz: j.timezone || "" } : null
     }
   ];
   function fetchWithTimeout(url, ms) {
@@ -1531,9 +1555,30 @@
     const timer = setTimeout(() => ctrl.abort(), ms);
     return fetch(url, { signal: ctrl.signal, cache: "no-store" }).finally(() => clearTimeout(timer));
   }
-  async function lookupIpGeo() {
+  async function detectIPv4() {
+    const tries = IPV4_ECHO.map(
+      (src) => fetchWithTimeout(src.url, 3500).then((r) => r.ok ? r.text() : "").then((t) => {
+        const ip = src.pick(t || "");
+        return isIPv4(ip) ? { ip, source: src.name } : null;
+      }).catch(() => null)
+    );
+    try {
+      return await new Promise((resolve) => {
+        let left = tries.length;
+        tries.forEach((p) => p.then((hit) => {
+          left -= 1;
+          if (hit) resolve(hit);
+          else if (!left) resolve(null);
+        }));
+        setTimeout(() => resolve(null), 3800);
+      });
+    } catch (e) {
+      return null;
+    }
+  }
+  async function lookupIpGeo(pinnedIp) {
     const settled = await Promise.all(IP_GEO_SOURCES.map(
-      (src) => fetchWithTimeout(src.url, 4200).then((r) => r.ok ? r.json() : null).then((j) => {
+      (src) => fetchWithTimeout(pinnedIp ? src.pin(pinnedIp) : src.base, 4200).then((r) => r.ok ? r.json() : null).then((j) => {
         const p = src.parse(j);
         return p && Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { ...p, source: src.name, weight: src.weight } : null;
       }).catch(() => null)
@@ -1567,14 +1612,36 @@
       if (isZhCity(rev)) city = rev;
       else city = ranked.map((m) => m.city).find(Boolean) || "";
     }
+    const seenIp = valid.map((v) => v.ip).find(isIPv4) || "";
     return {
       city,
       lat,
       lon,
       tz: ranked.map((m) => m.tz).find(Boolean) || "",
       source: top.source,
+      ip: pinnedIp || seenIp || "",
       votes: valid.map((v) => `${v.source}=${v.city || "?"}@${v.lat.toFixed(2)},${v.lon.toFixed(2)}`).join(" | ")
     };
+  }
+  function loadCityPick() {
+    try {
+      const v = JSON.parse(localStorage.getItem(CITY_KEY) || "null");
+      return v && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lon)) ? v : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function saveCityPick(v) {
+    try {
+      localStorage.setItem(CITY_KEY, JSON.stringify(v));
+    } catch (e) {
+    }
+  }
+  function clearCityPick() {
+    try {
+      localStorage.removeItem(CITY_KEY);
+    } catch (e) {
+    }
   }
   async function resolveGeo() {
     try {
@@ -1588,6 +1655,8 @@
       }
     } catch (e) {
     }
+    const picked = loadCityPick();
+    if (picked) return { city: picked.city, lat: Number(picked.lat), lon: Number(picked.lon), tz: picked.tz || "Asia/Shanghai", src: "manual", ts: Date.now() };
     const cached = loadGeo();
     if (cached && Date.now() - cached.ts < GEO_TTL && cached.city) return cached;
     const fallback = guessCity();
@@ -1620,7 +1689,21 @@
     } catch (e) {
     }
     try {
-      const ip = await lookupIpGeo();
+      let ip = null;
+      let v4 = null;
+      try {
+        v4 = await detectIPv4();
+      } catch (e) {
+        v4 = null;
+      }
+      if (v4 && v4.ip) ip = await lookupIpGeo(v4.ip);
+      if (!ip) {
+        ip = await lookupIpGeo("");
+        if (ip && ip.ip && (!v4 || v4.ip !== ip.ip)) {
+          const retry = await lookupIpGeo(ip.ip).catch(() => null);
+          if (retry) ip = retry;
+        }
+      }
       if (ip) {
         let city = ip.city || "";
         if (!isZhCity(city)) {
@@ -1628,7 +1711,7 @@
           if (isZhCity(cn)) city = cn;
         }
         if (!city) city = fallback.city;
-        const out = { city, lat: ip.lat, lon: ip.lon, tz: ip.tz || fallback.tz, src: "ip", source: ip.source, votes: ip.votes, ts: Date.now() };
+        const out = { city, lat: ip.lat, lon: ip.lon, tz: ip.tz || fallback.tz, src: "ip", source: ip.source, ip: ip.ip || "", votes: ip.votes, ts: Date.now() };
         saveGeo(out);
         return out;
       }
@@ -1700,6 +1783,174 @@
     updateClock();
     void scene;
   }
+  var __loaderApply = null;
+  async function searchCity(q) {
+    const name = String(q || "").trim();
+    if (!name) return [];
+    try {
+      const r = await fetchWithTimeout(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=8&language=zh&format=json`, 5e3);
+      if (!r.ok) return [];
+      const j = await r.json();
+      const list = Array.isArray(j && j.results) ? j.results : [];
+      return list.filter((x) => Number.isFinite(Number(x.latitude)) && Number.isFinite(Number(x.longitude)));
+    } catch (e) {
+      return [];
+    }
+  }
+  async function applyManualCity(pick) {
+    if (!pick || !Number.isFinite(Number(pick.lat)) || !Number.isFinite(Number(pick.lon))) return null;
+    const wx = await fetchWeatherAt(Number(pick.lat), Number(pick.lon));
+    if (!wx) return null;
+    const geo = { city: pick.city, lat: Number(pick.lat), lon: Number(pick.lon), tz: pick.tz || "Asia/Shanghai", src: "manual" };
+    saveWx({ ts: Date.now(), wx, geo: { lat: geo.lat, lon: geo.lon, city: geo.city } });
+    window.__wx = { wx, geo };
+    if (__loaderApply) __loaderApply(wmoScene(wx.code), wx.isDay);
+    paintWeather(wx, geo.city);
+    return wx;
+  }
+  async function resetAutoGeo() {
+    clearCityPick();
+    try {
+      localStorage.removeItem(GEO_KEY);
+    } catch (e) {
+    }
+    const geo = await resolveGeo();
+    const wx = await fetchWeatherAt(geo.lat, geo.lon);
+    if (!wx) return { geo, wx: null };
+    saveWx({ ts: Date.now(), wx, geo: { lat: geo.lat, lon: geo.lon, city: geo.city } });
+    window.__wx = { wx, geo };
+    if (__loaderApply) __loaderApply(wmoScene(wx.code), wx.isDay);
+    paintWeather(wx, geo.city);
+    return { geo, wx };
+  }
+  function initWeatherPicker() {
+    const modal = $("#wxCityModal");
+    if (!modal) return;
+    const input = $("#wxCityInput");
+    const results = $("#wxCityResults");
+    const msg = $("#wxCityMsg");
+    const now = $("#wxCityNow");
+    const setMsg = (t) => {
+      if (!msg) return;
+      msg.hidden = !t;
+      msg.textContent = t || "";
+    };
+    const close = () => {
+      modal.classList.remove("open");
+      modal.setAttribute("aria-hidden", "true");
+      document.documentElement.classList.remove("wx-city-locked");
+    };
+    const paintNow = () => {
+      if (!now) return;
+      const w = window.__wx || {};
+      const g = w.geo || {};
+      const wx = w.wx || (loadWx()?.wx || null) || null;
+      const pick = loadCityPick();
+      const bits = [];
+      if (g.city) bits.push(`\u5F53\u524D\uFF1A${g.city}${wx && wx.temp != null ? " \xB7 " + fmtTemp(wx.temp) + " " + (WMO_LABEL[Number(wx.code)] || "") : ""}`);
+      if (pick) bits.push(`\u5DF2\u624B\u52A8\u6307\u5B9A\u57CE\u5E02\uFF0C\u4F1A\u81EA\u52A8\u8BB0\u4F4F`);
+      else if (g.src === "ip") bits.push(`\u81EA\u52A8\u5B9A\u4F4D${g.ip ? "\uFF08IPv4 " + g.ip + "\uFF09" : ""}\uFF1A${g.city || "\u672A\u77E5"}`);
+      else if (g.src === "gps") bits.push("\u81EA\u52A8\u5B9A\u4F4D\uFF1AGPS \u7CBE\u786E\u4F4D\u7F6E");
+      else if (g.src === "tz" || g.src === "default") bits.push("\u81EA\u52A8\u5B9A\u4F4D\u672A\u6210\u529F\uFF0C\u6682\u7528\u4E86\u9ED8\u8BA4\u57CE\u5E02");
+      now.textContent = bits.join("\u3000");
+    };
+    const renderResults = (list) => {
+      if (!results) return;
+      results.innerHTML = "";
+      if (!list.length) {
+        results.hidden = true;
+        return;
+      }
+      list.forEach((r) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "wx-city-item";
+        const subParts = [];
+        [r.admin1, r.admin2, r.country].forEach((v) => {
+          if (v && v !== r.name && subParts.indexOf(v) === -1) subParts.push(v);
+        });
+        const nm = document.createElement("span");
+        nm.className = "wci-name";
+        nm.textContent = r.name || "";
+        const sb = document.createElement("span");
+        sb.className = "wci-sub";
+        sb.textContent = subParts.join(" \xB7 ");
+        b.appendChild(nm);
+        b.appendChild(sb);
+        b.addEventListener("click", async () => {
+          setMsg("\u6B63\u5728\u83B7\u53D6\u5929\u6C14\u2026");
+          const pick = { city: r.name, lat: Number(r.latitude), lon: Number(r.longitude), tz: r.timezone || "Asia/Shanghai" };
+          saveCityPick(pick);
+          const wx = await applyManualCity(pick);
+          if (wx) {
+            setMsg(`\u5DF2\u5207\u5230 ${r.name}\uFF1A${fmtTemp(wx.temp)} ${WMO_LABEL[Number(wx.code)] || ""} \xB7 \u5DF2\u8BB0\u4F4F\uFF0C\u4E0B\u6B21\u6253\u5F00\u8FD8\u662F\u8FD9\u91CC`);
+            paintNow();
+            renderResults([]);
+          } else setMsg("\u5929\u6C14\u63A5\u53E3\u6CA1\u8FD4\u56DE\uFF0C\u7A0D\u540E\u518D\u70B9\u4E00\u6B21\u8BD5\u8BD5");
+        });
+        results.appendChild(b);
+      });
+      results.hidden = false;
+    };
+    const open = () => {
+      setMsg("");
+      paintNow();
+      renderResults([]);
+      modal.classList.add("open");
+      modal.setAttribute("aria-hidden", "false");
+      document.documentElement.classList.add("wx-city-locked");
+      setTimeout(() => {
+        try {
+          input?.focus({ preventScroll: true });
+        } catch (e) {
+        }
+      }, 80);
+    };
+    $("#timeLabel")?.addEventListener("click", open);
+    $("#timeLabel")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        open();
+      }
+    });
+    $("#loaderWx")?.addEventListener("click", open);
+    $$("[data-wxcity-close]", modal).forEach((el) => el.addEventListener("click", close));
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && modal.classList.contains("open")) {
+        e.preventDefault();
+        close();
+      }
+    });
+    $("#wxCityForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const q = (input?.value || "").trim();
+      if (!q) {
+        setMsg("\u5148\u8F93\u5165\u57CE\u5E02\u540D\uFF0C\u6BD4\u5982\u201C\u547C\u548C\u6D69\u7279\u201D\u6216\u201C\u4E0A\u6D77\u201D");
+        return;
+      }
+      setMsg("\u67E5\u8BE2\u4E2D\u2026");
+      const list = await searchCity(q);
+      if (!list.length) {
+        setMsg("\u6CA1\u627E\u5230\u8FD9\u4E2A\u57CE\u5E02\uFF0C\u6362\u4E2A\u5199\u6CD5\u8BD5\u8BD5\uFF08\u4F8B\u5982\u201C\u547C\u548C\u6D69\u7279\u201D\u201C\u4E0A\u6D77\u201D\u201C\u4E1C\u4EAC\u201D\uFF09");
+        renderResults([]);
+        return;
+      }
+      setMsg("\u70B9\u4E00\u4E2A\u57CE\u5E02\u5C31\u80FD\u5207\u6362");
+      renderResults(list);
+    });
+    $("#wxCityAuto")?.addEventListener("click", async () => {
+      setMsg("\u5DF2\u6062\u590D\u81EA\u52A8\u5B9A\u4F4D\uFF0C\u6B63\u5728\u91CD\u65B0\u5B9A\u4F4D\u2026");
+      const r = await resetAutoGeo().catch(() => null);
+      if (r && r.wx) {
+        setMsg(`\u5DF2\u6062\u590D\u81EA\u52A8\u5B9A\u4F4D\uFF1A${r.geo.city} \xB7 ${fmtTemp(r.wx.temp)} ${WMO_LABEL[Number(r.wx.code)] || ""}`);
+        paintNow();
+      } else if (r && r.geo) {
+        setMsg(`\u5DF2\u6062\u590D\u81EA\u52A8\u5B9A\u4F4D\uFF1A${r.geo.city || "\u672C\u5730"}`);
+        paintNow();
+      } else setMsg("\u81EA\u52A8\u5B9A\u4F4D\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5");
+    });
+    window.__wxDebug = Object.assign(window.__wxDebug || {}, { searchCity, applyManualCity, resetAutoGeo });
+  }
   function initLoaderScene() {
     const el = $("#loader");
     if (!el) return;
@@ -1763,6 +2014,7 @@
         }
       }
     };
+    __loaderApply = apply;
     const cached = loadWx();
     const fresh = !!(cached && Date.now() - cached.ts < WX_TTL && cached.wx);
     if (fresh) {
@@ -1793,7 +2045,7 @@
       apply(wmoScene(wx.code), wx.isDay);
       paintWeather(wx, geo.city);
     })();
-    window.__wxDebug = { buildWeatherAdvice, wmoScene, WMO_LABEL };
+    window.__wxDebug = Object.assign(window.__wxDebug || {}, { buildWeatherAdvice, wmoScene, WMO_LABEL });
   }
   function pkEscape(v) {
     return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -2445,6 +2697,7 @@
   }
   function boot() {
     initLoaderScene();
+    initWeatherPicker();
     captureNotesTemplate();
     initSiteCopy();
     initOwnerEdit();
@@ -2474,7 +2727,7 @@
     if (window.__HaoqiStage) mountStage();
     else {
       const sc = document.createElement("script");
-      sc.src = "js/scene.chunk.js?v=21";
+      sc.src = "js/scene.chunk.js?v=23";
       sc.async = true;
       sc.onload = mountStage;
       sc.onerror = () => {

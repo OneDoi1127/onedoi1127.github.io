@@ -480,19 +480,26 @@ function initEmailSuffix() {
 }
 
 /* ------------------- loader: weather & time-of-day scene ------------------- */
-/* 访客所在地的实时天气：
-   1) 已授权定位 → 精确坐标（避开精度太差、跳过权限询问）
-   2) 否则 → 多源 IP 定位：ipwho.is（中文城市）→ ipinfo.io → get.geojs.io → freeipapi.com，
-      谁先返回有效坐标/城市用谁（v20：v19 只信 geojs，国内 IP 库常把河南一带错标成郑州，
-      多源对比可纠正；实测同一 IP：geojs=郑州，而 ipwho/ipinfo/ip-api/ipapi.is 均为呼和浩特）
-   3) 都失败 → 按浏览器时区猜城市，再不行用杭州
+/* 访客所在地的实时天气（v22 换策略：IPv4 锁定 + 多源共识 + 手动选城市兜底）：
+   根因：双栈网络下浏览器默认走 IPv6，各 IP 库对同一条 IPv6 的标注互相打架甚至乱标
+        （实测同一出口：ipwho 对 IPv6 说北京、geojs 说郑州，而所有库对 IPv4 都一致指向呼和浩特），
+        v20 的“并集投票”在只有 3 路返回、各说一个城市时会把单票投成北京。
+   1) URL 带 ?geo=纬度,经度[,城市] → 调试覆盖（不写缓存）
+   2) 本机手动选过城市（onedoi:city:v1）→ 一直用你选的城市，直到点「恢复自动定位」
+   3) 已授权 GPS → 精确坐标
+   4) 先取访客 IPv4（ipv4.icanhazip.com / ipv4.seeip.org / v4.ident.me 谁先给合法 IPv4 用谁），
+      再用这个 IPv4 去问 5 个 IP 库（ipwho.is 中文 / ipinfo.io / ipapi.is / freeipapi.com /
+      get.geojs.io），坐标按 0.9° 聚簇做加权多数票；IPv4 取不到就退回直连各库，并从任一库
+      回包的 ip 字段补齐 IPv4 再锁定重查一遍。
+   5) 都失败 → 按浏览器时区猜城市，再不行用杭州
    天气取 open-meteo（当前温度/体感/天气码/今日最高最低，past_days=1 用来判断降温），
-   再用 BigDataCloud 逆地理成中文城市名，整体缓存 15 分钟（地理信息 24 小时）。
-   v20：缓存键升到 v2（丢掉旧版错误的城市缓存）；坐标变了就重新拉天气；支持 ?city= 调试覆盖。 */
-const WX_KEY = 'onedoi:wx:v3';
+   中文城市名优先取库里的中文名，其次 BigDataCloud 逆地理。整体缓存 15 分钟（地理信息 24 小时）。
+   v22：缓存键升到 geo:v3 / wx:v4（丢掉 v20 误判成北京或郑州的旧缓存）；手动城市存 onedoi:city:v1。 */
+const WX_KEY = 'onedoi:wx:v4';
 const WX_TTL = 15 * 60 * 1000;
-const GEO_KEY = 'onedoi:geo:v2';
+const GEO_KEY = 'onedoi:geo:v3';
 const GEO_TTL = 24 * 3600 * 1000;
+const CITY_KEY = 'onedoi:city:v1';
 const WX_PLACES = [
   { tz: 'Asia/Shanghai', city: '杭州', lat: 30.27, lon: 120.15 },
   { tz: 'Asia/Shanghai', city: '北京', lat: 39.90, lon: 116.40 },
@@ -559,22 +566,38 @@ async function reverseCity(lat, lon) {
   } catch (e) { return ''; }
 }
 
-/* v20: 多源 IP 定位修正（国内单库常把整段 IDC 出口 IP 误标到邻省/省会，比如把内蒙的出口
-   标成郑州）。做法：4 个免 key、允许跨域（CORS *）的公网 IP 库并行查，坐标按 0.9° 聚簇
-   做加权多数票（ipwho.is 1.2 / ipinfo.io 1.0 / freeipapi.com 0.8 / get.geojs.io 0.6），
-   再优先取中文城市名；同簇没人给中文名时用 BigDataCloud 反查。任何一路失败都不影响。 */
+/* v22: IPv4 锁定 + 多源共识。为什么锁定 IPv4：
+   同一条宽带/校园网通常同时有 IPv4 与 IPv6 出口，浏览器默认优先 IPv6，而 IP 库对 IPv6
+   的标注极不稳定（实测同一条 IPv6：ipwho 说北京、geojs 说郑州、ipinfo 说太原；同一条
+   IPv4：ipwho/ipinfo/ipapi.is/freeipapi 全都说呼和浩特）。所以先问一个“只回 IPv4”的
+   服务拿到访客的 IPv4，再用这个 IPv4 去问 5 个库；每个库都支持 /<ip> 形式，锁定后结果稳定。 */
 const isZhCity = (s) => /[\u4e00-\u9fff]/.test(String(s || ''));
+const isIPv4 = (s) => /^(\d{1,3}\.){3}\d{1,3}$/.test(String(s || '').trim());
+
+/* 只回 IPv4 的回显服务（对端只监听 IPv4，所以返回的就是访客的 IPv4 出口） */
+const IPV4_ECHO = [
+  { name: 'icanhazip', url: 'https://ipv4.icanhazip.com/', pick: (t) => t.trim() },
+  { name: 'seeip', url: 'https://ipv4.seeip.org/jsonip', pick: (t) => { try { return (JSON.parse(t).ip || '').trim(); } catch (e) { return ''; } } },
+  { name: 'identme', url: 'https://v4.ident.me/.json', pick: (t) => { try { return (JSON.parse(t).address || '').trim(); } catch (e) { return ''; } } },
+];
+
+/* 5 个 IP 库：base 是直连用的 URL；pin(ip) 是锁定 IPv4 后的 URL */
 const IP_GEO_SOURCES = [
-  { name: 'ipwho.is', weight: 1.2, url: 'https://ipwho.is/?lang=zh-CN',
-    parse: (j) => (j && j.success !== false ? { city: j.city || '', lat: Number(j.latitude), lon: Number(j.longitude), tz: (j.timezone && j.timezone.id) || '' } : null) },
-  { name: 'ipinfo.io', weight: 1.0, url: 'https://ipinfo.io/json',
-    parse: (j) => { const m = /^\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*$/.exec((j && j.loc) || ''); return m ? { city: j.city || '', lat: Number(m[1]), lon: Number(m[2]), tz: j.timezone || '' } : null; } },
-  { name: 'ipapi.is', weight: 1.0, url: 'https://ipapi.is/json/',
-    parse: (j) => (j && j.lat != null ? { city: j.city || '', lat: Number(j.lat), lon: Number(j.lon), tz: j.timezone || '' } : null) },
-  { name: 'freeipapi.com', weight: 0.8, url: 'https://freeipapi.com/api/json',
-    parse: (j) => (j && j.latitude != null ? { city: j.cityName || '', lat: Number(j.latitude), lon: Number(j.longitude), tz: (Array.isArray(j.timeZones) && j.timeZones[0]) || '' } : null) },
-  { name: 'get.geojs.io', weight: 0.5, url: 'https://get.geojs.io/v1/ip/geo.json',
-    parse: (j) => (j && j.latitude != null ? { city: j.city || '', lat: Number(j.latitude), lon: Number(j.longitude), tz: j.timezone || '' } : null) },
+  { name: 'ipwho.is', weight: 1.2,
+    base: 'https://ipwho.is/?lang=zh-CN', pin: (ip) => `https://ipwho.is/${ip}?lang=zh-CN`,
+    parse: (j) => (j && j.success !== false ? { ip: j.ip || '', city: j.city || '', lat: Number(j.latitude), lon: Number(j.longitude), tz: (j.timezone && j.timezone.id) || '' } : null) },
+  { name: 'ipinfo.io', weight: 1.0,
+    base: 'https://ipinfo.io/json', pin: (ip) => `https://ipinfo.io/${ip}/json`,
+    parse: (j) => { const m = /^\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*$/.exec((j && j.loc) || ''); return m ? { ip: j.ip || '', city: j.city || '', lat: Number(m[1]), lon: Number(m[2]), tz: j.timezone || '' } : null; } },
+  { name: 'ipapi.is', weight: 1.0,
+    base: 'https://ipapi.is/json/', pin: (ip) => `https://ipapi.is/json/?q=${ip}`,
+    parse: (j) => (j && j.lat != null ? { ip: j.ip || '', city: j.city || '', lat: Number(j.lat), lon: Number(j.lon), tz: j.timezone || '' } : null) },
+  { name: 'freeipapi.com', weight: 0.8,
+    base: 'https://freeipapi.com/api/json', pin: (ip) => `https://freeipapi.com/api/json/${ip}`,
+    parse: (j) => (j && j.latitude != null ? { ip: j.ipAddress || '', city: j.cityName || '', lat: Number(j.latitude), lon: Number(j.longitude), tz: (Array.isArray(j.timeZones) && j.timeZones[0]) || '' } : null) },
+  { name: 'get.geojs.io', weight: 0.5,
+    base: 'https://get.geojs.io/v1/ip/geo.json', pin: (ip) => `https://get.geojs.io/v1/ip/geo/${ip}.json`,
+    parse: (j) => (j && j.latitude != null ? { ip: j.ip || '', city: j.city || '', lat: Number(j.latitude), lon: Number(j.longitude), tz: j.timezone || '' } : null) },
 ];
 
 function fetchWithTimeout(url, ms) {
@@ -583,9 +606,31 @@ function fetchWithTimeout(url, ms) {
   return fetch(url, { signal: ctrl.signal, cache: 'no-store' }).finally(() => clearTimeout(timer));
 }
 
-async function lookupIpGeo() {
+/* 取访客 IPv4：三个只回 IPv4 的回显服务并行，谁先给出合法 IPv4 用谁 */
+async function detectIPv4() {
+  const tries = IPV4_ECHO.map((src) =>
+    fetchWithTimeout(src.url, 3500)
+      .then((r) => (r.ok ? r.text() : ''))
+      .then((t) => { const ip = src.pick(t || ''); return isIPv4(ip) ? { ip, source: src.name } : null; })
+      .catch(() => null)
+  );
+  try {
+    return await new Promise((resolve) => {
+      let left = tries.length;
+      tries.forEach((p) => p.then((hit) => {
+        left -= 1;
+        if (hit) resolve(hit);
+        else if (!left) resolve(null);
+      }));
+      setTimeout(() => resolve(null), 3800);
+    });
+  } catch (e) { return null; }
+}
+
+/* 用（可能锁定到的）ip 去问 5 个库，坐标聚簇加权多数票 */
+async function lookupIpGeo(pinnedIp) {
   const settled = await Promise.all(IP_GEO_SOURCES.map((src) =>
-    fetchWithTimeout(src.url, 4200)
+    fetchWithTimeout(pinnedIp ? src.pin(pinnedIp) : src.base, 4200)
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => { const p = src.parse(j); return p && Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { ...p, source: src.name, weight: src.weight } : null; })
       .catch(() => null)
@@ -593,8 +638,6 @@ async function lookupIpGeo() {
   const valid = settled.filter(Boolean);
   if (!valid.length) return null;
   // 坐标聚簇（0.9° 内算同一城市圈）：成员数多的簇优先，其次加权分，再其次“有中文名”的簇得分高
-  // —— 例：同一 IP 下 geojs 说郑州(34.77,113.72)，ipinfo/ipapi.is/freeipapi 都说呼和浩特(40.81,111.65)，
-  //    呼和浩特簇有 3 票、郑州只有 1 票，于是纠正为呼和浩特。
   let bestMembers = null, bestScore = -1;
   for (const a of valid) {
     let score = 0, cnt = 0;
@@ -615,13 +658,23 @@ async function lookupIpGeo() {
     if (isZhCity(rev)) city = rev;
     else city = ranked.map((m) => m.city).find(Boolean) || '';
   }
+  // 从各库回包补齐访客 IPv4（直连时如果有的库回了 ip 字段就是 IPv4，可再锁定重查一次）
+  const seenIp = valid.map((v) => v.ip).find(isIPv4) || '';
   return {
     city, lat, lon,
     tz: ranked.map((m) => m.tz).find(Boolean) || '',
     source: top.source,
+    ip: pinnedIp || seenIp || '',
     votes: valid.map((v) => `${v.source}=${v.city || '?'}@${v.lat.toFixed(2)},${v.lon.toFixed(2)}`).join(' | '),
   };
 }
+
+/* 手动选城市（onedoi:city:v1）：访客点过城市后，一直用它，直到点「恢复自动定位」 */
+function loadCityPick() {
+  try { const v = JSON.parse(localStorage.getItem(CITY_KEY) || 'null'); return v && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lon)) ? v : null; } catch (e) { return null; }
+}
+function saveCityPick(v) { try { localStorage.setItem(CITY_KEY, JSON.stringify(v)); } catch (e) { /* ignore */ } }
+function clearCityPick() { try { localStorage.removeItem(CITY_KEY); } catch (e) { /* ignore */ } }
 
 async function resolveGeo() {
   // 调试覆盖：URL 带 ?geo=纬度,经度（可选 ,城市名）时直接用，方便核对不同城市的天气（仅本机生效，不写缓存）
@@ -635,6 +688,9 @@ async function resolveGeo() {
       }
     }
   } catch (e) { /* ignore */ }
+  // 手动选城市优先（一旦选过就一直生效）
+  const picked = loadCityPick();
+  if (picked) return { city: picked.city, lat: Number(picked.lat), lon: Number(picked.lon), tz: picked.tz || 'Asia/Shanghai', src: 'manual', ts: Date.now() };
   const cached = loadGeo();
   if (cached && Date.now() - cached.ts < GEO_TTL && cached.city) return cached;
   const fallback = guessCity();
@@ -660,9 +716,20 @@ async function resolveGeo() {
       }
     }
   } catch (e) { /* 定位不可用，继续 IP */ }
-  // 2) IP 多源定位（无需授权，城市级）
+  // 2) IPv4 锁定 + 多源共识（无需授权，城市级）
   try {
-    const ip = await lookupIpGeo();
+    let ip = null;
+    let v4 = null;
+    try { v4 = await detectIPv4(); } catch (e) { v4 = null; }
+    if (v4 && v4.ip) ip = await lookupIpGeo(v4.ip);
+    // IPv4 没探到（或锁定查询全失败）→ 直连各库，并从回包 ip 补一眼 IPv4 再锁定重查
+    if (!ip) {
+      ip = await lookupIpGeo('');
+      if (ip && ip.ip && (!v4 || v4.ip !== ip.ip)) {
+        const retry = await lookupIpGeo(ip.ip).catch(() => null);
+        if (retry) ip = retry;
+      }
+    }
     if (ip) {
       let city = ip.city || '';
       if (!isZhCity(city)) {
@@ -670,7 +737,7 @@ async function resolveGeo() {
         if (isZhCity(cn)) city = cn;
       }
       if (!city) city = fallback.city;
-      const out = { city, lat: ip.lat, lon: ip.lon, tz: ip.tz || fallback.tz, src: 'ip', source: ip.source, votes: ip.votes, ts: Date.now() };
+      const out = { city, lat: ip.lat, lon: ip.lon, tz: ip.tz || fallback.tz, src: 'ip', source: ip.source, ip: ip.ip || '', votes: ip.votes, ts: Date.now() };
       saveGeo(out);
       return out;
     }
@@ -745,6 +812,140 @@ function paintWeather(wx, place) {
   void scene;
 }
 
+/* ------------------- v22: 手动选城市（天气位置的兜底开关） ------------------- */
+/* 自动 IP 定位即使锁了 IPv4 也可能遇到库标注偏差（比如整段政企/校园网出口被标到省会）。
+   这里给访客一个自己选城市的入口（点加载屏天气或顶部时间栏），选完存在 localStorage
+   onedoi:city:v1，永久生效直到点「恢复自动定位」。城市检索用 Open-Meteo 的地理编码接口。 */
+let __loaderApply = null;
+
+async function searchCity(q) {
+  const name = String(q || '').trim();
+  if (!name) return [];
+  try {
+    const r = await fetchWithTimeout(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=8&language=zh&format=json`, 5000);
+    if (!r.ok) return [];
+    const j = await r.json();
+    const list = Array.isArray(j && j.results) ? j.results : [];
+    return list.filter((x) => Number.isFinite(Number(x.latitude)) && Number.isFinite(Number(x.longitude)));
+  } catch (e) { return []; }
+}
+
+/* 切到手动城市：拉天气 → 写缓存 → 立刻重绘加载屏/提醒/时钟 */
+async function applyManualCity(pick) {
+  if (!pick || !Number.isFinite(Number(pick.lat)) || !Number.isFinite(Number(pick.lon))) return null;
+  const wx = await fetchWeatherAt(Number(pick.lat), Number(pick.lon));
+  if (!wx) return null;
+  const geo = { city: pick.city, lat: Number(pick.lat), lon: Number(pick.lon), tz: pick.tz || 'Asia/Shanghai', src: 'manual' };
+  saveWx({ ts: Date.now(), wx, geo: { lat: geo.lat, lon: geo.lon, city: geo.city } });
+  window.__wx = { wx, geo };
+  if (__loaderApply) __loaderApply(wmoScene(wx.code), wx.isDay);
+  paintWeather(wx, geo.city);
+  return wx;
+}
+
+/* 恢复自动定位：清掉手动城市和地理缓存 → 重新走 IPv4 锁定 + 多源共识 */
+async function resetAutoGeo() {
+  clearCityPick();
+  try { localStorage.removeItem(GEO_KEY); } catch (e) { /* ignore */ }
+  const geo = await resolveGeo();
+  const wx = await fetchWeatherAt(geo.lat, geo.lon);
+  if (!wx) return { geo, wx: null };
+  saveWx({ ts: Date.now(), wx, geo: { lat: geo.lat, lon: geo.lon, city: geo.city } });
+  window.__wx = { wx, geo };
+  if (__loaderApply) __loaderApply(wmoScene(wx.code), wx.isDay);
+  paintWeather(wx, geo.city);
+  return { geo, wx };
+}
+
+function initWeatherPicker() {
+  const modal = $('#wxCityModal');
+  if (!modal) return;
+  const input = $('#wxCityInput');
+  const results = $('#wxCityResults');
+  const msg = $('#wxCityMsg');
+  const now = $('#wxCityNow');
+  const setMsg = (t) => { if (!msg) return; msg.hidden = !t; msg.textContent = t || ''; };
+  const close = () => {
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+    document.documentElement.classList.remove('wx-city-locked');
+  };
+  const paintNow = () => {
+    if (!now) return;
+    const w = window.__wx || {};
+    const g = w.geo || {};
+    const wx = w.wx || (loadWx()?.wx || null) || null;
+    const pick = loadCityPick();
+    const bits = [];
+    if (g.city) bits.push(`当前：${g.city}${wx && wx.temp != null ? ' · ' + fmtTemp(wx.temp) + ' ' + (WMO_LABEL[Number(wx.code)] || '') : ''}`);
+    if (pick) bits.push(`已手动指定城市，会自动记住`);
+    else if (g.src === 'ip') bits.push(`自动定位${g.ip ? '（IPv4 ' + g.ip + '）' : ''}：${g.city || '未知'}`);
+    else if (g.src === 'gps') bits.push('自动定位：GPS 精确位置');
+    else if (g.src === 'tz' || g.src === 'default') bits.push('自动定位未成功，暂用了默认城市');
+    now.textContent = bits.join('　');
+  };
+  const renderResults = (list) => {
+    if (!results) return;
+    results.innerHTML = '';
+    if (!list.length) { results.hidden = true; return; }
+    list.forEach((r) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'wx-city-item';
+      const subParts = [];
+      [r.admin1, r.admin2, r.country].forEach((v) => { if (v && v !== r.name && subParts.indexOf(v) === -1) subParts.push(v); });
+      const nm = document.createElement('span'); nm.className = 'wci-name'; nm.textContent = r.name || '';
+      const sb = document.createElement('span'); sb.className = 'wci-sub'; sb.textContent = subParts.join(' · ');
+      b.appendChild(nm); b.appendChild(sb);
+      b.addEventListener('click', async () => {
+        setMsg('正在获取天气…');
+        const pick = { city: r.name, lat: Number(r.latitude), lon: Number(r.longitude), tz: r.timezone || 'Asia/Shanghai' };
+        saveCityPick(pick);
+        const wx = await applyManualCity(pick);
+        if (wx) {
+          setMsg(`已切到 ${r.name}：${fmtTemp(wx.temp)} ${WMO_LABEL[Number(wx.code)] || ''} · 已记住，下次打开还是这里`);
+          paintNow();
+          renderResults([]);
+        } else setMsg('天气接口没返回，稍后再点一次试试');
+      });
+      results.appendChild(b);
+    });
+    results.hidden = false;
+  };
+  const open = () => {
+    setMsg('');
+    paintNow();
+    renderResults([]);
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+    document.documentElement.classList.add('wx-city-locked');
+    setTimeout(() => { try { input?.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 80);
+  };
+  $('#timeLabel')?.addEventListener('click', open);
+  $('#timeLabel')?.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  $('#loaderWx')?.addEventListener('click', open);
+  $$('[data-wxcity-close]', modal).forEach((el) => el.addEventListener('click', close));
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modal.classList.contains('open')) { e.preventDefault(); close(); } });
+  $('#wxCityForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = (input?.value || '').trim();
+    if (!q) { setMsg('先输入城市名，比如“呼和浩特”或“上海”'); return; }
+    setMsg('查询中…');
+    const list = await searchCity(q);
+    if (!list.length) { setMsg('没找到这个城市，换个写法试试（例如“呼和浩特”“上海”“东京”）'); renderResults([]); return; }
+    setMsg('点一个城市就能切换');
+    renderResults(list);
+  });
+  $('#wxCityAuto')?.addEventListener('click', async () => {
+    setMsg('已恢复自动定位，正在重新定位…');
+    const r = await resetAutoGeo().catch(() => null);
+    if (r && r.wx) { setMsg(`已恢复自动定位：${r.geo.city} · ${fmtTemp(r.wx.temp)} ${WMO_LABEL[Number(r.wx.code)] || ''}`); paintNow(); }
+    else if (r && r.geo) { setMsg(`已恢复自动定位：${r.geo.city || '本地'}`); paintNow(); }
+    else setMsg('自动定位失败，请稍后再试');
+  });
+  window.__wxDebug = Object.assign(window.__wxDebug || {}, { searchCity, applyManualCity, resetAutoGeo });
+}
+
 function initLoaderScene() {
   const el = $('#loader');
   if (!el) return;
@@ -810,6 +1011,9 @@ function initLoaderScene() {
     }
   };
 
+  // v22: 暴露给「手动选城市」用，切换城市后可以立刻重绘场景/文案
+  __loaderApply = apply;
+
   // 先用缓存（若新鲜），保证第一帧就是对的天气
   const cached = loadWx();
   const fresh = !!(cached && Date.now() - cached.ts < WX_TTL && cached.wx);
@@ -843,7 +1047,7 @@ function initLoaderScene() {
     apply(wmoScene(wx.code), wx.isDay);
     paintWeather(wx, geo.city);
   })();
-  window.__wxDebug = { buildWeatherAdvice, wmoScene, WMO_LABEL };
+  window.__wxDebug = Object.assign(window.__wxDebug || {}, { buildWeatherAdvice, wmoScene, WMO_LABEL });
 }
 
 /* --------------------- journal peek · 日长一角（碎碎念 / 相册） --------------------- */
@@ -1440,6 +1644,7 @@ function initOwnerEdit() {
 /* ---------------------------------- boot --------------------------------- */
 function boot() {
   initLoaderScene();
+  initWeatherPicker();
   captureNotesTemplate();
   initSiteCopy();
   initOwnerEdit();
@@ -1472,7 +1677,7 @@ function boot() {
   if (window.__HaoqiStage) mountStage();
   else {
     const sc = document.createElement('script');
-    sc.src = 'js/scene.chunk.js?v=21';
+    sc.src = 'js/scene.chunk.js?v=23';
     sc.async = true;
     sc.onload = mountStage;
     sc.onerror = () => { document.body.classList.add('no-webgl'); };

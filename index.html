@@ -6,11 +6,11 @@
   <title>OneDoi's Vivid Circle</title>
   <meta name="description" content="OneDoi's Vivid Circle — design engineering and AI exploration, with a personal journal." />
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
-  <link rel="preload" as="script" href="js/bundle.min.js?v=22" />
+  <link rel="preload" as="script" href="js/bundle.min.js?v=23" />
   <link rel="preload" as="image" href="assets/sticker_img/sm/s_04.webp" type="image/webp" />
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/TikTokSans.tiny.woff2" crossorigin />
-  <link rel="stylesheet" href="css/style.css?v=22" />
-  <link rel="stylesheet" href="css/effects.css?v=22" />
+  <link rel="stylesheet" href="css/style.css?v=23" />
+  <link rel="stylesheet" href="css/effects.css?v=23" />
 </head>
 <body data-zone="hero" class="loading">
 
@@ -83,7 +83,7 @@
       </button>
     </div>
     <div class="header-bottom">
-      <span class="time-label">
+      <span class="time-label" id="timeLabel" role="button" tabindex="0" aria-haspopup="dialog" title="点这里可以手动切换天气城市">
         <span class="time-desktop" id="timeDesktop">GMT+8 CN --:-- 2°C</span>
         <span class="time-mobile" id="timeMobile">--:--</span>
       </span>
@@ -129,7 +129,7 @@
         <p class="jl-quip" id="jlQuip">正在把日子一页页翻开…</p>
         <p class="jl-wait" id="jlWait" hidden>啊久等了，似乎网速有点慢，让我们再等等吧，千万别离开！！！</p>
       </div>
-      <iframe class="journal-frame" id="journalFrame" title="OneDoi的日长 SOLARLOG — 个人博客" data-src="journal/index.html?v=22"></iframe>
+      <iframe class="journal-frame" id="journalFrame" title="OneDoi的日长 SOLARLOG — 个人博客" data-src="journal/index.html?v=23"></iframe>
     </div>
   </div>
 
@@ -554,6 +554,31 @@
     </div>
   </div>
 
+  <!-- ============================== v22: 手动选天气城市（自动定位的兜底开关） ============================== -->
+  <div class="wx-city-modal" id="wxCityModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="选择天气城市">
+    <div class="wx-city-backdrop" data-wxcity-close></div>
+    <div class="wx-city-sheet">
+      <header class="wx-city-head">
+        <div>
+          <p class="wx-city-kicker">WEATHER CITY · 天气城市</p>
+          <h2>显示哪里的天气</h2>
+        </div>
+        <button type="button" class="wx-city-x" data-wxcity-close aria-label="关闭">×</button>
+      </header>
+      <p class="wx-city-now" id="wxCityNow"></p>
+      <form class="wx-city-form" id="wxCityForm" autocomplete="off">
+        <input type="text" id="wxCityInput" class="wx-city-input" placeholder="输入城市名，比如 呼和浩特 / 上海 / 东京" maxlength="24" enterkeyhint="search" />
+        <button type="submit" class="wx-city-go">查找</button>
+      </form>
+      <p class="wx-city-msg" id="wxCityMsg" role="status" hidden></p>
+      <div class="wx-city-results" id="wxCityResults" hidden></div>
+      <div class="wx-city-foot">
+        <span class="wx-city-hint">自动定位不准时，选一次就会一直记住，直到你恢复自动定位。</span>
+        <button type="button" class="wx-city-auto" id="wxCityAuto">恢复自动定位</button>
+      </div>
+    </div>
+  </div>
+
   <script>
   (function () {
     var done = function () {
@@ -576,10 +601,10 @@
   <script>
   (function () {
     var s = document.createElement("script");
-    s.src = "js/bundle.min.js?v=22";
+    s.src = "js/bundle.min.js?v=23";
     s.onerror = function () {
       var f = document.createElement("script");
-      f.src = "js/bundle.js?v=22";
+      f.src = "js/bundle.js?v=23";
       document.body.appendChild(f);
     };
     document.body.appendChild(s);
@@ -591,7 +616,7 @@
   if (!('serviceWorker' in navigator)) return;
   if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register('sw.js?v=22').catch(function () { /* 忽略注册失败 */ });
+    navigator.serviceWorker.register('sw.js?v=23').catch(function () { /* 忽略注册失败 */ });
   });
 })();
 </script>

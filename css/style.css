@@ -1906,3 +1906,220 @@ html.dark .pk-gal { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 12px 
 .pk-gal.is-big img, .pk-gal.is-big video { object-fit: contain !important; }
 /* 最近相册里点开的视频：显示控制条，能真正播放 */
 .pk-gal video[controls] { cursor: pointer; }
+
+/* ==========================================================================
+   v22 · 天气城市手动切换（自动 IP 定位不准时的兜底）
+   入口：加载屏天气条 (#loaderWx) + 顶部时间栏 (#timeLabel)；
+   弹层 .wx-city-modal 与站长编辑弹窗同风格（底部抽屉、亮/暗两套配色）。
+   ========================================================================== */
+.loader-wx { cursor: pointer; pointer-events: auto; transition: transform 0.2s var(--ease-out), box-shadow 0.2s ease; }
+.loader-wx:hover { transform: translateY(-1px); box-shadow: 0 12px 26px -14px rgba(0, 0, 0, 0.45); }
+#timeLabel { cursor: pointer; pointer-events: auto; border-radius: 8px; }
+#timeLabel:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+.wx-city-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s ease, visibility 0s linear 0.3s;
+}
+.wx-city-modal.open {
+  pointer-events: auto;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.3s ease, visibility 0s linear 0s;
+}
+.wx-city-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 7, 7, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.wx-city-sheet {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: min(86vh, 760px);
+  display: flex;
+  flex-direction: column;
+  background: #fbfaf4;
+  color: #0a0a0a;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -24px 70px -30px rgba(0, 0, 0, 0.55);
+  transform: translateY(26px);
+  transition: transform 0.42s var(--ease-out);
+  overflow: hidden;
+}
+.wx-city-modal.open .wx-city-sheet { transform: none; }
+.wx-city-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 24px 12px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+.wx-city-kicker {
+  margin: 0 0 6px;
+  font-family: var(--font-mono2);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  color: rgba(0, 0, 0, 0.5);
+}
+.wx-city-head h2 {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: clamp(20px, 3.2vw, 26px);
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+.wx-city-x {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  line-height: 1;
+  color: #0a0a0a;
+  background: rgba(0, 0, 0, 0.06);
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.25s var(--ease-out);
+}
+.wx-city-x:hover { background: #c0fe04; transform: rotate(90deg); }
+.wx-city-now {
+  margin: 12px 24px 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: rgba(0, 0, 0, 0.62);
+}
+.wx-city-form {
+  display: flex;
+  gap: 10px;
+  padding: 12px 24px 4px;
+}
+.wx-city-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 44px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 15px;
+  color: #0a0a0a;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  border-radius: 12px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.wx-city-input:focus { outline: none; border-color: #0a0a0a; box-shadow: 0 0 0 3px rgba(192, 254, 4, 0.75); }
+.wx-city-go {
+  flex: 0 0 auto;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-family: var(--font-mono2);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: #0a0a0a;
+  background: #c0fe04;
+  border: 1px solid #c0fe04;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.2s var(--ease-out);
+  white-space: nowrap;
+}
+.wx-city-go:hover { background: #0a0a0a; color: #c0fe04; border-color: #0a0a0a; }
+.wx-city-go:active { transform: scale(0.96); }
+.wx-city-msg {
+  margin: 8px 24px 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #1c6b2a;
+}
+.wx-city-results {
+  margin: 6px 16px 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.wx-city-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 12px;
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  transition: background 0.15s ease;
+}
+.wx-city-item:hover { background: rgba(192, 254, 4, 0.35); }
+.wci-name { font-family: var(--font-cn, var(--font-sans)); font-size: 15px; font-weight: 600; color: #0a0a0a; white-space: nowrap; }
+.wci-sub { font-size: 12px; color: rgba(0, 0, 0, 0.52); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wx-city-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 24px 20px;
+  border-top: 1px solid rgba(0, 0, 0, 0.07);
+  margin-top: 8px;
+}
+.wx-city-hint { font-size: 11.5px; line-height: 1.5; color: rgba(0, 0, 0, 0.5); }
+.wx-city-auto {
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-family: var(--font-mono2);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: #0a0a0a;
+  background: transparent;
+  border: 1px solid rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.wx-city-auto:hover { border-color: #0a0a0a; background: rgba(0, 0, 0, 0.04); }
+html.wx-city-locked,
+html.wx-city-locked body { overflow: hidden; }
+html.dark .wx-city-sheet { background: #161818; color: #f4f2ea; border-color: rgba(255, 255, 255, 0.12); }
+html.dark .wx-city-head { border-bottom-color: rgba(255, 255, 255, 0.1); }
+html.dark .wx-city-kicker { color: rgba(255, 255, 255, 0.5); }
+html.dark .wx-city-x { color: #f4f2ea; background: rgba(255, 255, 255, 0.08); }
+html.dark .wx-city-x:hover { background: #c0fe04; color: #0a0a0a; }
+html.dark .wx-city-now { color: rgba(255, 255, 255, 0.65); }
+html.dark .wx-city-input { color: #f4f2ea; background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.18); }
+html.dark .wx-city-input:focus { border-color: #c0fe04; }
+html.dark .wx-city-msg { color: #c0fe04; }
+html.dark .wx-city-item:hover { background: rgba(192, 254, 4, 0.2); }
+html.dark .wci-name { color: #f4f2ea; }
+html.dark .wci-sub { color: rgba(255, 255, 255, 0.55); }
+html.dark .wx-city-foot { border-top-color: rgba(255, 255, 255, 0.1); }
+html.dark .wx-city-hint { color: rgba(255, 255, 255, 0.5); }
+html.dark .wx-city-auto { color: #f4f2ea; border-color: rgba(255, 255, 255, 0.25); }
+html.dark .wx-city-auto:hover { border-color: #c0fe04; color: #c0fe04; background: transparent; }
+@media (max-width: 640px) {
+  .wx-city-head { padding: 18px 18px 10px; }
+  .wx-city-now { margin: 10px 18px 0; }
+  .wx-city-form { padding: 10px 18px 4px; }
+  .wx-city-msg { margin: 8px 18px 0; }
+  .wx-city-results { margin: 4px 10px 0; }
+  .wx-city-foot { padding: 12px 18px 16px; flex-direction: column; align-items: stretch; }
+  .wx-city-auto { align-self: flex-end; }
+}
