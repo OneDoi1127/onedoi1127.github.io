@@ -542,7 +542,7 @@ function cfMetrics() {
   const w = window.innerWidth;
   // v22: 手机端不再做 3D 叠压（以前两侧卡片会压在中间那本书上，看起来错乱）
   // 改为「中间一张完整可见，左右各露出一小条」，每张书封大小一致。
-  if (w < 768) return { mode: 'flat', tilt: false, gap: 0.92, step: 0.06, visible: 1, z: 0, ry: 0 };
+  if (w < 768) return { mode: 'soft', tilt: false, gap: 0.9, step: 0.08, visible: 1, z: 0, ry: 0 };
   if (w < 1024) return { mode: 'tilt', tilt: true, gap: 0.6, step: 0.34, visible: 3, z: 54, ry: 48 };
   return { mode: 'tilt', tilt: true, gap: 0.56, step: 0.3, visible: 6, z: 70, ry: 58 };
 }
@@ -562,11 +562,14 @@ function layoutCoverFlow(animate = false) {
     const depth = Math.min(ad, 8);
     let x, ry, z, scale, op, pe;
     if (!pm.tilt) {
-      // v22 手机：平面轮播。中心卡片完整居中，相邻卡片只从两侧探出一小条，绝不互相叠压
+      // v22/v24 手机+平板：轻封面流。中心书完整居中、略微朝观者倾斜；旁侧的书只探出一角、向里倾且稍微下沉，
+      // 有起伏但不叠压，也不像一排硬卡片。
+      const sideTilt = 7 + Math.min(depth - 1, 3) * 2.5;
       x = sign * (depth === 0 ? 0 : (pm.gap + pm.step * Math.pow(depth - 1, 1.15)) * W);
-      ry = 0; z = 0;
-      scale = depth === 0 ? 1 : (depth === 1 ? 0.86 : 0.78);
-      op = depth === 0 ? 1 : (depth === 1 ? 0.55 : 0);
+      ry = d === 0 ? -1.5 : -sign * sideTilt;
+      z = d === 0 ? 0 : -depth * 22;
+      scale = depth === 0 ? 1 : (depth === 1 ? 0.84 : 0.74);
+      op = depth === 0 ? 1 : (depth === 1 ? 0.96 : 0);
       pe = depth <= 1 ? '' : 'none';
     } else {
       x = sign * (depth === 0 ? 0 : (pm.gap * depth + pm.step * Math.pow(Math.max(depth - 1, 0), 1.12))) * W;
@@ -577,9 +580,10 @@ function layoutCoverFlow(animate = false) {
       pe = ad <= pm.visible + 1 ? '' : 'none';
     }
     // v22 统一书封：所有卡片都是同一尺寸（只做等比缩小），不再因为图片比例而有的高有的矮
+    // v24: 手机端也给一点 rotateY 和 translateZ，让两侧书像翻开来的书页，不是硬邦邦的平面卡
     el.style.transform = pm.tilt
       ? `translate3d(calc(-50% + ${x.toFixed(1)}px), -50%, ${z}px) rotateY(${ry}deg)`
-      : `translate3d(calc(-50% + ${x.toFixed(1)}px), -50%, 0) scale(${scale.toFixed(3)})`;
+      : `translate3d(calc(-50% + ${x.toFixed(1)}px), -50%, ${z.toFixed(1)}px) rotateY(${ry.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
     el.style.zIndex = String(80 - depth);
     el.style.opacity = String(op);
     el.style.pointerEvents = pe;

@@ -3186,3 +3186,140 @@ html[data-mode="night"] .music-edit { box-shadow: inset 0 1px 0 rgba(255, 255, 2
 /* 书封里的媒体铺满整个书封 */
 .cf-stage .cf-card .cf-sleeve > .post-media,
 .cf-stage .cf-card .cf-sleeve > .post-media.text-only { position: absolute; inset: 0; width: 100%; height: 100% !important; aspect-ratio: auto !important; }
+
+/* ==========================================================================
+   v24 · 「日子放映中」灯箱质感 + 手机/平板书封更小更精致、有起伏不死板
+   ========================================================================== */
+/* --- 1) 灯箱容器：像一座小放映厅 --- */
+.cf {
+  border-radius: 28px;
+  padding: 30px 0 22px;
+  background:
+    radial-gradient(90% 60% at 50% -6%, rgba(255, 255, 255, 0.10), transparent 62%),
+    radial-gradient(120% 100% at 50% 108%, color-mix(in srgb, var(--mood-color, #c0fe04) 16%, transparent), transparent 58%),
+    linear-gradient(180deg, #191c1f 0%, #0e1012 52%, #07080a 100%);
+  box-shadow:
+    0 40px 80px -46px rgba(0, 0, 0, 0.8),
+    0 0 0 1px rgba(255, 255, 255, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -30px 60px -30px rgba(0, 0, 0, 0.8);
+}
+.cf::before { /* 顶部聚光 */
+  top: -46%; width: 86%; height: 92%;
+  background: radial-gradient(ellipse at 50% 38%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 42%, transparent 68%);
+}
+.cf::after { /* 地面：一层很浅的反光 + 舞台边的暗角 */
+  height: 52%;
+  background:
+    radial-gradient(70% 100% at 50% 100%, color-mix(in srgb, var(--mood-color, #c0fe04) 12%, transparent), transparent 70%),
+    linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.035) 52%, rgba(0, 0, 0, 0.55) 100%);
+}
+.cf-deco { position: absolute; pointer-events: none; z-index: 0; }
+.cf-deco-glow { /* 中央那本书背后的柔光，颜色跟当前心情走 */
+  left: 50%; top: 46%; width: 78%; height: 74%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--mood-color, #c0fe04) 26%, transparent), transparent 66%);
+  filter: blur(26px); opacity: 0.55;
+}
+.cf-deco-grid { /* 极细的放映幕格线 */
+  inset: 0;
+  background-image: linear-gradient(rgba(255,255,255,0.028) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.028) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%;
+  background: repeating-linear-gradient(90deg, transparent 0 79px, rgba(255,255,255,0.03) 79px 80px);
+  opacity: 0.5;
+}
+.cf-deco-vignette { inset: 0; box-shadow: inset 0 0 90px 24px rgba(0, 0, 0, 0.55); }
+.cf-deco-beam { /* 顶部落下的一束斜光 */
+  left: 50%; top: 0; width: 62%; height: 110%;
+  transform: translateX(-50%);
+  background: conic-gradient(from 174deg at 50% 0%, transparent 0deg, rgba(255,255,255,0.055) 6deg, transparent 14deg);
+  opacity: 0.8;
+}
+.cf-deco-floor { /* 舞台底部的一条踏板线 */
+  left: 6%; right: 6%; bottom: 74px; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.16), transparent);
+}
+.cf-deco-perfs { /* 电影胶片齿孔：顶部/底部的一条细点线 */
+  left: 26px; right: 26px; top: 12px; height: 4px;
+  background-image: repeating-linear-gradient(90deg, rgba(255,255,255,0.22) 0 6px, transparent 6px 16px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  opacity: 0.55;
+}
+.cf-deco-perfs.bottom { top: auto; bottom: 10px; opacity: 0.32; }
+.cf-top, .cf-bottom { z-index: 4; }
+.cf-label i { background: var(--lime, #c0fe04); box-shadow: 0 0 0 4px rgba(192,254,4,0.14), 0 0 14px rgba(192,254,4,0.6); }
+.cf-count b { text-shadow: 0 0 18px rgba(192, 254, 4, 0.45); }
+
+/* --- 2) 手机 / 平板：书更小一点、更精致，有轻倾角、轻浮起，不是一块硬板 --- */
+@media (max-width: 1023px) {
+  .cf-stage { perspective-origin: 50% 42%; }
+  .cf-card { width: 66vw; max-width: 268px; min-width: 196px; }
+  .cf-sleeve {
+    border-radius: 14px;
+    box-shadow:
+      0 24px 44px -22px rgba(0, 0, 0, 0.86),
+      0 8px 16px -10px rgba(0, 0, 0, 0.55),
+      0 2px 0 0 rgba(255, 255, 255, 0.18) inset,
+      0 0 0 1px rgba(255, 255, 255, 0.10);
+  }
+  .cf-card.is-active .cf-sleeve {
+    transform: translateZ(22px) rotateY(-1.2deg);
+    box-shadow:
+      0 34px 64px -26px rgba(0, 0, 0, 0.92),
+      0 10px 20px -10px rgba(0, 0, 0, 0.6),
+      0 0 0 1px rgba(255, 255, 255, 0.22),
+      0 0 56px -16px color-mix(in srgb, var(--mood-color, #c0fe04) 55%, transparent);
+  }
+  /* 书脊、书页厚度：手机端加一道纸页边，让「书」看起来是立体的 */
+  .cf-sleeve::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 7px; z-index: 4; pointer-events: none;
+    background: linear-gradient(90deg, rgba(0,0,0,0.55), rgba(0,0,0,0.18) 55%, rgba(255,255,255,0.22));
+    box-shadow: 2px 0 6px rgba(0,0,0,0.35);
+  }
+  .cf-card.is-new .cf-sleeve::before { width: 7px; content: ""; background: linear-gradient(90deg, rgba(0,0,0,0.55), rgba(0,0,0,0.18) 55%, rgba(255,255,255,0.22)); }
+  .cf-card.is-new .cf-sleeve .cf-sleeve-band { padding-left: 14px; }
+  .cf-sleeve-band { left: 16px; right: 12px; bottom: 11px; font-size: 9px; letter-spacing: 0.1em; }
+  .cf-sleeve-band .mood-tag { font-size: 10.5px; padding: 3px 8px; }
+  .cf-plate { margin-top: 15px; }
+  .cf-plate-date { font-size: 8.5px; letter-spacing: 0.14em; opacity: 0.85; }
+  .cf-plate .post-title { font-size: 18px; letter-spacing: 0; }
+  .cf-plate .post-foot { margin-top: 8px; font-size: 9px; }
+  .cf-plate .palette i { width: 9px; height: 9px; }
+  .cf-card.is-active .cf-plate { opacity: 1; transform: none; }
+  .cf-card .cf-plate { transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+}
+
+/* 手机端：屏幕更窄 → 书再小一点，两侧的书只露出一角，倾一点角度更灵动 */
+@media (max-width: 767px) {
+  .cf { border-radius: 22px; padding: 24px 0 16px; }
+  .cf-card { width: 62vw; max-width: 252px; min-width: 188px; }
+  .cf-stage { height: calc(62vw * 1.25 * 1.0 + 96px); max-height: 460px; min-height: 356px; perspective: 1000px; perspective-origin: 50% 44%; }
+  .cf-card.is-left .cf-sleeve, .cf-card.is-right .cf-sleeve { filter: brightness(0.58) saturate(0.85); }
+  .cf-plate .post-title { font-size: 17px; }
+  .cf-plate-date { font-size: 8px; letter-spacing: 0.12em; }
+  .cf-top { padding: 0 20px; }
+  .cf-bottom { padding: 0 20px; }
+  .cf-deco-floor { bottom: 86px; }
+  .cf-deco-perfs { left: 18px; right: 18px; }
+  .cf-deco-glow { width: 86%; height: 70%; opacity: 0.5; }
+  .cf-label i { width: 5px; height: 5px; }
+}
+
+/* 平板端：比桌面小一号，两侧书露出更多一点，保持透视但不夸张 */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .cf-card { width: 42vw; max-width: 252px; min-width: 212px; }
+  .cf-stage { height: 372px; }
+  .cf-plate .post-title { font-size: 19px; }
+  .cf-sleeve { border-radius: 16px; }
+}
+
+/* v24 平板端：旁侧书亮度 / 交互与手机端一致（平板也走轻封面流） */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .cf-card.is-left, .cf-card.is-right { filter: brightness(0.66) saturate(0.88); }
+  .cf-card.is-near { pointer-events: auto; }
+  .cf-card.is-near .cf-sleeve-band { opacity: 0.6; }
+  .cf-track { transition: none; }
+  .cf-card { transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease; }
+  .cf-stage { height: 420px; }
+}
