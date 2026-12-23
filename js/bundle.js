@@ -1372,11 +1372,12 @@
       el.textContent = seq[i];
     }, 2400);
   }
-  var WX_KEY = "onedoi:wx:v4";
+  var WX_KEY = "onedoi:wx:v5";
   var WX_TTL = 15 * 60 * 1e3;
-  var GEO_KEY = "onedoi:geo:v3";
+  var GEO_KEY = "onedoi:geo:v4";
   var GEO_TTL = 24 * 3600 * 1e3;
   var CITY_KEY = "onedoi:city:v1";
+  var GEOC_KEY = "onedoi:geoc:v1";
   var WX_PLACES = [
     { tz: "Asia/Shanghai", city: "\u676D\u5DDE", lat: 30.27, lon: 120.15 },
     { tz: "Asia/Shanghai", city: "\u5317\u4EAC", lat: 39.9, lon: 116.4 },
@@ -1576,6 +1577,263 @@
       return null;
     }
   }
+  var IPV6_ECHO = [
+    { name: "icanhazip6", url: "https://ipv6.icanhazip.com/", pick: (t) => t.trim() },
+    { name: "identme6", url: "https://v6.ident.me/", pick: (t) => t.trim() },
+    { name: "ipify6", url: "https://api6.ipify.org/", pick: (t) => t.trim() }
+  ];
+  var isIPv6 = (s) => /^[0-9a-fA-F:]{6,}$/.test(String(s || "").trim()) && String(s).indexOf(":") !== -1;
+  async function detectIPv6() {
+    const tries = IPV6_ECHO.map(
+      (src) => fetchWithTimeout(src.url, 3500).then((r) => r.ok ? r.text() : "").then((t) => {
+        const ip = src.pick(t || "");
+        return isIPv6(ip) ? { ip, source: src.name } : null;
+      }).catch(() => null)
+    );
+    try {
+      return await new Promise((resolve) => {
+        let left = tries.length;
+        tries.forEach((p) => p.then((hit) => {
+          left -= 1;
+          if (hit) resolve(hit);
+          else if (!left) resolve(null);
+        }));
+        setTimeout(() => resolve(null), 3800);
+      });
+    } catch (e) {
+      return null;
+    }
+  }
+  async function lookupIpip() {
+    try {
+      const r = await fetchWithTimeout("https://myip.ipip.net/json", 3800);
+      if (!r.ok) return null;
+      const j = await r.json();
+      const d = j && j.data;
+      if (!d) return null;
+      const loc = Array.isArray(d.location) ? d.location : [];
+      const ip = String(d.ip || "");
+      const isCn = String(loc[0] || "").indexOf("\u4E2D\u56FD") !== -1;
+      return {
+        ip,
+        isV6: ip.indexOf(":") !== -1,
+        country: String(loc[0] || ""),
+        province: String(loc[1] || "").trim(),
+        city: String(loc[2] || "").trim(),
+        foreign: !isCn
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+  var CN_PROVINCES = /^(北京|天津|上海|重庆|河北|山西|辽宁|吉林|黑龙江|江苏|浙江|安徽|福建|江西|山东|河南|湖北|湖南|广东|海南|四川|贵州|云南|陕西|甘肃|青海|台湾|内蒙古|广西|西藏|宁夏|新疆|香港|澳门)$/;
+  var CN_TELECOM_RE = /^(电信|联通|移动|广电|教育网|铁通|鹏博士|长城宽带|阿里云|腾讯云|华为云|百度云|亚马逊|微软|谷歌|谷歌公司|Cloudflare|IDC|机房|无线基站网络|中国电信|中国联通|中国移动)/i;
+  function parseZxincLocation(loc) {
+    const s = String(loc || "");
+    if (s.indexOf("\u4E2D\u56FD") !== 0) return null;
+    const raw = s.replace(/–/g, "	").split(/\t+/).map((x) => x.trim()).filter(Boolean);
+    if (raw.length < 2) return null;
+    const names = raw.slice(1).map((x) => (x.split(/\s+/)[0] || "").trim()).filter((x) => /^[\u4e00-\u9fff]+$/.test(x));
+    if (!names.length) return null;
+    const bare = (x) => x.replace(/(特别行政区|自治区|自治州|地区|省|市|区|盟|州)$/g, "") || x;
+    let province = "", city = "";
+    const first = bare(names[0]);
+    if (CN_PROVINCES.test(first)) {
+      province = first;
+      if (names.length >= 2) {
+        const second = names[1];
+        const sb = bare(second);
+        if (CN_TELECOM_RE.test(second) || CN_TELECOM_RE.test(sb)) city = "";
+        else city = CN_PROVINCES.test(sb) && sb === first ? first : second;
+      }
+    } else {
+      city = names[0];
+    }
+    if (!city || CN_TELECOM_RE.test(city)) return null;
+    return { province, city };
+  }
+  async function lookupZxinc(ip) {
+    try {
+      const url = `https://ip.zxinc.org/api.php?type=json&ip=${encodeURIComponent(ip)}`;
+      const r = await fetchWithTimeout(url, 3800);
+      if (!r.ok) return null;
+      const j = await r.json();
+      if (!j || j.code !== 0 || !j.data) return null;
+      const p = parseZxincLocation(j.data.location);
+      return p ? { ...p, ip } : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function parseBaiduLocation(loc) {
+    const raw = String(loc || "").split(/\s+/)[0];
+    if (!raw || !/[\u4e00-\u9fff]/.test(raw)) return null;
+    const m = /^(?:[\u4e00-\u9fff]+?(?:省|自治区|特别行政区))?([\u4e00-\u9fff]{2,12}?(?:市|自治州|地区|盟|州))/.exec(raw);
+    const token = m ? m[1] : raw;
+    const first = /^([\u4e00-\u9fff]{2,10}?市)/.exec(token);
+    const city = first ? first[1] : /^[\u4e00-\u9fff]{2,12}$/.test(token) && /(市|州|盟|区)$/.test(token) ? token : "";
+    if (!city) return null;
+    let province = "";
+    const pm = /^([\u4e00-\u9fff]+?(?:省|自治区))/.exec(raw);
+    if (pm) province = pm[1].replace(/(省|自治区)$/, "");
+    return { province, city };
+  }
+  function jsonpGet(url, cbParam, timeoutMs = 3800) {
+    return new Promise((resolve) => {
+      const cb = "__onedoi_jp_" + Math.random().toString(36).slice(2, 10);
+      let done = false;
+      const fin = (v) => {
+        if (done) return;
+        done = true;
+        try {
+          window[cb] = void 0;
+        } catch (e) {
+        }
+        try {
+          if (s && s.parentNode) s.parentNode.removeChild(s);
+        } catch (e) {
+        }
+        resolve(v);
+      };
+      window[cb] = (d) => fin(d);
+      const s = document.createElement("script");
+      s.src = url + (url.indexOf("?") === -1 ? "?" : "&") + cbParam + "=" + cb;
+      s.async = true;
+      s.onerror = () => fin(null);
+      (document.head || document.documentElement).appendChild(s);
+      setTimeout(() => fin(null), timeoutMs);
+    });
+  }
+  async function lookupBaidu(ip) {
+    try {
+      const j = await jsonpGet(`https://opendata.baidu.com/api.php?query=${encodeURIComponent(ip)}&resource_id=6006&format=json&oe=utf8`, "cb");
+      const item = j && j.data && j.data[0];
+      if (!item) return null;
+      const p = parseBaiduLocation(item.location);
+      return p ? { ...p, ip } : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  var CN_CITY_ALIAS = {
+    "\u901A\u8FBD": "Tongliao",
+    "\u5174\u5B89\u76DF": "Ulanhot",
+    "\u4E4C\u5170\u6D69\u7279": "Ulanhot",
+    "\u9521\u6797\u90ED\u52D2\u76DF": "Xilinhot",
+    "\u9521\u6797\u6D69\u7279": "Xilinhot",
+    "\u963F\u62C9\u5584\u76DF": "Bayanhot",
+    "\u963F\u62C9\u5584\u5DE6\u65D7": "Bayanhot",
+    "\u5DF4\u5F66\u6DD6\u5C14": "Bayan Nur",
+    "\u5DF4\u5F66\u6DD6\u5C14\u5E02": "Bayan Nur",
+    "\u5DF4\u5F66\u6D69\u7279": "Bayanhot",
+    "\u4E4C\u6D77": "Wuhai",
+    "\u629A\u987A": "Fushun",
+    "\u5409\u6797": "Jilin",
+    "\u5409\u6797\u5E02": "Jilin",
+    "\u53A6\u95E8": "Xiamen",
+    "\u5EF6\u8FB9": "Yanji",
+    "\u5EF6\u5409": "Yanji",
+    "\u54C8\u5BC6": "Hami",
+    "\u535A\u5C14\u5854\u62C9": "Bole",
+    "\u535A\u4E50": "Bole",
+    "\u5DF4\u97F3\u90ED\u695E": "Korla",
+    "\u5E93\u5C14\u52D2": "Korla",
+    "\u5410\u9C81\u756A": "Turpan",
+    "\u660C\u5409": "Changji",
+    "\u4F0A\u7281": "Yining",
+    "\u4F0A\u5B81": "Yining",
+    "\u6D77\u5357\u5DDE": "Gonghe",
+    "\u6D77\u897F\u5DDE": "Delingha",
+    "\u5927\u7406": "Dali",
+    "\u5927\u7406\u5DDE": "Dali",
+    "\u547C\u4F26\u8D1D\u5C14": "Hulunbuir",
+    "\u6D77\u62C9\u5C14": "Hailar",
+    "\u6EE1\u6D32\u91CC": "Manzhouli",
+    "\u4E8C\u8FDE\u6D69\u7279": "Erenhot",
+    "\u9102\u5C14\u591A\u65AF": "Ordos",
+    "\u4E4C\u5170\u5BDF\u5E03": "Ulanqab",
+    "\u96C6\u5B81": "Ulanqab",
+    "\u4E34\u6CB3": "Linhe",
+    "\u4E1C\u80DC": "Dongsheng"
+  };
+  var loadGeoc = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem(GEOC_KEY) || "{}");
+      return v && typeof v === "object" ? v : {};
+    } catch (e) {
+      return {};
+    }
+  };
+  var saveGeoc = (m) => {
+    try {
+      const keys = Object.keys(m);
+      if (keys.length > 60) {
+        keys.slice(0, keys.length - 60).forEach((k) => {
+          delete m[k];
+        });
+      }
+      localStorage.setItem(GEOC_KEY, JSON.stringify(m));
+    } catch (e) {
+    }
+  };
+  var GEO_BAD_NAME = /机场|Airport|村|电厂|农场|林场|监狱|公司|管理局/i;
+  async function geocodeCity(rawName, provinceHint) {
+    const name = String(rawName || "").trim();
+    if (!name) return null;
+    const bare = name.replace(/(特别行政区|自治区|自治州|地区|省|市|盟|州)$/g, "") || name;
+    const cache = loadGeoc();
+    const ck = bare + "|" + String(provinceHint || "");
+    if (cache[ck] && cache[ck].ts && Date.now() - cache[ck].ts < 30 * 24 * 3600 * 1e3) return cache[ck];
+    const omSearch = async (q) => {
+      try {
+        const r2 = await fetchWithTimeout(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=zh&format=json`, 4500);
+        if (!r2.ok) return [];
+        const j = await r2.json();
+        return Array.isArray(j && j.results) ? j.results : [];
+      } catch (e) {
+        return [];
+      }
+    };
+    const pick = (list) => {
+      const cn = list.filter((x) => x && x.country_code === "CN" && Number.isFinite(Number(x.latitude)) && Number.isFinite(Number(x.longitude)));
+      if (!cn.length) return null;
+      const good = cn.filter((x) => !GEO_BAD_NAME.test(String(x.name || "")));
+      const pool = good.length ? good : cn;
+      if (provinceHint) {
+        const prov = String(provinceHint).replace(/(省|自治区|市)$/, "");
+        const hit = pool.find((x) => String(x.admin1 || "").indexOf(prov) !== -1 || String(x.admin2 || "").indexOf(prov) !== -1);
+        if (hit) return hit;
+        if (String(prov).length >= 2 && pool.every((x) => !String(x.admin1 || "").includes(prov[0]))) return null;
+      }
+      return pool[0];
+    };
+    let r = pick(await omSearch(bare));
+    if (!r) {
+      const al = CN_CITY_ALIAS[bare] || CN_CITY_ALIAS[name];
+      if (al) r = pick(await omSearch(al));
+    }
+    if (!r) {
+      try {
+        const res = await fetchWithTimeout(`https://wttr.in/${encodeURIComponent(bare)}?format=j1`, 6e3);
+        if (res.ok) {
+          const j = await res.json();
+          const near = j && j.nearest_area && j.nearest_area[0];
+          const country = String(near && near.country && near.country[0] && near.country[0].value || "");
+          if (near && Number.isFinite(Number(near.latitude)) && Number.isFinite(Number(near.longitude)) && country.indexOf("China") !== -1) {
+            r = { name: bare, latitude: Number(near.latitude), longitude: Number(near.longitude), timezone: "Asia/Shanghai" };
+          }
+        }
+      } catch (e) {
+      }
+    }
+    if (!r) return null;
+    let cname = String(r.name || "");
+    if (!isZhCity(cname) || GEO_BAD_NAME.test(cname)) cname = bare;
+    const out = { city: cname, lat: Number(Number(r.latitude).toFixed(3)), lon: Number(Number(r.longitude).toFixed(3)), tz: r.timezone || "Asia/Shanghai", ts: Date.now() };
+    cache[ck] = out;
+    saveGeoc(cache);
+    return out;
+  }
   async function lookupIpGeo(pinnedIp) {
     const settled = await Promise.all(IP_GEO_SOURCES.map(
       (src) => fetchWithTimeout(pinnedIp ? src.pin(pinnedIp) : src.base, 4200).then((r) => r.ok ? r.json() : null).then((j) => {
@@ -1689,29 +1947,67 @@
     } catch (e) {
     }
     try {
-      let ip = null;
-      let v4 = null;
-      try {
-        v4 = await detectIPv4();
-      } catch (e) {
-        v4 = null;
-      }
-      if (v4 && v4.ip) ip = await lookupIpGeo(v4.ip);
-      if (!ip) {
-        ip = await lookupIpGeo("");
-        if (ip && ip.ip && (!v4 || v4.ip !== ip.ip)) {
-          const retry = await lookupIpGeo(ip.ip).catch(() => null);
-          if (retry) ip = retry;
+      const ipipP = lookupIpip().catch(() => null);
+      const [v4, v6] = await Promise.all([
+        detectIPv4().catch(() => null),
+        detectIPv6().catch(() => null)
+      ]);
+      const ipv4 = v4 && v4.ip ? v4.ip : "";
+      const ipv6 = v6 && v6.ip ? v6.ip : "";
+      const intlP = (async () => {
+        if (ipv4) {
+          const r = await lookupIpGeo(ipv4).catch(() => null);
+          if (r) return r;
+        }
+        const r0 = await lookupIpGeo("").catch(() => null);
+        if (r0 && r0.ip && (!v4 || v4.ip !== r0.ip)) {
+          const retry = await lookupIpGeo(r0.ip).catch(() => null);
+          if (retry) return retry;
+        }
+        return r0;
+      })();
+      intlP.catch(() => {
+      });
+      const [ipip, zx6, zx4, baidu] = await Promise.all([
+        ipipP,
+        ipv6 ? lookupZxinc(ipv6).catch(() => null) : Promise.resolve(null),
+        ipv4 ? lookupZxinc(ipv4).catch(() => null) : Promise.resolve(null),
+        ipv4 ? lookupBaidu(ipv4).catch(() => null) : Promise.resolve(null)
+      ]);
+      const cnCandidates = [];
+      if (zx6 && zx6.city) cnCandidates.push({ city: zx6.city, province: zx6.province, source: "zxinc6", ip: ipv6 });
+      if (ipip && ipip.isV6 && ipip.city) cnCandidates.push({ city: ipip.city, province: ipip.province, source: "ipip6", ip: ipip.ip });
+      if (baidu && baidu.city) cnCandidates.push({ city: baidu.city, province: baidu.province, source: "baidu", ip: ipv4 });
+      if (zx4 && zx4.city) cnCandidates.push({ city: zx4.city, province: zx4.province, source: "zxinc4", ip: ipv4 });
+      if (ipip && !ipip.isV6 && ipip.city) cnCandidates.push({ city: ipip.city, province: ipip.province, source: "ipip4", ip: ipip.ip });
+      const cnVote = {};
+      cnCandidates.forEach((c) => {
+        const k = c.city.replace(/(市|地区|盟|州)$/g, "");
+        if (!cnVote[k]) cnVote[k] = { city: c.city, province: c.province || "", votes: 0, sources: [], score: 0 };
+        cnVote[k].votes += 1;
+        cnVote[k].sources.push(c.source);
+        cnVote[k].score += /6$/.test(c.source) ? 3 : 1;
+        if (!cnVote[k].province && c.province) cnVote[k].province = c.province;
+      });
+      const cnRanked = Object.values(cnVote).sort((a, b) => b.score - a.score || b.votes - a.votes);
+      for (const cand of cnRanked) {
+        const place = await geocodeCity(cand.city, cand.province);
+        if (place) {
+          const intl2 = await Promise.race([intlP, new Promise((res) => setTimeout(() => res(null), 50))]).catch(() => null);
+          const out = { city: place.city || cand.city, lat: place.lat, lon: place.lon, tz: place.tz || fallback.tz, src: "ip", source: cand.sources[0], cn: cand.city, intl: intl2 ? intl2.city : "", ip: ipv4 || "", votes: `cn(${cand.sources.join("+")})=${cand.city}@${place.lat},${place.lon}${intl2 ? " | intl=" + intl2.votes : ""}`, ts: Date.now() };
+          saveGeo(out);
+          return out;
         }
       }
-      if (ip) {
-        let city = ip.city || "";
+      const intl = await intlP.catch(() => null);
+      if (intl) {
+        let city = intl.city || "";
         if (!isZhCity(city)) {
-          const cn = await reverseCity(ip.lat, ip.lon);
+          const cn = await reverseCity(intl.lat, intl.lon);
           if (isZhCity(cn)) city = cn;
         }
         if (!city) city = fallback.city;
-        const out = { city, lat: ip.lat, lon: ip.lon, tz: ip.tz || fallback.tz, src: "ip", source: ip.source, ip: ip.ip || "", votes: ip.votes, ts: Date.now() };
+        const out = { city, lat: intl.lat, lon: intl.lon, tz: intl.tz || fallback.tz, src: "ip", source: intl.source, ip: intl.ip || "", votes: intl.votes, ts: Date.now() };
         saveGeo(out);
         return out;
       }
@@ -2730,7 +3026,7 @@
     if (window.__HaoqiStage) mountStage();
     else {
       const sc = document.createElement("script");
-      sc.src = "js/scene.chunk.js?v=25";
+      sc.src = "js/scene.chunk.js?v=27";
       sc.async = true;
       sc.onload = mountStage;
       sc.onerror = () => {

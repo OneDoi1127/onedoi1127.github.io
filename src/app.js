@@ -480,26 +480,30 @@ function initEmailSuffix() {
 }
 
 /* ------------------- loader: weather & time-of-day scene ------------------- */
-/* 访客所在地的实时天气（v22 换策略：IPv4 锁定 + 多源共识 + 手动选城市兜底）：
-   根因：双栈网络下浏览器默认走 IPv6，各 IP 库对同一条 IPv6 的标注互相打架甚至乱标
-        （实测同一出口：ipwho 对 IPv6 说北京、geojs 说郑州，而所有库对 IPv4 都一致指向呼和浩特），
-        v20 的“并集投票”在只有 3 路返回、各说一个城市时会把单票投成北京。
+/* 访客所在地的实时天气（v27：国内库 IPv6 自动校正 + 国际库 IPv4 锁定多数票 + 手动兜底）：
+   为什么还要再换策略：v22 锁定 IPv4 后，国际 5 库对 IPv4 出口一致给出“呼和浩特”，但这个
+   出口是电信的骨干/城域网出口池（NAT），地理上常被标到省会；而访客走的那条 IPv6 前缀是
+   按城市分配的——国内库（ipip.net / zxinc.org）对同一条 IPv6 给出的是“通辽市”。
+   所以自动校正规则改为：
    1) URL 带 ?geo=纬度,经度[,城市] → 调试覆盖（不写缓存）
    2) 本机手动选过城市（onedoi:city:v1）→ 一直用你选的城市，直到点「恢复自动定位」
    3) 已授权 GPS → 精确坐标
-   4) 先取访客 IPv4（ipv4.icanhazip.com / ipv4.seeip.org / v4.ident.me 谁先给合法 IPv4 用谁），
-      再用这个 IPv4 去问 5 个 IP 库（ipwho.is 中文 / ipinfo.io / ipapi.is / freeipapi.com /
-      get.geojs.io），坐标按 0.9° 聚簇做加权多数票；IPv4 取不到就退回直连各库，并从任一库
-      回包的 ip 字段补齐 IPv4 再锁定重查一遍。
-   5) 都失败 → 按浏览器时区猜城市，再不行用杭州
-   天气取 open-meteo（当前温度/体感/天气码/今日最高最低，past_days=1 用来判断降温），
-   中文城市名优先取库里的中文名，其次 BigDataCloud 逆地理。整体缓存 15 分钟（地理信息 24 小时）。
-   v22：缓存键升到 geo:v3 / wx:v4（丢掉 v20 误判成北京或郑州的旧缓存）；手动城市存 onedoi:city:v1。 */
-const WX_KEY = 'onedoi:wx:v4';
+   4) 同时取访客的 IPv4 与 IPv6（只回对应协议族的回显服务）
+   5) 国内库定位（自动校正）：zxinc（按 IP 查，支持 v6/v4）、ipip.net（按连接协议）、
+      Baidu IP 库（v4，JSONP）。若国内库对 IPv6 给出“城市级”结果 → 直接采用，并用来纠正
+      国际库对 IPv4 的“省会误标”（精确到城市名 → Open-Meteo geocoding 取坐标，中文名查不到
+      时走拼音别名，再不行用 wttr.in 内置地理编码）
+   6) 国内 IPv6 没结果 → 国际 5 库按 IPv4 锁定做 0.9° 聚簇加权多数票（保持 v22 行为）
+   7) 国际失败 → 国内 IPv4 城市级结果
+   8) 都失败 → 按浏览器时区猜城市，再不行用杭州
+   天气取 open-meteo（当前温度/体感/天气码/今日最高最低，past_days=1 用来判断降温）。
+   v27：缓存键升到 geo:v4 / wx:v5（丢掉之前误判成北京/郑州/呼和浩特的旧缓存）；新增 geoc:v1 城市坐标缓存。 */
+const WX_KEY = 'onedoi:wx:v5';
 const WX_TTL = 15 * 60 * 1000;
-const GEO_KEY = 'onedoi:geo:v3';
+const GEO_KEY = 'onedoi:geo:v4';
 const GEO_TTL = 24 * 3600 * 1000;
 const CITY_KEY = 'onedoi:city:v1';
+const GEOC_KEY = 'onedoi:geoc:v1';
 const WX_PLACES = [
   { tz: 'Asia/Shanghai', city: '杭州', lat: 30.27, lon: 120.15 },
   { tz: 'Asia/Shanghai', city: '北京', lat: 39.90, lon: 116.40 },
@@ -627,6 +631,221 @@ async function detectIPv4() {
   } catch (e) { return null; }
 }
 
+/* ---------- v27: 国内 IP 库（IPv6 城市级自动校正） + 城市名地理编码 ---------- */
+
+/* 只回 IPv6 的回显服务（对端只监听 IPv6） */
+const IPV6_ECHO = [
+  { name: 'icanhazip6', url: 'https://ipv6.icanhazip.com/', pick: (t) => t.trim() },
+  { name: 'identme6', url: 'https://v6.ident.me/', pick: (t) => t.trim() },
+  { name: 'ipify6', url: 'https://api6.ipify.org/', pick: (t) => t.trim() },
+];
+const isIPv6 = (s) => /^[0-9a-fA-F:]{6,}$/.test(String(s || '').trim()) && String(s).indexOf(':') !== -1;
+
+async function detectIPv6() {
+  const tries = IPV6_ECHO.map((src) =>
+    fetchWithTimeout(src.url, 3500)
+      .then((r) => (r.ok ? r.text() : ''))
+      .then((t) => { const ip = src.pick(t || ''); return isIPv6(ip) ? { ip, source: src.name } : null; })
+      .catch(() => null)
+  );
+  try {
+    return await new Promise((resolve) => {
+      let left = tries.length;
+      tries.forEach((p) => p.then((hit) => {
+        left -= 1;
+        if (hit) resolve(hit);
+        else if (!left) resolve(null);
+      }));
+      setTimeout(() => resolve(null), 3800);
+    });
+  } catch (e) { return null; }
+}
+
+/* 国内库 A：ipip.net 的“我的 IP”接口（同时返回连接所用的 IP 与省市，双栈下浏览器走 IPv6 时给的是 IPv6 的城市） */
+async function lookupIpip() {
+  try {
+    const r = await fetchWithTimeout('https://myip.ipip.net/json', 3800);
+    if (!r.ok) return null;
+    const j = await r.json();
+    const d = j && j.data;
+    if (!d) return null;
+    const loc = Array.isArray(d.location) ? d.location : [];
+    const ip = String(d.ip || '');
+    const isCn = String(loc[0] || '').indexOf('中国') !== -1;
+    return {
+      ip, isV6: ip.indexOf(':') !== -1,
+      country: String(loc[0] || ''), province: String(loc[1] || '').trim(), city: String(loc[2] || '').trim(),
+      foreign: !isCn,
+    };
+  } catch (e) { return null; }
+}
+
+/* 国内库 B：zxinc.org（支持按指定 IPv4/IPv6 查询，CORS 允许跨域）
+   location 形如：'中国–内蒙古–呼和浩特 电信' / '中国\t内蒙古区\t\t通辽市 中国电信\t无线基站网络' / '中国–新疆 移动' / '美国–...' */
+const CN_PROVINCES = /^(北京|天津|上海|重庆|河北|山西|辽宁|吉林|黑龙江|江苏|浙江|安徽|福建|江西|山东|河南|湖北|湖南|广东|海南|四川|贵州|云南|陕西|甘肃|青海|台湾|内蒙古|广西|西藏|宁夏|新疆|香港|澳门)$/;
+const CN_TELECOM_RE = /^(电信|联通|移动|广电|教育网|铁通|鹏博士|长城宽带|阿里云|腾讯云|华为云|百度云|亚马逊|微软|谷歌|谷歌公司|Cloudflare|IDC|机房|无线基站网络|中国电信|中国联通|中国移动)/i;
+function parseZxincLocation(loc) {
+  const s = String(loc || '');
+  if (s.indexOf('中国') !== 0) return null; // 国内库只认中国境内 IP，国外返回 null 走别的路
+  const raw = s.replace(/–/g, '\t').split(/\t+/).map((x) => x.trim()).filter(Boolean);
+  if (raw.length < 2) return null;
+  const names = raw.slice(1).map((x) => (x.split(/\s+/)[0] || '').trim()).filter((x) => /^[\u4e00-\u9fff]+$/.test(x));
+  if (!names.length) return null;
+  const bare = (x) => x.replace(/(特别行政区|自治区|自治州|地区|省|市|区|盟|州)$/g, '') || x;
+  let province = '', city = '';
+  const first = bare(names[0]);
+  if (CN_PROVINCES.test(first)) {
+    province = first;
+    if (names.length >= 2) {
+      const second = names[1];
+      const sb = bare(second);
+      if (CN_TELECOM_RE.test(second) || CN_TELECOM_RE.test(sb)) city = '';
+      else city = (CN_PROVINCES.test(sb) && sb === first) ? first : second; // 直辖市（北京–北京）取市名
+      // 第三段常是公司/机房说明，不当城市名用
+    }
+  } else {
+    city = names[0];
+  }
+  if (!city || CN_TELECOM_RE.test(city)) return null;
+  return { province, city };
+}
+
+async function lookupZxinc(ip) {
+  try {
+    const url = `https://ip.zxinc.org/api.php?type=json&ip=${encodeURIComponent(ip)}`;
+    const r = await fetchWithTimeout(url, 3800);
+    if (!r.ok) return null;
+    const j = await r.json();
+    if (!j || j.code !== 0 || !j.data) return null;
+    const p = parseZxincLocation(j.data.location);
+    return p ? { ...p, ip } : null;
+  } catch (e) { return null; }
+}
+
+/* 国内库 C：Baidu IP 库（无 CORS，用 JSONP 脚本方式；仅支持 IPv4）
+   location 形如：'内蒙古自治区呼和浩特市 电信' / '北京市北京市 电信' / '美国' */
+function parseBaiduLocation(loc) {
+  const raw = String(loc || '').split(/\s+/)[0];
+  if (!raw || !/[\u4e00-\u9fff]/.test(raw)) return null;
+  const m = /^(?:[\u4e00-\u9fff]+?(?:省|自治区|特别行政区))?([\u4e00-\u9fff]{2,12}?(?:市|自治州|地区|盟|州))/ .exec(raw);
+  const token = m ? m[1] : raw;
+  // 去掉重复的直辖市名（"北京市北京市" → 取第一个"北京市"）
+  const first = /^([\u4e00-\u9fff]{2,10}?市)/.exec(token);
+  const city = first ? first[1] : (/^[\u4e00-\u9fff]{2,12}$/.test(token) && /(市|州|盟|区)$/.test(token) ? token : '');
+  if (!city) return null;
+  let province = '';
+  const pm = /^([\u4e00-\u9fff]+?(?:省|自治区))/.exec(raw);
+  if (pm) province = pm[1].replace(/(省|自治区)$/, '');
+  return { province, city };
+}
+
+function jsonpGet(url, cbParam, timeoutMs = 3800) {
+  return new Promise((resolve) => {
+    const cb = '__onedoi_jp_' + Math.random().toString(36).slice(2, 10);
+    let done = false;
+    const fin = (v) => {
+      if (done) return; done = true;
+      try { window[cb] = undefined; } catch (e) { /* ignore */ }
+      try { if (s && s.parentNode) s.parentNode.removeChild(s); } catch (e) { /* ignore */ }
+      resolve(v);
+    };
+    window[cb] = (d) => fin(d);
+    const s = document.createElement('script');
+    s.src = url + (url.indexOf('?') === -1 ? '?' : '&') + cbParam + '=' + cb;
+    s.async = true;
+    s.onerror = () => fin(null);
+    (document.head || document.documentElement).appendChild(s);
+    setTimeout(() => fin(null), timeoutMs);
+  });
+}
+
+async function lookupBaidu(ip) {
+  try {
+    const j = await jsonpGet(`https://opendata.baidu.com/api.php?query=${encodeURIComponent(ip)}&resource_id=6006&format=json&oe=utf8`, 'cb');
+    const item = j && j.data && j.data[0];
+    if (!item) return null;
+    const p = parseBaiduLocation(item.location);
+    return p ? { ...p, ip } : null;
+  } catch (e) { return null; }
+}
+
+/* 城市名 → 经纬度（中文名优先；Open-Meteo 地理编码缺条目的城市走拼音别名，再不行用 wttr.in 内置地理编码）
+   结果缓存 30 天（onedoi:geoc:v1） */
+const CN_CITY_ALIAS = {
+  '通辽': 'Tongliao', '兴安盟': 'Ulanhot', '乌兰浩特': 'Ulanhot', '锡林郭勒盟': 'Xilinhot', '锡林浩特': 'Xilinhot',
+  '阿拉善盟': 'Bayanhot', '阿拉善左旗': 'Bayanhot', '巴彦淖尔': 'Bayan Nur', '巴彦淖尔市': 'Bayan Nur', '巴彦浩特': 'Bayanhot',
+  '乌海': 'Wuhai', '抚顺': 'Fushun', '吉林': 'Jilin', '吉林市': 'Jilin', '厦门': 'Xiamen', '延边': 'Yanji', '延吉': 'Yanji',
+  '哈密': 'Hami', '博尔塔拉': 'Bole', '博乐': 'Bole', '巴音郭楞': 'Korla', '库尔勒': 'Korla', '吐鲁番': 'Turpan',
+  '昌吉': 'Changji', '伊犁': 'Yining', '伊宁': 'Yining', '海南州': 'Gonghe', '海西州': 'Delingha', '大理': 'Dali',
+  '大理州': 'Dali', '呼伦贝尔': 'Hulunbuir', '海拉尔': 'Hailar', '满洲里': 'Manzhouli', '二连浩特': 'Erenhot',
+  '鄂尔多斯': 'Ordos', '乌兰察布': 'Ulanqab', '集宁': 'Ulanqab', '临河': 'Linhe', '东胜': 'Dongsheng',
+};
+const loadGeoc = () => { try { const v = JSON.parse(localStorage.getItem(GEOC_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
+const saveGeoc = (m) => {
+  try {
+    const keys = Object.keys(m);
+    if (keys.length > 60) { keys.slice(0, keys.length - 60).forEach((k) => { delete m[k]; }); }
+    localStorage.setItem(GEOC_KEY, JSON.stringify(m));
+  } catch (e) { /* ignore */ }
+};
+const GEO_BAD_NAME = /机场|Airport|村|电厂|农场|林场|监狱|公司|管理局/i;
+
+async function geocodeCity(rawName, provinceHint) {
+  const name = String(rawName || '').trim();
+  if (!name) return null;
+  const bare = name.replace(/(特别行政区|自治区|自治州|地区|省|市|盟|州)$/g, '') || name;
+  const cache = loadGeoc();
+  const ck = bare + '|' + String(provinceHint || '');
+  if (cache[ck] && cache[ck].ts && Date.now() - cache[ck].ts < 30 * 24 * 3600 * 1000) return cache[ck];
+  const omSearch = async (q) => {
+    try {
+      const r = await fetchWithTimeout(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=zh&format=json`, 4500);
+      if (!r.ok) return [];
+      const j = await r.json();
+      return Array.isArray(j && j.results) ? j.results : [];
+    } catch (e) { return []; }
+  };
+  const pick = (list) => {
+    const cn = list.filter((x) => x && x.country_code === 'CN' && Number.isFinite(Number(x.latitude)) && Number.isFinite(Number(x.longitude)));
+    if (!cn.length) return null;
+    const good = cn.filter((x) => !GEO_BAD_NAME.test(String(x.name || '')));
+    const pool = good.length ? good : cn;
+    if (provinceHint) {
+      const prov = String(provinceHint).replace(/(省|自治区|市)$/, '');
+      const hit = pool.find((x) => String(x.admin1 || '').indexOf(prov) !== -1 || String(x.admin2 || '').indexOf(prov) !== -1);
+      if (hit) return hit;
+      if (String(prov).length >= 2 && pool.every((x) => !String(x.admin1 || '').includes(prov[0]))) return null; // 省份对不上就当没找到
+    }
+    return pool[0];
+  };
+  let r = pick(await omSearch(bare));
+  if (!r) {
+    const al = CN_CITY_ALIAS[bare] || CN_CITY_ALIAS[name];
+    if (al) r = pick(await omSearch(al));
+  }
+  if (!r) {
+    // wttr.in 内置地理编码兜底（CORS *；中文地名可识别）
+    try {
+      const res = await fetchWithTimeout(`https://wttr.in/${encodeURIComponent(bare)}?format=j1`, 6000);
+      if (res.ok) {
+        const j = await res.json();
+        const near = j && j.nearest_area && j.nearest_area[0];
+        const country = String((near && near.country && near.country[0] && near.country[0].value) || '');
+        if (near && Number.isFinite(Number(near.latitude)) && Number.isFinite(Number(near.longitude)) && country.indexOf('China') !== -1) {
+          r = { name: bare, latitude: Number(near.latitude), longitude: Number(near.longitude), timezone: 'Asia/Shanghai' };
+        }
+      }
+    } catch (e) { /* ignore */ }
+  }
+  if (!r) return null;
+  let cname = String(r.name || '');
+  if (!isZhCity(cname) || GEO_BAD_NAME.test(cname)) cname = bare; // 拼音/机场条目，显示仍用国内库给的中文城市名
+  const out = { city: cname, lat: Number(Number(r.latitude).toFixed(3)), lon: Number(Number(r.longitude).toFixed(3)), tz: r.timezone || 'Asia/Shanghai', ts: Date.now() };
+  cache[ck] = out;
+  saveGeoc(cache);
+  return out;
+}
+
 /* 用（可能锁定到的）ip 去问 5 个库，坐标聚簇加权多数票 */
 async function lookupIpGeo(pinnedIp) {
   const settled = await Promise.all(IP_GEO_SOURCES.map((src) =>
@@ -716,28 +935,69 @@ async function resolveGeo() {
       }
     }
   } catch (e) { /* 定位不可用，继续 IP */ }
-  // 2) IPv4 锁定 + 多源共识（无需授权，城市级）
+  // 2) v27：国内库对 IPv6 的城市级定位优先（自动校正国际库对 IPv4 出口池的省会误标）
   try {
-    let ip = null;
-    let v4 = null;
-    try { v4 = await detectIPv4(); } catch (e) { v4 = null; }
-    if (v4 && v4.ip) ip = await lookupIpGeo(v4.ip);
-    // IPv4 没探到（或锁定查询全失败）→ 直连各库，并从回包 ip 补一眼 IPv4 再锁定重查
-    if (!ip) {
-      ip = await lookupIpGeo('');
-      if (ip && ip.ip && (!v4 || v4.ip !== ip.ip)) {
-        const retry = await lookupIpGeo(ip.ip).catch(() => null);
-        if (retry) ip = retry;
+    // 所有探测同时起跑：ipip 不依赖回显；国际 5 库先发出但不阻塞（只有国内库全无结果时才等它）
+    const ipipP = lookupIpip().catch(() => null);
+    const [v4, v6] = await Promise.all([
+      detectIPv4().catch(() => null),
+      detectIPv6().catch(() => null),
+    ]);
+    const ipv4 = v4 && v4.ip ? v4.ip : '';
+    const ipv6 = v6 && v6.ip ? v6.ip : '';
+    // 国际 5 库（锁定 IPv4）的多数票兜底：现在发出，不等
+    const intlP = (async () => {
+      if (ipv4) { const r = await lookupIpGeo(ipv4).catch(() => null); if (r) return r; }
+      const r0 = await lookupIpGeo('').catch(() => null);
+      if (r0 && r0.ip && (!v4 || v4.ip !== r0.ip)) { const retry = await lookupIpGeo(r0.ip).catch(() => null); if (retry) return retry; }
+      return r0;
+    })();
+    intlP.catch(() => {});
+    // 国内库：ipip.net（按连接协议，浏览器走 v6 时给 v6 城市）、zxinc（按 ipv6/ipv4 查）、Baidu（按 ipv4）
+    const [ipip, zx6, zx4, baidu] = await Promise.all([
+      ipipP,
+      ipv6 ? lookupZxinc(ipv6).catch(() => null) : Promise.resolve(null),
+      ipv4 ? lookupZxinc(ipv4).catch(() => null) : Promise.resolve(null),
+      ipv4 ? lookupBaidu(ipv4).catch(() => null) : Promise.resolve(null),
+    ]);
+    // 候选国内城市（v6 优先：按城市分配的前缀更准）
+    const cnCandidates = [];
+    if (zx6 && zx6.city) cnCandidates.push({ city: zx6.city, province: zx6.province, source: 'zxinc6', ip: ipv6 });
+    if (ipip && ipip.isV6 && ipip.city) cnCandidates.push({ city: ipip.city, province: ipip.province, source: 'ipip6', ip: ipip.ip });
+    if (baidu && baidu.city) cnCandidates.push({ city: baidu.city, province: baidu.province, source: 'baidu', ip: ipv4 });
+    if (zx4 && zx4.city) cnCandidates.push({ city: zx4.city, province: zx4.province, source: 'zxinc4', ip: ipv4 });
+    if (ipip && !ipip.isV6 && ipip.city) cnCandidates.push({ city: ipip.city, province: ipip.province, source: 'ipip4', ip: ipip.ip });
+    // 国内候选按“IPv6 城市级 > IPv4 城市级”排序；同一城市多票也稳定
+    const cnVote = {};
+    cnCandidates.forEach((c) => {
+      const k = c.city.replace(/(市|地区|盟|州)$/g, '');
+      if (!cnVote[k]) cnVote[k] = { city: c.city, province: c.province || '', votes: 0, sources: [], score: 0 };
+      cnVote[k].votes += 1;
+      cnVote[k].sources.push(c.source);
+      cnVote[k].score += /6$/.test(c.source) ? 3 : 1; // IPv6 城市级权重高
+      if (!cnVote[k].province && c.province) cnVote[k].province = c.province;
+    });
+    const cnRanked = Object.values(cnVote).sort((a, b) => b.score - a.score || b.votes - a.votes);
+    // —— 决策：国内库（尤其 IPv6）能给出城市级坐标时，立即采用（不等国际库） ——
+    for (const cand of cnRanked) {
+      const place = await geocodeCity(cand.city, cand.province);
+      if (place) {
+        const intl = await Promise.race([intlP, new Promise((res) => setTimeout(() => res(null), 50))]).catch(() => null);
+        const out = { city: place.city || cand.city, lat: place.lat, lon: place.lon, tz: place.tz || fallback.tz, src: 'ip', source: cand.sources[0], cn: cand.city, intl: intl ? intl.city : '', ip: ipv4 || '', votes: `cn(${cand.sources.join('+')})=${cand.city}@${place.lat},${place.lon}${intl ? ' | intl=' + intl.votes : ''}`, ts: Date.now() };
+        saveGeo(out);
+        return out;
       }
     }
-    if (ip) {
-      let city = ip.city || '';
+    // 国内库没有可用城市 → 国际 IPv4 多数票兜底（与 v22 相同）
+    const intl = await intlP.catch(() => null);
+    if (intl) {
+      let city = intl.city || '';
       if (!isZhCity(city)) {
-        const cn = await reverseCity(ip.lat, ip.lon);
+        const cn = await reverseCity(intl.lat, intl.lon);
         if (isZhCity(cn)) city = cn;
       }
       if (!city) city = fallback.city;
-      const out = { city, lat: ip.lat, lon: ip.lon, tz: ip.tz || fallback.tz, src: 'ip', source: ip.source, ip: ip.ip || '', votes: ip.votes, ts: Date.now() };
+      const out = { city, lat: intl.lat, lon: intl.lon, tz: intl.tz || fallback.tz, src: 'ip', source: intl.source, ip: intl.ip || '', votes: intl.votes, ts: Date.now() };
       saveGeo(out);
       return out;
     }
@@ -1683,7 +1943,7 @@ function boot() {
   if (window.__HaoqiStage) mountStage();
   else {
     const sc = document.createElement('script');
-    sc.src = 'js/scene.chunk.js?v=25';
+    sc.src = 'js/scene.chunk.js?v=27';
     sc.async = true;
     sc.onload = mountStage;
     sc.onerror = () => { document.body.classList.add('no-webgl'); };
