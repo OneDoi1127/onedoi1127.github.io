@@ -1472,7 +1472,7 @@ function boot() {
   if (window.__HaoqiStage) mountStage();
   else {
     const sc = document.createElement('script');
-    sc.src = 'js/scene.chunk.js?v=20';
+    sc.src = 'js/scene.chunk.js?v=21';
     sc.async = true;
     sc.onload = mountStage;
     sc.onerror = () => { document.body.classList.add('no-webgl'); };
