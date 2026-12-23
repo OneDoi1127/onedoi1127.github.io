@@ -3064,3 +3064,7 @@ html[data-mode="night"] .music-edit { box-shadow: inset 0 1px 0 rgba(255, 255, 2
 /* v20: 写动态右侧预览卡也保留原始比例，不裁切 */
 .preview-media { background: #14100c; }
 .preview-media img { object-fit: contain !important; }
+
+/* v20 修正 3：旧有的 .reader-del 是按钮样式，给配乐按钮同款手感 */
+.book-page-right .reader-music-add { color: #2a2218; border-color: rgba(40, 30, 14, 0.28); }
+@media (max-width: 720px) { .reader-music-add { padding: 7px 10px; font-size: 11px; } }
