@@ -7,7 +7,7 @@
   <meta name="description" content="OneDoi的日长 SOLARLOG：一个把日常过成天气的个人气象站。记录生活、照片、心情与那些容易被忘记的小事。" />
   <meta name="theme-color" content="#F2EDE3" />
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/style.css?v=19" />
+  <link rel="stylesheet" href="css/style.css?v=20" />
 </head>
 <body class="booting">
 
@@ -533,7 +533,7 @@
           </div>
 
           <div class="field field-music" id="musicField">
-            <label for="postMusic"><span data-copy="composeMusicLabel">此刻在听</span> <span>（可选 · 给这一则配一首歌）</span></label>
+            <label for="postMusic"><span data-copy="composeMusicLabel">此刻在听</span> <span>（可选 · 给这一则配一首歌，上传后自动生成直链 / 直接贴外链）</span></label>
             <div class="music-edit">
               <div class="music-edit-cover" id="musicCoverBox" aria-hidden="true">
                 <span class="me-disc"></span>
@@ -542,19 +542,23 @@
               <div class="music-edit-fields">
                 <input type="text" id="postMusic" maxlength="60" placeholder="歌名 · 歌手" data-copy-placeholder="composeMusicPlaceholder" />
                 <div class="music-edit-row">
-                  <label class="music-file-btn" for="musicFileInput">载入音频文件 <span>↑</span></label>
-                  <input type="file" id="musicFileInput" accept="audio/*" hidden />
+                  <label class="music-file-btn" for="musicFileInput">载入音频并生成直链 <span>↑</span></label>
+                  <input type="file" id="musicFileInput" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.flac" hidden />
                   <span class="music-file-name" id="musicFileName">还没有选音频</span>
                   <button type="button" class="music-clear" id="musicClear" hidden>移除 ×</button>
                 </div>
-                <input type="text" id="postMusicUrl" class="music-url-input" placeholder="或者粘贴一个音频直链 https://…（mp3 / m4a / ogg）" />
-                <p class="music-hint" data-copy="composeMusicHint">可以上传一段音频，或者粘贴一个音频直链；访客读到这一则时就能听到</p>
+                <input type="text" id="postMusicUrl" class="music-url-input" placeholder="或者粘贴外链播放地址 https://…（mp3 / m4a / ogg）" />
+                <p class="music-hint" id="musicUrlHint" hidden></p>
+                <div class="music-url-row">
+                  <button type="button" class="music-clear" id="musicCopyUrl" hidden>复制直链</button>
+                </div>
+                <p class="music-hint" data-copy="composeMusicHint">可以上传一段音频，自动解析为公开直链；或者直接贴一个音频外链，访客读到这一则时就能听到</p>
               </div>
             </div>
             <div class="music-preview" id="musicPreview" hidden>
               <span class="mp-disc" aria-hidden="true"><i></i></span>
               <div class="mp-body"><span class="mp-title" id="musicPreviewTitle">歌名 · 歌手</span><span class="mp-sub">发布后，访客在阅读页里会看到一个黑胶播放器</span></div>
-              <audio id="musicPreviewAudio" preload="metadata"></audio>
+              <audio id="musicPreviewAudio" preload="metadata" controls></audio>
             </div>
           </div>
         </div>
@@ -1053,6 +1057,52 @@
     </div>
   </div>
 
+  <!-- ============================== v20 · 发布后追加 / 更换配乐 ============================== -->
+  <div class="modal" id="postMusicModal" aria-hidden="true">
+    <div class="modal-backdrop" data-close="postMusicModal"></div>
+    <div class="sheet url-sheet" role="dialog" aria-modal="true" aria-labelledby="postMusicModalTitle">
+      <header class="sheet-head">
+        <div>
+          <p class="mono-label">NOW PLAYING · 此刻在听</p>
+          <h2 id="postMusicModalTitle">给这一则配一首歌</h2>
+        </div>
+        <button class="icon-btn sheet-close" type="button" data-close="postMusicModal" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <form class="file-form" id="postMusicForm" autocomplete="off">
+        <input type="hidden" id="pmPostId" />
+        <div class="field">
+          <label for="pmTitle">歌名 · 歌手 <span>· 可选，比如：夜行 - 陈粒</span></label>
+          <input id="pmTitle" type="text" maxlength="60" placeholder="夜行 - 歌手" />
+        </div>
+        <div class="field">
+          <label>方式一：上传音频 <span>· 自动解析成公开直链（mp3 / m4a / aac / ogg / wav）</span></label>
+          <div class="music-edit-row">
+            <label class="music-file-btn" for="pmAudioFile">选择音频文件 <span>↑</span></label>
+            <input type="file" id="pmAudioFile" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.flac" hidden />
+            <span class="music-file-name" id="pmFileName">还没有选音频</span>
+          </div>
+        </div>
+        <div class="field">
+          <label for="pmAudioUrl">方式二：贴外部音频直链 <span>· 以最后一次输入为准</span></label>
+          <input id="pmAudioUrl" type="url" placeholder="https://.../song.mp3" />
+        </div>
+        <p class="music-url-hint" id="pmStatus" hidden></p>
+        <div class="music-preview" id="pmPreview" hidden>
+          <span class="mp-disc" aria-hidden="true"><i></i></span>
+          <div class="mp-body"><span class="mp-title" id="pmPreviewTitle">此刻在听</span><span class="mp-sub">发布后访客在阅读页里会看到一个黑胶播放器</span></div>
+          <audio id="pmAudioPreview" preload="metadata" controls></audio>
+        </div>
+        <div class="compose-actions">
+          <button class="btn btn-ghost" type="button" id="pmRemoveBtn">移除配乐</button>
+          <button class="btn btn-ghost" type="button" data-close="postMusicModal">取消</button>
+          <button class="btn btn-primary" type="submit" id="pmSaveBtn">保存配乐</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="cursor" id="cursor" aria-hidden="true"><span class="cursor-label" id="cursorLabel"></span></div>
 
@@ -1077,7 +1127,7 @@
     }, true);
   })();
   </script>
-  <script src="js/app.js?v=19"></script>
+  <script src="js/app.js?v=20"></script>
 <script>
 /* v18: 注册 Service Worker（日长独立入口；嵌套在主站 /journal/ 时由主站 sw.js 统一接管） */
 (function () {
@@ -1085,7 +1135,7 @@
   if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
   if (location.pathname.indexOf('/journal/') !== -1) return;
   window.addEventListener("load", function () {
-    navigator.serviceWorker.register("sw.js?v=19").catch(function () {});
+    navigator.serviceWorker.register("sw.js?v=20").catch(function () {});
   });
 })();
 </script>
