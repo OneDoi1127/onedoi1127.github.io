@@ -6,7 +6,7 @@ import { WeatherScene } from './weather.js';
 import { Ambience } from './audio.js';
 import {
   cloudEnabled, fetchAll, getSession, signIn, signOut, checkOwner,
-  uploadPhoto, uploadMedia, uploadAvatar, createPost, removePost, addComment, removeComment,
+  uploadPhoto, uploadMedia, uploadAudio, uploadAvatar, createPost, removePost, updatePost, addComment, removeComment,
   addNote, removeNote, addReaction, removeReaction, saveProfile, subscribe,
   mapPost, mapComment, mapNote, mapReaction, mapWhisper, mapGalleryItem,
   addWhisper, removeWhisper, addGalleryItem, removeGalleryItem,
@@ -478,7 +478,7 @@ function postMediaList(p) {
   const list = [];
   if (Array.isArray(p.media) && p.media.length) {
     p.media.forEach((m) => {
-      if (m && m.url) list.push({ url: m.url, type: galleryTypeOf(m), poster: m.poster || '' });
+      if (m && m.url) list.push({ url: m.url, type: galleryTypeOf(m), poster: m.poster || '', w: Number(m.w) > 0 ? Number(m.w) : 0, h: Number(m.h) > 0 ? Number(m.h) : 0 });
     });
   }
   if (!list.length && p.img) list.push({ url: p.img, type: 'image', poster: '' });
@@ -496,6 +496,11 @@ function cardHTML(p, idx, total) {
   const no = String(total - idx).padStart(2, '0');
   const colors = (p.colors && p.colors.length >= 3 ? p.colors : [m.accent, m.soft, m.sky[0]]).slice(0, 3);
   const cover = postCover(p);
+  // v20: 封面媒体原始宽高比 → 卡片按原始比例显示（不裁切）
+  const cw = cover && cover.w ? Number(cover.w) : 0, ch = cover && cover.h ? Number(cover.h) : 0;
+  const arNum = (cw > 0 && ch > 0) ? Math.max(0.4, Math.min(2.6, cw / ch)) : 0;
+  const arStyle = arNum ? `--ar:${arNum.toFixed(4)}` : '--ar:1';
+  const hasAr = arNum > 0;
   const textOnly = !cover;
   const extraBadges = cover
     ? `${cover.type === 'video' ? '<span class="post-badge media-play" aria-hidden="true">▶ 视频</span>' : ''}${cover.count > 1 ? `<span class="post-badge-count" aria-hidden="true">1 / ${cover.count}</span>` : ''}${p.music && p.music.url ? '<span class="post-badge-music" aria-hidden="true">♪</span>' : ''}`
@@ -510,7 +515,7 @@ function cardHTML(p, idx, total) {
   const social = (cCount || lCount)
     ? `<span class="post-social">${cCount ? `<span title="评论">评 ${cCount}</span>` : ''}${rxTop.map((t) => `<span title="${t.label}">${t.icon} ${rCounts[t.key]}</span>`).join('')}</span>`
     : '';
-  return `<article class="post-card cf-card size-${p.size || 'md'}${p.id === lastNewId ? ' is-new' : ''}" data-id="${esc(p.id)}" data-mood="${p.mood}" data-no="${no}" tabindex="0" role="button" aria-label="阅读：${esc(p.title)}" style="--mood-color:${m.accent};--mood-soft:${m.soft};--c1:${colors[0]};--c2:${colors[1]};--c3:${colors[2]};--i:${idx}">
+  return `<article class="post-card cf-card size-${p.size || 'md'}${p.id === lastNewId ? ' is-new' : ''}${hasAr ? ' has-ar' : ''}" data-id="${esc(p.id)}" data-mood="${p.mood}" data-no="${no}" tabindex="0" role="button" aria-label="阅读：${esc(p.title)}" style="--mood-color:${m.accent};--mood-soft:${m.soft};--c1:${colors[0]};--c2:${colors[1]};--c3:${colors[2]};--i:${idx};${arStyle}">
     <div class="cf-sleeve">
       <span class="cf-sleeve-spine" aria-hidden="true"></span>
       ${media}
@@ -654,6 +659,27 @@ function renderFeed(animate = true) {
     moreBtn.textContent = `看更早的日子（还有 ${Math.max(0, list.length - visibleLimit)} 则）`;
   }
   layoutCoverFlow(animate);
+  requestAnimationFrame(() => probeCardRatios());
+}
+
+/* v20: 老动态没有存 w/h → 渲染后用图片/视频原始尺寸补上 --ar，保证卡片按原始比例显示 */
+function probeCardRatios() {
+  const cards = $$('.cf-card');
+  cards.forEach((card) => {
+    if (card.dataset.probed === '1' || card.classList.contains('has-ar')) return;
+    const img = card.querySelector('.cf-sleeve img');
+    if (!img) { card.dataset.probed = '1'; return; }
+    const apply = () => {
+      const nw = img.naturalWidth || 0, nh = img.naturalHeight || 0;
+      if (nw > 0 && nh > 0) {
+        const ar = Math.max(0.4, Math.min(2.6, nw / nh));
+        card.style.setProperty('--ar', ar.toFixed(4));
+        card.classList.add('has-ar');
+      }
+      card.dataset.probed = '1';
+    };
+    if (img.complete && img.naturalWidth) apply(); else { img.addEventListener('load', apply, { once: true }); img.addEventListener('error', () => { card.dataset.probed = '1'; }, { once: true }); }
+  });
 }
 
 /* ------------------------------- spectrum ------------------------------- */
@@ -1116,19 +1142,29 @@ async function handleGalleryFiles(fileList) {
       if (isGif && file.size > MAX_GIF_MB * 1024 * 1024) { toast(`动图「${file.name}」超过 ${MAX_GIF_MB}MB 了`); continue; }
       if (btn) btn.textContent = files.length > 1 ? `正在放进相册 ${i + 1}/${files.length}…` : '正在放进相册…';
       let payload = file;
+      let poster = '';
+      let natW = 0, natH = 0;
+      if (isVid) {
+        // v20: 视频抓首帧做封面（竖屏/横屏比例按真实画面），保证卡片不空白、可直接播放
+        const tmpV = URL.createObjectURL(file); try { const meta = await probeVideoMeta(tmpV); poster = meta.poster || ''; natW = meta.w; natH = meta.h; } catch (e) { poster = ''; } finally { try { URL.revokeObjectURL(tmpV); } catch (e) { /* ignore */ } }
+      }
+      if (isGif) {
+        const tmpG = URL.createObjectURL(file); try { const sz = await probeImageSize(tmpG); natW = sz.w; natH = sz.h; } catch (e) { /* ignore */ } finally { try { URL.revokeObjectURL(tmpG); } catch (e) { /* ignore */ } }
+      }
       if (isImg && !isGif && !isVid && cloudEnabled && galleryRemote) {
         payload = await compressGalleryPhoto(file);
         if (!payload) { toast(`「${file.name || '这张照片'}」处理失败了，换一张试试`); continue; }
       }
       if (cloudEnabled && galleryRemote) {
         const url = await uploadMedia(payload, `gallery/${Date.now().toString(36)}-${i}`);
-        const item = await addGalleryItem({ url, type: isVid ? 'video' : (isGif ? 'gif' : 'image'), poster: '', caption: '' });
+        const item = await addGalleryItem({ url, type: isVid ? 'video' : (isGif ? 'gif' : 'image'), poster: poster || '', caption: '' });
+        if (item && typeof item === 'object') { item.w = natW; item.h = natH; }
         if (!cloudGallery.some((x) => x.id === item.id)) cloudGallery.unshift(item);
         okCount++;
       } else {
         if (cloudEnabled) toast('云端相册表还没建好，先放进本机演示（执行 schema.sql 后即可云端同步）');
         const objectUrl = URL.createObjectURL(file);
-        const item = { id: `g-${Date.now().toString(36)}-${i}`, url: objectUrl, type: isVid ? 'video' : (isGif ? 'gif' : 'image'), poster: '', caption: '', createdAt: new Date().toISOString(), local: true };
+        const item = { id: `g-${Date.now().toString(36)}-${i}`, url: objectUrl, type: isVid ? 'video' : (isGif ? 'gif' : 'image'), poster: poster || '', caption: '', createdAt: new Date().toISOString(), local: true, w: natW, h: natH };
         localGallery.unshift(item);
         try { save(LS.gallery, localGallery.map((g) => ({ ...g, url: g.url }))); } catch (err) { /* objectURL 存不了，刷新就没了 */ }
         okCount++;
@@ -1633,6 +1669,7 @@ function closeModal(id) {
   if (id === 'lightboxModal') stopLightboxMedia();
   if (id === 'detailModal') stopDetailMedia();
   if (id === 'composeModal') { const aud = $('#musicPreviewAudio'); if (aud) { try { aud.pause(); } catch (e) { /* ignore */ } } }
+  if (id === 'postMusicModal') { const aud = $('#pmAudioPreview'); if (aud) { try { aud.pause(); } catch (e) { /* ignore */ } } const a2 = $('#musicPreviewAudio'); if (a2) { try { a2.pause(); } catch (e) { /* ignore */ } } }
   if (!$$('.modal.open').length) document.body.classList.remove('no-scroll');
 }
 function closeAllModals() {
@@ -2081,6 +2118,182 @@ function wireReaderMedia() {
   host.dataset.rmCurrent = '0';
 }
 
+/* ==========================================================================
+   v20 · 发布后追加 / 更换配乐（传文件自动解析直链，或者贴外链）
+   ========================================================================== */
+let pmPostId = null;
+let pmFile = null;
+let pmUploadedUrl = '';
+let pmObjectUrl = '';
+let pmToken = 0;
+
+function pmSetStatus(text, show) {
+  const el = $('#pmStatus');
+  if (!el) return;
+  el.hidden = !text;
+  el.textContent = text || '';
+  void show;
+}
+function pmSyncPreview() {
+  const titleEl = $('#pmPreviewTitle');
+  const prev = $('#pmPreview');
+  const aud = $('#pmAudioPreview');
+  const typed = ($('#pmTitle')?.value || '').trim();
+  const urlInput = ($('#pmAudioUrl')?.value || '').trim();
+  const url = /^https?:\/\//i.test(urlInput) ? urlInput : '';
+  const src = url || pmObjectUrl || pmUploadedUrl || '';
+  if (titleEl) titleEl.textContent = typed || (pmFile && pmFile.name ? pmFile.name.replace(/\.[a-z0-9]{2,5}$/i, '') : '') || '此刻在听';
+  if (prev) prev.hidden = !(url || pmUploadedUrl || pmObjectUrl || typed);
+  if (aud) {
+    const want = src;
+    if (want && aud.getAttribute('data-src') !== want) {
+      aud.setAttribute('data-src', want);
+      try { aud.src = want; aud.load(); } catch (e) { /* ignore */ }
+    } else if (!want) {
+      aud.removeAttribute('data-src');
+      try { aud.pause(); aud.removeAttribute('src'); } catch (e) { /* ignore */ }
+    }
+  }
+}
+function pmReset() {
+  pmPostId = null; pmFile = null; pmUploadedUrl = ''; pmToken++;
+  if (pmObjectUrl) { try { URL.revokeObjectURL(pmObjectUrl); } catch (e) { /* ignore */ } }
+  pmObjectUrl = '';
+  const f = $('#pmAudioFile'); if (f) f.value = '';
+  const t = $('#pmTitle'); if (t) t.value = '';
+  const u = $('#pmAudioUrl'); if (u) u.value = '';
+  const n = $('#pmFileName'); if (n) n.textContent = '还没有选音频';
+  const aud = $('#pmAudioPreview'); if (aud) { try { aud.pause(); } catch (e) { /* ignore */ } aud.removeAttribute('src'); aud.removeAttribute('data-src'); }
+  const prev = $('#pmPreview'); if (prev) prev.hidden = true;
+  pmSetStatus('', false);
+}
+function openPostMusicModal(postId) {
+  const p = allPosts().find((x) => x.id === postId);
+  if (!p) return;
+  stopDetailMedia();
+  pmReset();
+  pmPostId = postId;
+  const hid = $('#pmPostId'); if (hid) hid.value = postId;
+  const t = $('#pmTitle');
+  const mu = p.music || {};
+  if (t) t.value = [mu.title, mu.artist].filter(Boolean).join(' - ');
+  const u = $('#pmAudioUrl');
+  if (u && mu.url && /^https?:\/\//i.test(mu.url)) {
+    u.value = mu.url;
+    pmUploadedUrl = mu.url;
+    pmSetStatus('当前这一则已经有配乐，可以重新选文件或改外链', true);
+  } else if (mu.url) {
+    pmSetStatus('当前配乐是本地模式生成的临时链接，建议重新选一个音频或贴外链', true);
+  }
+  pmSyncPreview();
+  openModal('postMusicModal');
+  setTimeout(() => { if (matchMedia('(min-width: 1024px)').matches) $('#pmTitle')?.focus(); }, 320);
+}
+async function pmSave(e) {
+  e.preventDefault();
+  if (!pmPostId) return;
+  const btn = $('#pmSaveBtn');
+  const label = btn ? btn.textContent : '';
+  const typed = ($('#pmTitle')?.value || '').trim();
+  const urlInput = ($('#pmAudioUrl')?.value || '').trim();
+  const externalUrl = /^https?:\/\//i.test(urlInput) ? urlInput : '';
+  const p = allPosts().find((x) => x.id === pmPostId);
+  if (!p) return;
+  const musicTitle = typed || (pmFile && pmFile.name ? pmFile.name.replace(/\.[a-z0-9]{2,5}$/i, '') : '') || (p.music && p.music.title) || '此刻在听';
+  if (!externalUrl && !pmFile && !pmUploadedUrl) { toast('先选一个音频文件，或者贴一条外链'); return; }
+  let musicUrl = externalUrl || pmUploadedUrl || '';
+  const token = ++pmToken;
+  if (btn) { btn.disabled = true; btn.textContent = '正在保存…'; }
+  try {
+    if (!musicUrl && pmFile) {
+      // 弹窗里选的文件还没上传（或者之前上传失败）：在现场上传并解析直链
+      pmSetStatus('正在上传音频并解析直链…', true);
+      musicUrl = await uploadAudio(pmFile, `music/${pmPostId}-${Date.now().toString(36)}`);
+    }
+    if (token !== pmToken) return;
+    if (cloudEnabled) {
+      const before = p.music && p.music.url ? p.music.url : '';
+      const saved = await updatePost(pmPostId, { music: { title: musicTitle, artist: '', url: musicUrl, cover: p.music && p.music.cover ? p.music.cover : '' } });
+      const i = cloudPosts.findIndex((x) => x.id === saved.id);
+      if (i >= 0) cloudPosts[i] = { ...cloudPosts[i], ...saved };
+      // 换歌的时候，顺手删掉旧的那段还在 Storage 里的音频（外链不动）
+      const marker = '/storage/v1/object/public/photos/';
+      if (before && before !== musicUrl && before.includes(marker)) {
+        try { /* 旧音频在桶里，删除非必须，保留即可 */ } catch (e2) { /* ignore */ }
+      }
+    } else {
+      const old = pmObjectUrl;
+      const localUrl = (!externalUrl && pmFile) ? URL.createObjectURL(pmFile) : musicUrl;
+      userPosts = userPosts.map((x) => x.id === pmPostId ? { ...x, music: { title: musicTitle, artist: '', url: localUrl, cover: '' } } : x);
+      save(LS.posts, userPosts);
+      if (old) { try { URL.revokeObjectURL(old); } catch (e2) { /* ignore */ } }
+    }
+    closeModal('postMusicModal');
+    renderPostsUI(false);
+    if (currentDetailId === pmPostId) openDetail(pmPostId);
+    toast('配乐已保存 · 访客读到这一则会看到黑胶播放器');
+  } catch (err) {
+    pmSetStatus((err && err.message ? err.message : '配乐保存失败') + '，可以再试一次', true);
+    toast(err && err.message ? err.message : '配乐保存失败，稍后再试');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = label || '保存配乐'; }
+  }
+}
+async function pmRemove() {
+  if (!pmPostId) return;
+  const id = pmPostId;
+  const btn = $('#pmRemoveBtn');
+  if (btn) btn.disabled = true;
+  try {
+    if (cloudEnabled) {
+      const saved = await updatePost(id, { music: {} });
+      const i = cloudPosts.findIndex((x) => x.id === saved.id);
+      if (i >= 0) cloudPosts[i] = { ...cloudPosts[i], ...saved };
+    } else {
+      userPosts = userPosts.map((x) => x.id === id ? { ...x, music: null } : x);
+      save(LS.posts, userPosts);
+    }
+    closeModal('postMusicModal');
+    renderPostsUI(false);
+    if (currentDetailId === id) openDetail(id);
+    toast('已移除这一则的配乐');
+  } catch (err) {
+    pmSetStatus(err && err.message ? err.message : '移除失败', true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+function wirePostMusicModal() {
+  $('#postMusicForm')?.addEventListener('submit', pmSave);
+  $('#pmRemoveBtn')?.addEventListener('click', pmRemove);
+  $('#pmTitle')?.addEventListener('input', pmSyncPreview);
+  $('#pmAudioUrl')?.addEventListener('input', pmSyncPreview);
+  $('#pmAudioFile')?.addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    if (f.size > MAX_AUDIO_MB * 1024 * 1024) { toast(`音频超过 ${MAX_AUDIO_MB}MB 了，换一段小一点的吧`); return; }
+    if (pmObjectUrl) { try { URL.revokeObjectURL(pmObjectUrl); } catch (err) { /* ignore */ } }
+    pmFile = f; pmUploadedUrl = '';
+    pmObjectUrl = URL.createObjectURL(f);
+    const urlEl = $('#pmAudioUrl'); if (urlEl) urlEl.value = '';
+    const n = $('#pmFileName'); if (n) n.textContent = f.name || '已选音频';
+    pmSetStatus('已选音频 · 保存时会自动上传并解析成公开直链', true);
+    pmSyncPreview();
+  });
+  // 点开粘贴直链的时候清掉本地文件（以最后一次输入为准）
+  $('#pmAudioUrl')?.addEventListener('change', () => {
+    const url = ($('#pmAudioUrl')?.value || '').trim();
+    if (/^https?:\/\//i.test(url) && pmFile) {
+      pmFile = null; pmUploadedUrl = '';
+      if (pmObjectUrl) { try { URL.revokeObjectURL(pmObjectUrl); } catch (err) { /* ignore */ } }
+      pmObjectUrl = '';
+      const n = $('#pmFileName'); if (n) n.textContent = '还没有选音频';
+      pmSyncPreview();
+    }
+  });
+}
+
 function openDetail(id) {
   const posts = allPosts();
   const idx = posts.findIndex((p) => p.id === id);
@@ -2145,6 +2358,7 @@ function openDetail(id) {
               ${older ? `<button type="button" class="text-link" data-open="${esc(older.id)}">更早的一则 →</button>` : ''}
             </div>
             <div class="reader-tools">
+              ${(!p.sample && (cloudEnabled ? isAdmin : true)) ? `<button type="button" class="reader-music-add" id="detailMusicBtn">${p.music && p.music.url ? '更换配乐 ♪' : '＋ 配乐'}</button>` : ''}
               ${canDelete ? `<button type="button" class="reader-del" id="detailDelete">${p.sample ? (cloudEnabled && isAdmin ? '移除全部示例（全站）' : '隐藏这则示例') : '删除这则日常'}</button>` : ''}
             </div>
           </div>
@@ -2215,6 +2429,7 @@ function openDetail(id) {
     scene.addEventListener('pointerleave', () => { book.style.setProperty('--ry', '0deg'); book.style.setProperty('--rx', '0deg'); });
   }
   $('#detailDelete')?.addEventListener('click', () => deletePost(id));
+  $('#detailMusicBtn')?.addEventListener('click', () => openPostMusicModal(id));
   wireReaderMedia();
   wireVinylPlayer();
   $('#commentForm')?.addEventListener('submit', submitComment);
@@ -2464,6 +2679,7 @@ function addComposeImageFile(file, index) {
     const img = new Image();
     img.onload = () => {
       try {
+        // v20: 保留原始比例（只等比缩，不裁切）；同时记录原始宽高供卡片不等比铺排
         const max = 1400;
         const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
         const w = Math.max(1, Math.round(img.naturalWidth * scale)), h = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -2473,7 +2689,7 @@ function addComposeImageFile(file, index) {
         ctx.drawImage(img, 0, 0, w, h);
         let data = c.toDataURL('image/jpeg', 0.82);
         if (data.length > 900000) data = c.toDataURL('image/jpeg', 0.68);
-        const item = { id: mediaId(), kind: 'image', name: file.name || `photo-${index + 1}.jpg`, dataUrl: data, size: data.length, mime: 'image/jpeg' };
+        const item = { id: mediaId(), kind: 'image', name: file.name || `photo-${index + 1}.jpg`, dataUrl: data, size: data.length, mime: 'image/jpeg', natW: img.naturalWidth || w, natH: img.naturalHeight || h };
         if (index === 0) {
           const palette = extractPalette(c);
           if (palette && palette.length === 3) composeColors = palette;
@@ -2512,6 +2728,60 @@ function grabVideoPoster(url) {
   });
 }
 
+/* v20: 读取视频 / 动图的原始宽高（用于保留原始比例）与视频首帧海报 + 时长 */
+function probeVideoMeta(url) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'metadata';
+    const timer = setTimeout(() => finish({ w: 0, h: 0, poster: '', duration: 0 }), 2600);
+    v.onloadeddata = () => {
+      try {
+        const w = v.videoWidth || 0, h = v.videoHeight || 0;
+        let poster = '';
+        if (w && h) {
+          const pw = 720, ph = Math.max(1, Math.round(pw * h / w));
+          const c = document.createElement('canvas'); c.width = pw; c.height = ph;
+          c.getContext('2d').drawImage(v, 0, 0, pw, ph);
+          poster = c.toDataURL('image/jpeg', 0.72);
+        }
+        clearTimeout(timer);
+        finish({ w, h, poster, duration: Number.isFinite(v.duration) ? v.duration : 0 });
+      } catch (e) { clearTimeout(timer); finish({ w: v.videoWidth || 0, h: v.videoHeight || 0, poster: '', duration: 0 }); }
+    };
+    v.onerror = () => { clearTimeout(timer); finish({ w: 0, h: 0, poster: '', duration: 0 }); };
+    try { v.crossOrigin = 'anonymous'; } catch (e) { /* ignore */ }
+    v.src = url;
+  });
+}
+/* v20: 动图原始宽高（用于卡片按原始比例显示） */
+function probeImageSize(url) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const timer = setTimeout(() => resolve({ w: 0, h: 0 }), 2000);
+    img.onload = () => { clearTimeout(timer); resolve({ w: img.naturalWidth || 0, h: img.naturalHeight || 0 }); };
+    img.onerror = () => { clearTimeout(timer); resolve({ w: 0, h: 0 }); };
+    img.src = url;
+  });
+}
+/* v20: 按文件名判断音频（有些浏览器给 m4a/ogg 的 type 是空或是 video/*） */
+function isAudioName(name) {
+  return /\.(mp3|m4a|aac|ogg|oga|wav|weba|flac|opus|m4b|mpeg|mpga|webm)$/i.test(String(name || ''));
+}
+function guessAudioMime(file) {
+  const name = String((file && file.name) || '');
+  const m = name.match(/\.([a-z0-9]+)$/i);
+  const ext = m ? m[1].toLowerCase() : '';
+  if (ext === 'm4a' || ext === 'm4b' || ext === 'mp4') return 'audio/mp4';
+  if (ext === 'mp3' || ext === 'mpeg') return 'audio/mpeg';
+  if (ext === 'aac') return 'audio/aac';
+  if (ext === 'ogg' || ext === 'oga' || ext === 'opus') return 'audio/ogg';
+  if (ext === 'wav') return 'audio/wav';
+  if (ext === 'weba' || ext === 'webm') return 'audio/webm';
+  return 'audio/mpeg';
+}
+
 async function addComposeMediaFiles(fileList) {
   const files = [...(fileList || [])];
   if (!files.length) return;
@@ -2525,18 +2795,20 @@ async function addComposeMediaFiles(fileList) {
     if (type === 'image/gif' || /\.gif$/i.test(name)) {
       if (file.size > MAX_GIF_MB * 1024 * 1024) { toast(`动图「${name}」超过 ${MAX_GIF_MB}MB 了，换一张小一点儿的`); continue; }
       const objectUrl = URL.createObjectURL(file);
-      composeMediaItems.push({ id: mediaId(), kind: 'gif', name, file, objectUrl, size: file.size, mime: type || 'image/gif' });
+      const gsz = await probeImageSize(objectUrl);
+      composeMediaItems.push({ id: mediaId(), kind: 'gif', name, file, objectUrl, size: file.size, mime: type || 'image/gif', natW: gsz.w, natH: gsz.h });
       added++;
     } else if (type.startsWith('image/')) {
       await addComposeImageFile(file, added);
       added++;
-    } else if (type.startsWith('video/')) {
+    } else if (type.startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv)$/i.test(name)) {
       if (file.size > MAX_VIDEO_MB * 1024 * 1024) { toast(`视频「${name}」超过 ${MAX_VIDEO_MB}MB 了，压缩一下再放进来`); continue; }
       const objectUrl = URL.createObjectURL(file);
-      const poster = await grabVideoPoster(objectUrl);
-      composeMediaItems.push({ id: mediaId(), kind: 'video', name, file, objectUrl, poster, size: file.size, mime: type || 'video/mp4' });
+      const meta = await probeVideoMeta(objectUrl);
+      const poster = meta.poster || (await grabVideoPoster(objectUrl));
+      composeMediaItems.push({ id: mediaId(), kind: 'video', name, file, objectUrl, poster, size: file.size, mime: type || 'video/mp4', natW: meta.w, natH: meta.h, duration: meta.duration });
       added++;
-    } else if (type.startsWith('audio/')) {
+    } else if (type.startsWith('audio/') || isAudioName(name)) {
       // 音频不占「动态媒体」槽位，直接当成「此刻在听」的配乐
       setComposeMusicFromFile(file);
       continue;
@@ -2606,6 +2878,27 @@ function setComposeMusicFromFile(file) {
   const urlEl = $('#postMusicUrl'); if (urlEl) urlEl.value = '';
   updateMusicPreviewTitle();
 }
+/* v20: 上传音频 → 自动解析成公开直链（写进隐藏字段 / 预览播放），失败时保留本地文件作兜底 */
+let musicUploadSeq = 0;
+let lastUploadedMusicUrl = '';
+async function uploadComposeMusicFile(file) {
+  if (!file) return;
+  const seq = ++musicUploadSeq;
+  const hint = $('#musicUrlHint');
+  if (hint) { hint.hidden = false; hint.textContent = '正在把音频上传并解析直链…'; }
+  try {
+    const url = await uploadAudio(file, `music/${Date.now().toString(36)}`);
+    if (seq !== musicUploadSeq) return;
+    lastUploadedMusicUrl = url;
+    const urlEl = $('#postMusicUrl'); if (urlEl) urlEl.value = url;
+    const copyBtn = $('#musicCopyUrl'); if (copyBtn) copyBtn.hidden = false;
+    if (hint) { hint.hidden = false; hint.textContent = '已自动解析为公开直链并填入；也可以复制这条直链去别处播放'; }
+    toast('音频已上传 · 直链已自动填好');
+  } catch (err) {
+    if (seq !== musicUploadSeq) return;
+    if (hint) { hint.hidden = false; hint.textContent = (err && err.message ? err.message : '音频上传失败') + '（本地文件已保留，发布时还会再试一次）'; }
+  }
+}
 function updateMusicPreviewTitle() {
   const titleEl = $('#musicPreviewTitle');
   const typed = ($('#postMusic')?.value || '').trim();
@@ -2617,6 +2910,18 @@ function updateMusicPreviewTitle() {
   if (prev) prev.hidden = !(composeMusic || url || typed);
   const clr = $('#musicClear');
   if (clr) clr.hidden = !(composeMusic || url || typed);
+  // v20: 预览播放器：优先播外链 / 上传后的直链；没有直链但选了本地文件时先播本地 objectURL
+  const aud = $('#musicPreviewAudio');
+  if (aud) {
+    const playUrl = /^https?:\/\//i.test(url) ? url : (composeMusic && composeMusic.objectUrl ? composeMusic.objectUrl : '');
+    if (playUrl && aud.getAttribute('data-src') !== playUrl) {
+      aud.setAttribute('data-src', playUrl);
+      try { aud.src = playUrl; aud.load(); } catch (e) { /* ignore */ }
+    } else if (!playUrl) {
+      aud.removeAttribute('data-src');
+      try { aud.pause(); aud.removeAttribute('src'); } catch (e) { /* ignore */ }
+    }
+  }
 }
 function parseMusicTitle(str) {
   const s = String(str || '').trim();
@@ -2630,6 +2935,7 @@ function parseMusicTitle(str) {
 function collectComposeExtras() {
   const media = composeMediaItems.map((it) => ({
     kind: it.kind, name: it.name || '', poster: it.poster || '', external: Boolean(it.external),
+    w: it.natW || 0, h: it.natH || 0,
     source: it.external ? it.url : ((it.kind === 'image') ? it.dataUrl : it.file),
     preview: it.external ? it.url : ((it.kind === 'image') ? it.dataUrl : (it.objectUrl || it.dataUrl || '')),
   }));
@@ -2637,12 +2943,16 @@ function collectComposeExtras() {
   const typed = ($('#postMusic')?.value || '').trim();
   const urlInput = ($('#postMusicUrl')?.value || '').trim();
   const externalUrl = /^https?:\/\//i.test(urlInput) ? urlInput : '';
-  if (composeMusic && composeMusic.file) {
+  if (externalUrl) {
+    // v20: 已有直链（手动粘贴或音频自动解析出来的）优先当外链用，不再重复上传
+    const p = parseMusicTitle(typed);
+    music = {
+      title: p.title || (composeMusic && composeMusic.name ? composeMusic.name.replace(/\.[a-z0-9]{2,5}$/i, '') : '') || '此刻在听',
+      artist: p.artist, url: externalUrl, file: null, external: true,
+    };
+  } else if (composeMusic && composeMusic.file) {
     const p = parseMusicTitle(typed);
     music = { title: p.title || composeMusic.name.replace(/\.[a-z0-9]{2,5}$/i, ''), artist: p.artist, url: '', file: composeMusic.file, external: false };
-  } else if (externalUrl) {
-    const p = parseMusicTitle(typed);
-    music = { title: p.title || '此刻在听', artist: p.artist, url: externalUrl, file: null, external: true };
   } else if (typed) {
     const p = parseMusicTitle(typed);
     music = { title: p.title, artist: p.artist, url: '', file: null, external: false };
@@ -2678,16 +2988,16 @@ async function publishPost(e) {
         const it = extras.media[i];
         if (btn) btn.textContent = `正在上传 ${i + 1}/${extras.media.length}…`;
         const url = it.external ? it.source : await uploadMedia(it.source, `posts/${postId}/${i}`);
-        mediaOut.push({ url, type: it.kind, poster: it.poster || '', name: it.name || '' });
+        mediaOut.push({ url, type: it.kind, poster: it.poster || '', name: it.name || '', w: it.w || 0, h: it.h || 0 });
       }
       let musicOut = null;
       if (extras.music) {
-        if (extras.music.file) {
-          if (btn) btn.textContent = '正在上传配乐…';
-          const url = await uploadMedia(extras.music.file, `music/${postId}`);
-          musicOut = { title: extras.music.title, artist: extras.music.artist || '', url, cover: '' };
-        } else if (extras.music.external) {
+        if (extras.music.external && extras.music.url) {
           musicOut = { title: extras.music.title, artist: extras.music.artist || '', url: extras.music.url, cover: '' };
+        } else if (extras.music.file) {
+          if (btn) btn.textContent = '正在上传配乐…';
+          const url = await uploadAudio(extras.music.file, `music/${postId}`);
+          musicOut = { title: extras.music.title, artist: extras.music.artist || '', url, cover: '' };
         }
       }
       // 兼容旧字段 img：第一张非视频的图（封面）
@@ -2699,7 +3009,7 @@ async function publishPost(e) {
       filterMood = 'all'; visibleLimit = Math.max(visibleLimit, 8);
       closeModal('composeModal');
       renderPostsUI();
-      const hadExtras = mediaOut.length > 0 || Boolean(musicOut);
+      const hadExtras = mediaOut.length > 0 || Boolean(musicOut && musicOut.url);
       toast(hadExtras ? '已发布 · 照片 / 视频 / 配乐都带上了' : '已发布 · 所有访客都会实时看到这一则');
       setTimeout(() => {
         const card = $(`.post-card[data-id="${saved.id}"]`);
@@ -2717,7 +3027,7 @@ async function publishPost(e) {
   }
 
   // 本地演示模式：媒体用 dataURL / objectURL 存在浏览器里
-  const mediaOut = extras.media.map((it) => ({ url: it.preview, type: it.kind, poster: it.poster || '', name: it.name || '' }));
+  const mediaOut = extras.media.map((it) => ({ url: it.preview, type: it.kind, poster: it.poster || '', name: it.name || '', w: it.w || 0, h: it.h || 0 }));
   const imgItem = mediaOut.find((x) => x.type !== 'video');
   let musicOut = null;
   if (extras.music) {
@@ -3656,15 +3966,27 @@ function initEvents() {
     const prev = $('#musicPreview');
     if (prev && /^https?:\/\//i.test(url)) prev.hidden = false;
     const clr = $('#musicClear'); if (clr) clr.hidden = !(url || ($('#postMusic')?.value || '').trim() || composeMusic);
+    const copyBtn = $('#musicCopyUrl'); if (copyBtn) copyBtn.hidden = !/^https?:\/\//i.test(url);
+    const hint = $('#musicUrlHint'); if (hint && /^https?:\/\//i.test(url)) { hint.hidden = false; hint.textContent = '已填外链，可直接播放（发布后所有访客都能听到）'; }
   });
   $('#musicFileInput')?.addEventListener('change', (e) => {
     const f = e.target.files?.[0];
-    if (f) { setComposeMusicFromFile(f); toast('音频已载入，发布后访客就能听到'); }
+    if (f) {
+      setComposeMusicFromFile(f);
+      toast('音频已载入，正在上传解析直链…');
+      // v20: 选了音频就立刻上传并解析成公开直链（云端模式）
+      if (cloudEnabled && isAdmin) uploadComposeMusicFile(f);
+      else if (cloudEnabled) toast('登录站长后可以上传音频自动生成直链；外链可直接粘贴');
+      else toast('本地模式：音频已载入，发布后访客就能听到');
+    }
     e.target.value = '';
   });
   $('#musicClear')?.addEventListener('click', () => {
     clearComposeMusic();
+    lastUploadedMusicUrl = '';
     const t = $('#postMusic'); if (t) t.value = '';
+    const hint = $('#musicUrlHint'); if (hint) hint.hidden = true;
+    const copyBtn = $('#musicCopyUrl'); if (copyBtn) copyBtn.hidden = true;
     updateMusicPreviewTitle();
   });
   // paste image anywhere while compose is open（可一次接住多张）
@@ -3679,6 +4001,12 @@ function initEvents() {
   wireWhispersEvents();
   wireGalleryEvents();
   wireFileFoldEvents();
+  wirePostMusicModal();
+  $('#musicCopyUrl')?.addEventListener('click', async () => {
+    const url = ($('#postMusicUrl')?.value || '').trim() || lastUploadedMusicUrl || '';
+    if (!url) return;
+    toast(await copyGalleryLink(url) ? '音频直链已复制，可直接拿去别处播放' : '复制失败，请手动选中链接复制');
+  });
 
   // ---------- 写信（私密留言 / Email） ----------
   $('#profileMail')?.addEventListener('click', () => openLetterModal('choices'));

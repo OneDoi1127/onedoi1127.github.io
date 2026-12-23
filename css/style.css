@@ -3012,3 +3012,59 @@ html[data-mode="night"] .music-edit { box-shadow: inset 0 1px 0 rgba(255, 255, 2
   font-style: normal;
   font-display: swap;
 }
+
+/* ==========================================================================
+   v20 · 原始比例 + 可播放 + 配乐相关补丁（追加在文件末尾，不改动上面的规则）
+   ========================================================================== */
+/* 1) 卡片 / 阅读页 / 相册：不裁切，保留上传时的原始比例（object-fit: contain） */
+.cf-sleeve .post-media img,
+.post-media img {
+  object-fit: contain !important;
+  background: color-mix(in srgb, var(--c1, #ddd) 55%, #111);
+}
+.rm-stage img, .rm-stage video { object-fit: contain !important; }
+.rm-thumb img, .rm-thumb video { object-fit: cover; }
+.book-page-left .reader-media { background: #0d0b09; }
+.book-page-left .reader-media img { object-fit: contain !important; }
+.gal-inner img, .gal-inner video { object-fit: contain !important; background: #14100c; }
+.fw-film .fw-frame img, .fw-polaroid-img img, .fw-avatar img { object-fit: contain !important; }
+/* 原比例卡片：按真实宽高比撑开封面高度（由 JS 写入 --ar），最高不超过 1.25 倍宽度 */
+.cf-sleeve { aspect-ratio: auto !important; min-height: 0; }
+.cf-sleeve .post-media { aspect-ratio: var(--ar, 1 / 1) !important; height: auto !important; }
+.cf-card .cf-sleeve { aspect-ratio: 1 / 1; }
+.cf-card.has-ar .cf-sleeve { aspect-ratio: auto; }
+.cf-card.has-ar .cf-sleeve .post-media { aspect-ratio: var(--ar, 1 / 1) !important; }
+/* 动图 & 视频：确认可播放（不是只显示首帧） */
+.gal-inner video, .rm-stage video, .lightbox-stage video { cursor: pointer; }
+
+/* 2) 阅读页：配乐按钮 + 弹窗里的小控件 */
+.reader-music-add { font-family: var(--font-cn); font-size: 11.5px; font-weight: 700; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(40, 30, 14, 0.22); color: #2a2218; background: rgba(255, 255, 255, 0.4); transition: all 0.2s ease; }
+.reader-music-add:hover { background: #c0fe04; border-color: #c0fe04; color: #0a0a0a; transform: translateY(-1px); }
+.music-url-row { display: flex; align-items: center; gap: 8px; }
+.music-url-hint { font-family: var(--font-cn); font-size: 11.5px; line-height: 1.6; color: var(--ink-2); margin: 6px 0 0; }
+.music-url-hint.is-bad { color: #b3261e; }
+#musicPreviewAudio, #pmAudioPreview { width: 100%; max-width: 260px; height: 34px; }
+#postMusicModal .music-preview { flex-wrap: wrap; }
+#postMusicModal .music-preview audio { flex-basis: 100%; margin-top: 4px; }
+#postMusicModal .field .music-edit-row label.music-file-btn { display: inline-flex; }
+#pmStatus { color: var(--ink-2); }
+
+/* v20 修正：.cf-sleeve 用 --ar 控制纵横比（.post-media 是绝对定位，不能靠它撑高度） */
+.cf-card.has-ar .cf-sleeve { aspect-ratio: var(--ar, 1 / 1) !important; }
+.cf-card.has-ar .cf-sleeve .post-media { aspect-ratio: auto !important; height: 100% !important; }
+.cf-sleeve .post-media { aspect-ratio: 1 / 1 !important; height: 100% !important; }
+.cf-card.has-ar .cf-sleeve .post-media { aspect-ratio: auto !important; }
+/* 写动态里的缩略图也保留原始比例 */
+.mg-item img { object-fit: contain !important; background: #14100c; }
+.mg-item.is-first img { object-fit: contain !important; }
+
+/* v20 修正 2：没有原始宽高的卡片保持正方形；有 --ar 的按原始比例 */
+.cf-card:not(.has-ar) .cf-sleeve { aspect-ratio: 1 / 1 !important; }
+.cf-card.has-ar .cf-sleeve { aspect-ratio: var(--ar, 1 / 1) !important; }
+/* v20: 写动态右侧预览卡也保留原始比例，不裁切 */
+.preview-media { background: #14100c; }
+.preview-media img { object-fit: contain !important; }
+
+/* v20 修正 3：旧有的 .reader-del 是按钮样式，给配乐按钮同款手感 */
+.book-page-right .reader-music-add { color: #2a2218; border-color: rgba(40, 30, 14, 0.28); }
+@media (max-width: 720px) { .reader-music-add { padding: 7px 10px; font-size: 11px; } }

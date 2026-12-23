@@ -55,6 +55,8 @@ function normMedia(list) {
       type: m.type === 'video' || m.type === 'audio' ? m.type : (m.type === 'gif' ? 'gif' : 'image'),
       poster: m.poster ? String(m.poster) : '',
       name: m.name ? String(m.name) : '',
+      w: Number(m.w) > 0 ? Number(m.w) : 0,
+      h: Number(m.h) > 0 ? Number(m.h) : 0,
     }));
 }
 function normMusic(obj) {
@@ -262,6 +264,74 @@ export async function uploadMedia(input, pathHint) {
 
 export async function uploadPhoto(dataUrl, postId) {
   return uploadMedia(dataUrl, `posts/${postId}`);
+}
+
+/* v20: 上传音频并自动返回公开直链。
+ * 有些浏览器给 .m4a 的 MIME 是 audio/x-m4a / video/mp4（上传会被桶拒绝，报 invalid_mime_type），
+ * 这里统一按扩展名 + 支持列表把 MIME / contentType 映射成云端认可的类型。 */
+const AUDIO_MIME = {
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', oga: 'audio/ogg',
+  wav: 'audio/wav', weba: 'audio/webm', flac: 'audio/flac', opus: 'audio/ogg', m4b: 'audio/mp4',
+  webm: 'audio/webm', mpeg: 'audio/mpeg', mpga: 'audio/mpeg', mp4: 'audio/mp4',
+};
+export async function uploadAudio(fileOrBlob, pathHint) {
+  const sb = getClient();
+  if (!sb) throw new Error('云端未启用，无法上传音频');
+  let blob = fileOrBlob;
+  const name = String((blob && blob.name) || '');
+  const m = name.match(/\.([a-z0-9]+)$/i);
+  let ext = m ? m[1].toLowerCase() : '';
+  if (ext === 'oga') ext = 'ogg';
+  let type = String((blob && blob.type) || '').toLowerCase().split(';')[0].trim();
+  if (type === 'audio/x-m4a' || type === 'audio/x-mp4' || type === 'application/mp4') type = 'audio/mp4';
+  if (type === 'audio/x-wav' || type === 'audio/wave') type = 'audio/wav';
+  // 扩展名优先：浏览器把 m4a 标成 video/mp4 或空类型时，统一用 audio/mp4
+  if (!ext || !AUDIO_MIME[ext]) {
+    for (const [k, v] of Object.entries(AUDIO_MIME)) { if (type === v) { ext = k; break; } }
+  }
+  if (!ext) {
+    if (type.includes('mpeg') || type.includes('mp3')) ext = 'mp3';
+    else if (type.includes('mp4') || type.includes('m4a')) ext = 'm4a';
+    else if (type.includes('aac')) ext = 'aac';
+    else if (type.includes('ogg') || type.includes('opus')) ext = 'ogg';
+    else if (type.includes('wav')) ext = 'wav';
+    else if (type.includes('webm')) ext = 'weba';
+    else ext = 'mp3';
+  }
+  const contentType = AUDIO_MIME[ext] || 'audio/mpeg';
+  // 云端桶只收常见音频（mp3 / m4a / aac / ogg / wav / weba）；flac / opus / m4b 等先明确提示
+  if (ext === 'flac' || ext === 'opus' || ext === 'm4b') {
+    throw new Error('云端暂时不收 ' + ext + ' 格式，请转成 mp3 或 m4a 再上传');
+  }
+  if (blob instanceof Blob && blob.type !== contentType) {
+    try { blob = new Blob([blob], { type: contentType }); } catch (e) { /* 保留原 blob */ }
+  }
+  const path = `${pathHint}.${ext === 'oga' ? 'ogg' : ext}`;
+  const { error } = await sb.storage.from('photos').upload(path, blob, { contentType, upsert: true, cacheControl: '31536000' });
+  if (error) fail(friendlyUploadError(error), error);
+  const { data } = sb.storage.from('photos').getPublicUrl(path);
+  return data.publicUrl;
+}
+
+/* v20: 更新某一则动态（目前用于发布后追加 / 更换配乐） */
+export async function updatePost(id, patch) {
+  const sb = getClient();
+  const row = {};
+  if (patch && typeof patch === 'object') {
+    if (Object.prototype.hasOwnProperty.call(patch, 'music')) row.music = patch.music || {};
+    if (Object.prototype.hasOwnProperty.call(patch, 'media')) row.media = patch.media || [];
+    if (Object.prototype.hasOwnProperty.call(patch, 'img')) row.img = patch.img || '';
+    if (Object.prototype.hasOwnProperty.call(patch, 'title')) row.title = patch.title;
+    if (Object.prototype.hasOwnProperty.call(patch, 'body')) row.body = patch.body;
+  }
+  let { data, error } = await sb.from('posts').update(row).eq('id', id).select(POST_COLS_FULL).single();
+  if (error && missingColumn(error)) {
+    const legacy = {};
+    if ('img' in row) legacy.img = row.img;
+    ({ data, error } = await sb.from('posts').update(legacy).eq('id', id).select(POST_COLS).single());
+  }
+  if (error) fail('更新这一则失败', error);
+  return mapPost(data);
 }
 
 export async function uploadAvatar(dataUrl) {
