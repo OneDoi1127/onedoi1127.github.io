@@ -15,7 +15,7 @@
  *       的 10 分钟 HTTP 缓存（GitHub Pages 的 max-age=600）。
  *  约定：缓存名 onedoi-pages-v<版本>；不触碰任何站点源文件。
  * ========================================================================== */
-const V = '27';
+const V = '28';
 const CACHE = 'onedoi-pages-v' + V;
 const CACHE_PREFIX = 'onedoi-pages-v';
 

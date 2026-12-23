@@ -1511,7 +1511,7 @@ function initJournal() {
       document.documentElement.classList.add('journal-locked');
       window.setTimeout(() => closeBtn && closeBtn.focus({ preventScroll: true }), 80);
     } else {
-      layer.classList.remove('open');
+      layer.classList.remove('open', 'sheet-open');
       layer.setAttribute('aria-hidden', 'true');
       document.body.classList.remove('journal-open');
       document.documentElement.classList.remove('journal-locked');
@@ -1571,6 +1571,8 @@ function initJournal() {
     const d = e && e.data;
     if (d && d.type === 'solarlog:ready' && pendingJump) { sendJump(pendingJump); pendingJump = null; }
     if (d && d.type === 'solarlog:close') setJournal(false);
+    // v28：日长阅读页是全屏的（自带顶栏与合上键）→ 它打开时把外层 journal 顶栏收起来，只留一个关闭入口
+    if (d && d.type === 'solarlog:sheet') layer.classList.toggle('sheet-open', !!d.open);
   });
   window.__journal = { open: () => setJournal(true), close: () => setJournal(false), isOpen: () => open, openAt };
   return { isOpen: () => open, openAt };

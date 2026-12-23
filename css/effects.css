@@ -323,6 +323,11 @@ body.journal-open .cursor-mark { opacity: 0 !important; }
   .jc-text { display: none; }
   .journal-close { gap: 0; padding: 0; width: 30px; justify-content: center; }
 }
+
+/* v28：日长阅读页打开（全屏、自带顶栏）→ 外层 journal 顶栏让位，只留一个关闭入口 */
+.journal-layer.sheet-open { transform: none; visibility: visible; }
+.journal-layer.sheet-open .journal-bar { display: none; }
+.journal-layer.sheet-open .journal-frame-wrap { height: 100%; flex: 1 1 100%; }
 @media (prefers-reduced-motion: reduce) {
   .journal-layer { transition-duration: 0.01s; }
   .journal-dot { animation: none; }
