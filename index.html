@@ -327,6 +327,12 @@
         <!-- Cover Flow 放映厅：iPod 式翻页看日子 -->
         <div class="cf reveal" id="coverflow">
           <!-- v24 装饰层：暗场灯箱 -->
+          <!-- v25 装饰层：银幕投影光 / 漏光 / 胶片颗粒 / 幕布 -->
+          <span class="cf-deco cf-deco-screen" aria-hidden="true"></span>
+          <span class="cf-deco cf-deco-leak" aria-hidden="true"></span>
+          <span class="cf-deco cf-deco-grain" aria-hidden="true"></span>
+          <span class="cf-deco cf-deco-curtain left" aria-hidden="true"></span>
+          <span class="cf-deco cf-deco-curtain right" aria-hidden="true"></span>
           <span class="cf-deco cf-deco-beam" aria-hidden="true"></span>
           <span class="cf-deco cf-deco-grid" aria-hidden="true"></span>
           <span class="cf-deco cf-deco-glow" aria-hidden="true"></span>
@@ -338,10 +344,13 @@
             <span class="cf-label"><i></i>SOLARLOG · 日子放映中</span>
             <span class="cf-count"><b id="cfIndex">01</b><em>/</em><span id="cfTotal">07</span></span>
             <span class="cf-hint">← → 翻页 · 也可以拖动</span>
+            <button type="button" class="cf-auto" id="cfAuto" aria-pressed="false" title="自动放映：像放电影一样一张张放"><i aria-hidden="true"></i><span>自动放映</span></button>
           </div>
           <div class="cf-stage" id="cfStage">
             <div class="cf-track" id="feed"></div>
+            <span class="cf-progress" aria-hidden="true"><i id="cfProgress"></i></span>
           </div>
+          <div class="cf-reel" id="cfReel" role="group" aria-label="胶片时间线"></div>
           <div class="cf-bottom">
             <div class="cf-meta">
               <span class="mono-label" id="cfMeta">NO.07 · 2026.12.20 · 晴</span>

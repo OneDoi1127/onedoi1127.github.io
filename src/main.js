@@ -520,12 +520,16 @@ function cardHTML(p, idx, total) {
   return `<article class="post-card cf-card size-${p.size || 'md'}${p.id === lastNewId ? ' is-new' : ''}${hasAr ? ' has-ar' : ''}" data-id="${esc(p.id)}" data-mood="${p.mood}" data-no="${no}" tabindex="0" role="button" aria-label="阅读：${esc(p.title)}" style="--mood-color:${m.accent};--mood-soft:${m.soft};--c1:${colors[0]};--c2:${colors[1]};--c3:${colors[2]};--i:${idx};${arStyle}">
     <div class="cf-sleeve">
       <span class="cf-sleeve-spine" aria-hidden="true"></span>
+      <span class="cf-perfs top" aria-hidden="true" data-code="${no}A"><b>▸ ${no}A</b><em>SOLARLOG 400</em></span>
+      <span class="cf-perfs bottom" aria-hidden="true"></span>
       ${media}
+      <span class="cf-stamp" aria-hidden="true">${d.y % 100}.${d.md.replace(/\./g, '.')}</span>
       <div class="cf-sleeve-band">
         <span class="post-idx"><b>No.${no}</b></span>
         <span class="mood-tag"><i></i>${m.name}</span>
       </div>
     </div>
+    <span class="cf-floor" aria-hidden="true"></span>
     <div class="cf-plate">
       <span class="cf-plate-date">${d.y}.${d.md} · ${WEEKDAY_CN[(d.wd || 0)] || ''}</span>
       <h3 class="post-title">${esc(p.title)}</h3>
@@ -548,7 +552,7 @@ function cfMetrics() {
 }
 
 /* 把每一张封套摆到它该在的位置：越远越斜、越深、越暗 */
-function layoutCoverFlow(animate = false) {
+function layoutCoverFlow(animate = false, frac = 0) {
   const track = $('#feed');
   if (!track) return;
   const cards = $$('.cf-card', track);
@@ -556,7 +560,7 @@ function layoutCoverFlow(animate = false) {
   const first = cards[0];
   const W = first ? first.offsetWidth : 300;
   cards.forEach((el, i) => {
-    const d = i - cfIndex;
+    const d = i - cfIndex - frac;
     const ad = Math.abs(d);
     const sign = d === 0 ? 0 : (d < 0 ? -1 : 1);
     const depth = Math.min(ad, 8);
@@ -564,12 +568,14 @@ function layoutCoverFlow(animate = false) {
     if (!pm.tilt) {
       // v22/v24 手机+平板：轻封面流。中心书完整居中、略微朝观者倾斜；旁侧的书只探出一角、向里倾且稍微下沉，
       // 有起伏但不叠压，也不像一排硬卡片。
-      const sideTilt = 7 + Math.min(depth - 1, 3) * 2.5;
-      x = sign * (depth === 0 ? 0 : (pm.gap + pm.step * Math.pow(depth - 1, 1.15)) * W);
-      ry = d === 0 ? -1.5 : -sign * sideTilt;
-      z = d === 0 ? 0 : -depth * 22;
-      scale = depth === 0 ? 1 : (depth === 1 ? 0.84 : 0.74);
-      op = depth === 0 ? 1 : (depth === 1 ? 0.96 : 0);
+      // v25：全部改成连续函数（d 可以是小数），手指拖动时每一帧都跟手，松手再吸附到整格
+      const t1 = Math.min(ad, 1);
+      const sideTilt = 7 + Math.min(Math.max(depth - 1, 0), 3) * 2.5;
+      x = sign * (pm.gap * Math.pow(t1, 0.9) + pm.step * Math.pow(Math.max(ad - 1, 0), 1.15)) * W;
+      ry = -1.5 + (-sign * sideTilt + 1.5) * t1;
+      z = -ad * 22;
+      scale = ad <= 1 ? 1 - 0.16 * t1 : Math.max(0.74, 0.84 - (ad - 1) * 0.1);
+      op = ad <= 1 ? 1 - 0.04 * t1 : Math.max(0, 0.96 - (ad - 1) * 1.9);
       pe = depth <= 1 ? '' : 'none';
     } else {
       x = sign * (depth === 0 ? 0 : (pm.gap * depth + pm.step * Math.pow(Math.max(depth - 1, 0), 1.12))) * W;
@@ -587,12 +593,12 @@ function layoutCoverFlow(animate = false) {
     el.style.zIndex = String(80 - depth);
     el.style.opacity = String(op);
     el.style.pointerEvents = pe;
-    el.classList.toggle('is-active', d === 0);
-    el.classList.toggle('is-left', d < 0);
-    el.classList.toggle('is-right', d > 0);
-    el.classList.toggle('is-near', ad === 1 && !pm.tilt);
-    el.setAttribute('aria-current', d === 0 ? 'true' : 'false');
-    el.tabIndex = d === 0 ? 0 : -1;
+    el.classList.toggle('is-active', ad < 0.5);
+    el.classList.toggle('is-left', d < -0.5);
+    el.classList.toggle('is-right', d > 0.5);
+    el.classList.toggle('is-near', Math.abs(ad - 1) < 0.5 && !pm.tilt);
+    el.setAttribute('aria-current', ad < 0.5 ? 'true' : 'false');
+    el.tabIndex = ad < 0.5 ? 0 : -1;
     if (animate) {
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 520, delay: Math.min(ad, 5) * 42, easing: 'cubic-bezier(0.22,1,0.36,1)', fill: 'backwards' });
     }
@@ -623,8 +629,87 @@ function layoutCoverFlow(animate = false) {
   const prevBtn = $('#cfPrev'); const nextBtn = $('#cfNext');
   if (prevBtn) prevBtn.disabled = cfIndex <= 0;
   if (nextBtn) nextBtn.disabled = cfIndex >= total - 1;
+  // v25: 银幕投影光 = 当前这一则的封面（模糊后铺在舞台后面），换一则就换一片光
+  const cfEl = $('#coverflow');
+  if (cfEl) {
+    const cov = p ? postCover(p) : null;
+    const src = cov ? String(cov.poster || cov.url || '') : '';
+    if (src && cfEl.dataset.cfCover !== src) {
+      cfEl.dataset.cfCover = src;
+      cfEl.style.setProperty('--cf-cover', `url("${src.replace(/["'()]/g, '')}")`);
+      const scr = cfEl.querySelector('.cf-deco-screen');
+      if (scr && scr.animate) { try { scr.animate([{ opacity: 0.06 }, { opacity: 0.52 }], { duration: 640, easing: 'ease-out' }); } catch (e) { /* ignore */ } }
+    }
+    if (!src) cfEl.style.removeProperty('--cf-cover');
+  }
+  updateReel();
 }
 function widthAt(depth) { return depth; }
+
+/* v25: 胶片时间线 —— 放映厅下面的一条小胶片，每一格是这一则的缩略图，点哪一格就放哪一则 */
+function renderReel() {
+  const reel = $('#cfReel');
+  if (!reel) return;
+  const sig = cfShown.map((x) => x.id).join(',');
+  if (reel.dataset.sig === sig) { updateReel(); return; }
+  reel.dataset.sig = sig;
+  reel.innerHTML = cfShown.map((x, i) => {
+    const cov = postCover(x);
+    const src = cov ? esc(String(cov.poster || cov.url || '').replace(/["'()]/g, '')) : '';
+    const d = postDateInfo(x.date);
+    return `<button type="button" class="cf-frame${cov ? '' : ' is-blank'}" data-cf-to="${i}" aria-label="第 ${i + 1} 则：${esc(x.title)}" title="${esc(x.title)}"${src ? ` style="--src:url('${src}')"` : ''}><span class="cf-frame-no">${String(i + 1).padStart(2, '0')}</span><span class="cf-frame-date">${d.md}</span></button>`;
+  }).join('');
+  reel.dataset.cur = '';
+  updateReel();
+}
+function updateReel() {
+  const reel = $('#cfReel');
+  if (!reel) return;
+  const frames = $$('.cf-frame', reel);
+  frames.forEach((b, i) => {
+    const ad = Math.abs(i - cfIndex);
+    b.classList.toggle('is-on', i === cfIndex);
+    b.classList.toggle('is-far', ad > 4);
+    b.setAttribute('aria-current', i === cfIndex ? 'true' : 'false');
+  });
+  if (reel.dataset.cur === String(cfIndex)) return;
+  reel.dataset.cur = String(cfIndex);
+  const on = reel.querySelector('.cf-frame.is-on');
+  if (on && reel.scrollTo) {
+    const target = on.offsetLeft - reel.clientWidth / 2 + on.offsetWidth / 2;
+    try { reel.scrollTo({ left: Math.max(0, target), behavior: 'smooth' }); } catch (e) { reel.scrollLeft = Math.max(0, target); }
+  }
+}
+
+/* v25: 自动放映 —— 按节奏一张张放，像真的在放电影；手动操作会重新计拍 */
+let cfAutoTimer = null;
+let cfAutoOn = false;
+const CF_AUTO_MS = 4200;
+function cfAutoRestart() {
+  const bar = $('#cfProgress');
+  if (!bar) return;
+  bar.style.animation = 'none';
+  void bar.offsetWidth;
+  bar.style.animation = '';
+}
+function cfAutoTick() {
+  const cf = $('#coverflow');
+  if (!cf || cf.hidden || !cfShown.length) return;
+  const r = cf.getBoundingClientRect();
+  if (r.bottom < 0 || r.top > window.innerHeight) return; // 不在视线里就不放
+  cfGo(cfIndex + 1 >= cfShown.length ? 0 : cfIndex + 1, { auto: true });
+  cfAutoRestart();
+}
+function cfAutoSet(on) {
+  cfAutoOn = !!on;
+  const btn = $('#cfAuto');
+  if (btn) { btn.setAttribute('aria-pressed', String(cfAutoOn)); btn.classList.toggle('is-on', cfAutoOn); }
+  const cf = $('#coverflow');
+  if (cf) cf.classList.toggle('is-auto', cfAutoOn);
+  clearInterval(cfAutoTimer); cfAutoTimer = null;
+  if (cfAutoOn) { cfAutoRestart(); cfAutoTimer = setInterval(cfAutoTick, CF_AUTO_MS); }
+  else { const bar = $('#cfProgress'); if (bar) bar.style.animation = 'none'; }
+}
 
 function cfGo(index, opts = {}) {
   if (!cfShown.length) return;
@@ -634,6 +719,8 @@ function cfGo(index, opts = {}) {
   cfActiveId = cfShown[cfIndex] ? cfShown[cfIndex].id : null;
   layoutCoverFlow(false);
   if (opts.sound !== false) cfTick();
+  // v25: 自动放映期间手动翻页 → 重新计拍，不跟用户抢
+  if (cfAutoOn && !opts.auto) { clearInterval(cfAutoTimer); cfAutoTimer = setInterval(cfAutoTick, CF_AUTO_MS); cfAutoRestart(); }
 }
 function cfStep(delta) {
   cfGo(cfIndex + delta);
@@ -677,6 +764,7 @@ function renderFeed(animate = true) {
     moreBtn.hidden = list.length <= visibleLimit;
     moreBtn.textContent = `看更早的日子（还有 ${Math.max(0, list.length - visibleLimit)} 则）`;
   }
+  renderReel();
   layoutCoverFlow(animate);
   requestAnimationFrame(() => probeCardRatios());
 }
@@ -3654,6 +3742,8 @@ function initEvents() {
   $('#cfNext')?.addEventListener('click', () => cfStep(1));
   $('#cfOpen')?.addEventListener('click', () => { if (cfActiveId) openDetail(cfActiveId); });
   $('#cfDots')?.addEventListener('click', (e) => { const d = e.target.closest('[data-cf-to]'); if (d) cfGo(Number(d.dataset.cfTo)); });
+  $('#cfReel')?.addEventListener('click', (e) => { const f = e.target.closest('[data-cf-to]'); if (f) cfGo(Number(f.dataset.cfTo)); });
+  $('#cfAuto')?.addEventListener('click', () => cfAutoSet(!cfAutoOn));
 
   // 键盘左右翻页（焦点不在输入框/弹窗里时）
   document.addEventListener('keydown', (e) => {
@@ -3689,38 +3779,61 @@ function initEvents() {
   if (cfStage) {
     cfStage.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      cfDrag = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, moved: false };
+      cfDrag = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, moved: false, lastX: e.clientX, lastT: Date.now(), v: 0, frac: 0 };
       cfDragged = false;
     });
     cfStage.addEventListener('pointermove', (e) => {
       if (!cfDrag || e.pointerId !== cfDrag.id) return;
       const dx = e.clientX - cfDrag.x, dy = e.clientY - cfDrag.y;
-      if (!cfDrag.moved && Math.abs(dx) > 34 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (!cfDrag.moved && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.1) {
         cfDrag.moved = true;
         try { cfStage.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
         cfStage.classList.add('is-dragging');
       }
       if (cfDrag.moved) {
-        // 拖动时让封套跟着轻轻偏一点，松手再回到卡位
-        const track = $('#feed');
-        if (track) track.style.setProperty('--cf-drag', `${clamp(dx * 0.35, -120, 120).toFixed(1)}px`);
+        // v25: 手指 / 鼠标跟手 —— 整条胶片按位移连续滑动，松手再吸附到最近的一格
+        const card = $('#feed .cf-card');
+        const W = card ? card.offsetWidth : 300;
+        const frac = clamp(-dx / (W * 0.62), -1.6, 1.6);
+        cfDrag.frac = frac;
+        const now = Date.now();
+        cfDrag.v = (e.clientX - cfDrag.lastX) / Math.max(1, now - cfDrag.lastT);
+        cfDrag.lastX = e.clientX; cfDrag.lastT = now;
+        layoutCoverFlow(false, frac);
         e.preventDefault();
       }
     });
     const endDrag = (e) => {
       if (!cfDrag || (e && e.pointerId !== cfDrag.id)) return;
-      const dx = e ? e.clientX - cfDrag.x : 0;
       const moved = cfDrag.moved;
+      const frac = cfDrag.frac || 0;
+      const v = cfDrag.v || 0;
       cfDrag = null;
       cfStage.classList.remove('is-dragging');
-      const track = $('#feed'); if (track) track.style.removeProperty('--cf-drag');
       if (!moved) return;
       cfDragged = true;
       setTimeout(() => { cfDragged = false; }, 320);
-      if (Math.abs(dx) > 46) cfStep(dx < 0 ? 1 : -1);
+      let steps = Math.round(frac);
+      if (steps === 0 && Math.abs(v) > 0.35) steps = v < 0 ? 1 : -1; // 轻轻一划也翻一格
+      cfGo(clamp(cfIndex + steps, 0, Math.max(0, cfShown.length - 1)), { force: true });
     };
     cfStage.addEventListener('pointerup', endDrag);
     cfStage.addEventListener('pointercancel', endDrag);
+    // v25: 鼠标悬停时，中间那本书跟着指针轻轻侧一下头（有景深，不死板）
+    cfStage.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || cfDrag) return;
+      const act = $('#feed .cf-card.is-active');
+      if (!act) return;
+      const r = cfStage.getBoundingClientRect();
+      const px = clamp((e.clientX - r.left) / r.width - 0.5, -0.5, 0.5);
+      const py = clamp((e.clientY - r.top) / r.height - 0.5, -0.5, 0.5);
+      act.style.setProperty('--cf-tx', `${(-px * 9).toFixed(2)}deg`);
+      act.style.setProperty('--cf-ty', `${(py * 6).toFixed(2)}deg`);
+    });
+    cfStage.addEventListener('pointerleave', () => {
+      const act = $('#feed .cf-card.is-active');
+      if (act) { act.style.removeProperty('--cf-tx'); act.style.removeProperty('--cf-ty'); }
+    });
   }
   window.addEventListener('resize', () => { clearTimeout(window.__cfResize); window.__cfResize = setTimeout(() => layoutCoverFlow(false), 140); });
   $('#moodFilters')?.addEventListener('click', (e) => {
