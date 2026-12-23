@@ -474,6 +474,65 @@ let cfIndex = 0;
 let cfShown = [];
 let cfActiveId = null;
 
+/* ==========================================================================
+ * v27 · 放映厅的「位置」变成一个连续量（弹簧引擎）
+ * --------------------------------------------------------------------------
+ * v25 之前：每翻一页就把 css transition 交给浏览器。问题在于拖动时每帧也在改
+ * transform，而卡片身上挂着 transition，于是手指已经走了、书还在慢悠悠地追 ——
+ * 这就是「不跟手」的根因。
+ * v27：整条胶片只有一个连续位置 cfPos（= 当前第几则，可以是小数），
+ *   · 拖动时  cfPos = 手指位置，逐帧跟手，没有 transition 参与；
+ *   · 松手后  用弹簧把 cfPos 吸到最近的整格，速度连续（带着手指的初速度），
+ *             带一点纸感的过冲再落定，全程没有跳变；
+ *   · 翻页    给弹簧一个新的目标点，速度同样连续。
+ * 纸感弹簧参数参考 papercraft 的 latched paper spring：轻微过冲后快速静止。
+ * ========================================================================== */
+let cfPos = 0;        // 连续位置（小数）
+let cfVel = 0;        // 每秒移动多少格
+let cfTarget = 0;     // 弹簧目标（整数格）
+let cfSpringRaf = 0;
+let cfSpringLast = 0;
+let cfDragging = false;
+const CF_SPRING = { stiffness: 170, damping: 19, mass: 1 }; // 欠阻尼：约 8~10% 过冲后落定
+
+function cfSpringStop() {
+  if (cfSpringRaf) { cancelAnimationFrame(cfSpringRaf); cfSpringRaf = 0; }
+}
+function cfSpringStart() {
+  if (cfSpringRaf) return;
+  cfSpringLast = 0;
+  cfSpringRaf = requestAnimationFrame(cfSpringTick);
+}
+function cfSpringTick(now) {
+  if (!cfSpringLast) { cfSpringLast = now; cfSpringRaf = requestAnimationFrame(cfSpringTick); return; }
+  // 帧率无关：把一帧拆成几个小步积分，掉帧时也不会发散
+  let dt = Math.min(0.064, (now - cfSpringLast) / 1000);
+  cfSpringLast = now;
+  const steps = Math.max(1, Math.ceil(dt / 0.008));
+  const h = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    const a = (-CF_SPRING.stiffness * (cfPos - cfTarget) - CF_SPRING.damping * cfVel) / CF_SPRING.mass;
+    cfVel += a * h;
+    cfPos += cfVel * h;
+  }
+  // 首尾不越界：到头就贴住，并吃掉速度（像书碰到书架的挡板）
+  const max = Math.max(0, cfShown.length - 1);
+  if (cfPos < 0) { cfPos = 0; if (cfVel < 0) cfVel = 0; }
+  if (cfPos > max) { cfPos = max; if (cfVel > 0) cfVel = 0; }
+  const settled = Math.abs(cfPos - cfTarget) < 0.0015 && Math.abs(cfVel) < 0.02;
+  if (settled) { cfPos = cfTarget; cfVel = 0; }
+  layoutCoverFlow(false, cfPos);
+  if (settled) { cfSpringRaf = 0; cfSpringLast = 0; return; }
+  cfSpringRaf = requestAnimationFrame(cfSpringTick);
+}
+/* 让弹簧去某一格（整数），速度保持连续 */
+function cfSpringTo(index, velocity) {
+  const max = Math.max(0, cfShown.length - 1);
+  cfTarget = clamp(Math.round(index), 0, max);
+  if (typeof velocity === 'number') cfVel = velocity;
+  cfSpringStart();
+}
+
 function postMediaList(p) {
   const list = [];
   if (Array.isArray(p.media) && p.media.length) {
@@ -551,16 +610,21 @@ function cfMetrics() {
   return { mode: 'tilt', tilt: true, gap: 0.56, step: 0.3, visible: 6, z: 70, ry: 58 };
 }
 
-/* 把每一张封套摆到它该在的位置：越远越斜、越深、越暗 */
-function layoutCoverFlow(animate = false, frac = 0) {
+/* 把每一张封套摆到它该在的位置：越远越斜、越深、越暗
+ * v27：pos 是「连续位置」（可以是小数），整条胶片由弹簧驱动，
+ *      所以拖动、吸附、翻页共用同一条连续轨道，中间没有任何跳变。 */
+function layoutCoverFlow(animate = false, pos) {
   const track = $('#feed');
   if (!track) return;
   const cards = $$('.cf-card', track);
   const pm = cfMetrics();
   const first = cards[0];
   const W = first ? first.offsetWidth : 300;
+  const P = typeof pos === 'number' ? pos : cfPos;
+  // v27: 速度 → 让整排书顺着运动方向微微「带」一下（跟手时的惯性手感），静止时归零
+  const lean = clamp(cfVel, -6, 6);
   cards.forEach((el, i) => {
-    const d = i - cfIndex - frac;
+    const d = i - P;
     const ad = Math.abs(d);
     const sign = d === 0 ? 0 : (d < 0 ? -1 : 1);
     const depth = Math.min(ad, 8);
@@ -568,20 +632,20 @@ function layoutCoverFlow(animate = false, frac = 0) {
     if (!pm.tilt) {
       // v22/v24 手机+平板：轻封面流。中心书完整居中、略微朝观者倾斜；旁侧的书只探出一角、向里倾且稍微下沉，
       // 有起伏但不叠压，也不像一排硬卡片。
-      // v25：全部改成连续函数（d 可以是小数），手指拖动时每一帧都跟手，松手再吸附到整格
+      // v27：全部是连续函数（d 可以是小数），由弹簧驱动，松手后自然落定
       const t1 = Math.min(ad, 1);
       const sideTilt = 7 + Math.min(Math.max(depth - 1, 0), 3) * 2.5;
       x = sign * (pm.gap * Math.pow(t1, 0.9) + pm.step * Math.pow(Math.max(ad - 1, 0), 1.15)) * W;
-      ry = -1.5 + (-sign * sideTilt + 1.5) * t1;
+      ry = -1.5 + (-sign * sideTilt + 1.5) * t1 - lean * 0.9;
       z = -ad * 22;
       scale = ad <= 1 ? 1 - 0.16 * t1 : Math.max(0.74, 0.84 - (ad - 1) * 0.1);
       op = ad <= 1 ? 1 - 0.04 * t1 : Math.max(0, 0.96 - (ad - 1) * 1.9);
       pe = depth <= 1 ? '' : 'none';
     } else {
-      // v25: 桌面 3D 叠压也改成连续函数，鼠标拖动时整排书跟手滑动
+      // 桌面 3D 叠压，同样是连续函数
       const t1 = Math.min(ad, 1);
       x = sign * (pm.gap * t1 + pm.step * Math.pow(Math.max(ad - 1, 0), 1.12)) * W;
-      ry = -sign * Math.min(72, pm.ry * t1 + Math.max(ad - 1, 0) * 3.5);
+      ry = -sign * Math.min(72, pm.ry * t1 + Math.max(ad - 1, 0) * 3.5) - lean * 0.8;
       z = -ad * pm.z;
       scale = 1;
       op = ad <= pm.visible ? 1 : Math.max(0, 1 - (ad - pm.visible) * 0.35);
@@ -590,9 +654,9 @@ function layoutCoverFlow(animate = false, frac = 0) {
     // v22 统一书封：所有卡片都是同一尺寸（只做等比缩小），不再因为图片比例而有的高有的矮
     // v24: 手机端也给一点 rotateY 和 translateZ，让两侧书像翻开来的书页，不是硬邦邦的平面卡
     el.style.transform = pm.tilt
-      ? `translate3d(calc(-50% + ${x.toFixed(1)}px), -50%, ${z}px) rotateY(${ry}deg)`
+      ? `translate3d(calc(-50% + ${x.toFixed(1)}px), -50%, ${z}px) rotateY(${ry.toFixed(2)}deg)`
       : `translate3d(calc(-50% + ${x.toFixed(1)}px), -50%, ${z.toFixed(1)}px) rotateY(${ry.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
-    el.style.zIndex = String(80 - depth);
+    el.style.zIndex = String(80 - Math.round(depth * 4));
     el.style.opacity = String(op);
     el.style.pointerEvents = pe;
     el.classList.toggle('is-active', ad < 0.5);
@@ -601,6 +665,14 @@ function layoutCoverFlow(animate = false, frac = 0) {
     el.classList.toggle('is-near', Math.abs(ad - 1) < 0.5 && !pm.tilt);
     el.setAttribute('aria-current', ad < 0.5 ? 'true' : 'false');
     el.tabIndex = ad < 0.5 ? 0 : -1;
+    // v27: 离中心越近越「亮」，越远越沉 —— 亮度跟着连续位置走，翻页时是渐变而不是突变
+    const dim = ad <= 0.5 ? 1 : Math.max(0.56, 1 - (ad - 0.5) * 0.3);
+    el.style.setProperty('--cf-dim', dim.toFixed(3));
+    // v27: 「靠近中心」的程度（0~1 连续）—— 铭牌浮现、书封浮起、倾角都跟着它走，
+    //      所以拖动 / 弹簧滑动时一切都是渐变，没有一帧是突然切换的。
+    el.style.setProperty('--cf-near', Math.max(0, 1 - ad).toFixed(3));
+    // v27: 运动带来的「惯性拖尾」—— 封面图比书封慢半拍才跟上（pixelcore 的 follow-through）
+    el.style.setProperty('--cf-lag', clamp(-cfVel * 5, -18, 18).toFixed(2));
     if (animate) {
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 520, delay: Math.min(ad, 5) * 42, easing: 'cubic-bezier(0.22,1,0.36,1)', fill: 'backwards' });
     }
@@ -612,8 +684,7 @@ function layoutCoverFlow(animate = false, frac = 0) {
   const totEl = $('#cfTotal'); if (totEl) totEl.textContent = String(total).padStart(2, '0');
   if (p) {
     const m = moodOf(p); const d = postDateInfo(p.date);
-    const all = allPosts();
-    const n2 = String(all.length - all.indexOf(p)).padStart(2, '0');
+    const n2 = postArchiveNo(p);
     const meta = $('#cfMeta'); if (meta) meta.textContent = `NO.${n2} · ${d.y}.${d.md} ${d.hm} · ${m.name}`;
     const sub = $('#cfSub'); if (sub) sub.textContent = p.body.replace(/\s+/g, ' ').trim().slice(0, 46);
   }
@@ -638,15 +709,26 @@ function layoutCoverFlow(animate = false, frac = 0) {
     const src = cov ? String(cov.poster || cov.url || '') : '';
     if (src && cfEl.dataset.cfCover !== src) {
       cfEl.dataset.cfCover = src;
-      cfEl.style.setProperty('--cf-cover', `url("${src.replace(/["'()]/g, '')}")`);
-      const scr = cfEl.querySelector('.cf-deco-screen');
+      /* v28: 相对路径写进 CSS 变量会按 style.css 的目录解析（css/assets/... → 404），
+         改为直接写到 .cf-deco-screen 的内联 background-image，按文档路径解析 */
+      const scr0 = cfEl.querySelector('.cf-deco-screen');
+      if (scr0) scr0.style.backgroundImage = `url("${src.replace(/["'()]/g, '')}")`;
+      const scr = scr0;
       if (scr && scr.animate) { try { scr.animate([{ opacity: 0.06 }, { opacity: 0.52 }], { duration: 640, easing: 'ease-out' }); } catch (e) { /* ignore */ } }
     }
-    if (!src) cfEl.style.removeProperty('--cf-cover');
+    if (!src) { const scr1 = cfEl.querySelector('.cf-deco-screen'); if (scr1) scr1.style.backgroundImage = ''; }
   }
   updateReel();
 }
 function widthAt(depth) { return depth; }
+
+/* v27: 全站期号 —— 书封、铭牌、胶片帧统一用同一套「归档期号」（最新一期号最大），
+ * 避免同屏出现两套方向相反的编号（右上角页码仍是「第几则/共几则」，那是位置不是期号）。 */
+function postArchiveNo(p) {
+  const all = allPosts();
+  const i = all.indexOf(p);
+  return i < 0 ? '' : String(all.length - i).padStart(2, '0');
+}
 
 /* v25: 胶片时间线 —— 放映厅下面的一条小胶片，每一格是这一则的缩略图，点哪一格就放哪一则 */
 function renderReel() {
@@ -659,7 +741,9 @@ function renderReel() {
     const cov = postCover(x);
     const src = cov ? esc(String(cov.poster || cov.url || '').replace(/["'()]/g, '')) : '';
     const d = postDateInfo(x.date);
-    return `<button type="button" class="cf-frame${cov ? '' : ' is-blank'}" data-cf-to="${i}" aria-label="第 ${i + 1} 则：${esc(x.title)}" title="${esc(x.title)}"${src ? ` style="--src:url('${src}')"` : ''}><span class="cf-frame-no">${String(i + 1).padStart(2, '0')}</span><span class="cf-frame-date">${d.md}</span></button>`;
+    const no = postArchiveNo(x);
+    /* v28: 缩略图背景改为内联 background-image（CSS 里 var(--src) 里的相对路径会按 style.css 所在目录解析 → 404） */
+    return `<button type="button" class="cf-frame${cov ? '' : ' is-blank'}" data-cf-to="${i}" aria-label="第 ${i + 1} 则：${esc(x.title)}" title="${esc(x.title)}"${src ? ` style="background-image:url('${src}')"` : ''}><span class="cf-frame-no">${no || String(i + 1).padStart(2, '0')}</span><span class="cf-frame-date">${d.md}</span></button>`;
   }).join('');
   reel.dataset.cur = '';
   updateReel();
@@ -669,9 +753,11 @@ function updateReel() {
   if (!reel) return;
   const frames = $$('.cf-frame', reel);
   frames.forEach((b, i) => {
-    const ad = Math.abs(i - cfIndex);
+    // v27: 时间线的「亮起」跟着连续位置走 —— 拖动时高亮是滑过去的，不是一格一格跳
+    const ad = Math.abs(i - cfPos);
     b.classList.toggle('is-on', i === cfIndex);
     b.classList.toggle('is-far', ad > 4);
+    b.style.setProperty('--cf-near', Math.max(0, 1 - ad).toFixed(3));
     b.setAttribute('aria-current', i === cfIndex ? 'true' : 'false');
   });
   if (reel.dataset.cur === String(cfIndex)) return;
@@ -713,14 +799,18 @@ function cfAutoSet(on) {
   else { const bar = $('#cfProgress'); if (bar) bar.style.animation = 'none'; }
 }
 
+/* v27: 翻页 = 给弹簧一个新目标。cfIndex 立刻更新（决定页码、铭牌、时间线高亮），
+ * 画面由弹簧带着连续滑过去，不再依赖 css transition，所以连点、拖动、惯性都不会打架。 */
 function cfGo(index, opts = {}) {
   if (!cfShown.length) return;
   const next = clamp(index, 0, cfShown.length - 1);
   if (next === cfIndex && !opts.force) return;
+  const dir = next - cfIndex;
   cfIndex = next;
   cfActiveId = cfShown[cfIndex] ? cfShown[cfIndex].id : null;
+  cfSpringTo(next, opts.velocity);
   layoutCoverFlow(false);
-  if (opts.sound !== false) cfTick();
+  if (opts.sound !== false && dir !== 0) cfTick();
   // v25: 自动放映期间手动翻页 → 重新计拍，不跟用户抢
   if (cfAutoOn && !opts.auto) { clearInterval(cfAutoTimer); cfAutoTimer = setInterval(cfAutoTick, CF_AUTO_MS); cfAutoRestart(); }
 }
@@ -758,6 +848,9 @@ function renderFeed(animate = true) {
   cfIndex = keepId ? shown.findIndex((p) => p.id === keepId) : clamp(cfIndex, 0, Math.max(0, shown.length - 1));
   if (!keepId && animate) cfIndex = 0;
   cfActiveId = shown[cfIndex] ? shown[cfIndex].id : null;
+  // v27: 重新渲染后，弹簧位置对齐到当前这一则（列表变了就不再有旧的中间态）
+  cfSpringStop();
+  cfPos = cfIndex; cfTarget = cfIndex; cfVel = 0;
   feed.innerHTML = shown.map((p) => cardHTML(p, all.indexOf(p), all.length)).join('');
   if (cf) cf.hidden = shown.length === 0;
   if (empty) empty.hidden = list.length !== 0;
@@ -1758,6 +1851,13 @@ function resetCursorSpotlight() {
   if (label) label.textContent = '';
   cursorState.show = false;
 }
+/* v28：嵌在主站 iframe 里时，告诉外层「阅读页已打开 / 已合上」，
+   外层据此隐藏 journal 顶栏 —— 避免出现两层关闭键叠在一起 */
+function notifyParentSheet(open) {
+  try {
+    if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'solarlog:sheet', open: !!open }, '*');
+  } catch (e) { /* ignore */ }
+}
 function openModal(id) {
   const modal = document.getElementById(id);
   if (!modal) return;
@@ -1765,6 +1865,7 @@ function openModal(id) {
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
   document.body.classList.add('no-scroll');
+  if (id === 'detailModal') notifyParentSheet(true);
 }
 function closeModal(id) {
   const modal = document.getElementById(id);
@@ -1776,7 +1877,7 @@ function closeModal(id) {
     letterView = 'choices';
   }
   if (id === 'lightboxModal') stopLightboxMedia();
-  if (id === 'detailModal') stopDetailMedia();
+  if (id === 'detailModal') { stopDetailMedia(); notifyParentSheet(false); }
   if (id === 'composeModal') { const aud = $('#musicPreviewAudio'); if (aud) { try { aud.pause(); } catch (e) { /* ignore */ } } }
   if (id === 'postMusicModal') { const aud = $('#pmAudioPreview'); if (aud) { try { aud.pause(); } catch (e) { /* ignore */ } } const a2 = $('#musicPreviewAudio'); if (a2) { try { a2.pause(); } catch (e) { /* ignore */ } } }
   if (!$$('.modal.open').length) document.body.classList.remove('no-scroll');
@@ -1787,6 +1888,7 @@ function closeAllModals() {
   const aud = $('#musicPreviewAudio'); if (aud) { try { aud.pause(); } catch (e) { /* ignore */ } }
   $$('.modal.open').forEach((m) => { m.classList.remove('open'); m.setAttribute('aria-hidden', 'true'); });
   document.body.classList.remove('no-scroll');
+  notifyParentSheet(false);
 }
 
 /* ------------------------------- detail reader ------------------------------- */
@@ -2066,33 +2168,9 @@ async function onDeleteComment(id) {
   toast('评论已删除');
 }
 
-/* ------------------------------- 阅读页：多媒体 + 唱片播放器 ------------------------------- */
-function readerMediaHTML(p, m, colors) {
-  const list = postMediaList(p);
-  if (!list.length) {
-    return `<div class="reader-media text-only" style="--sky-1:${m.sky[0]};--sky-2:${m.sky[1]};--sky-3:${m.sky[2]}"><span>${m.name}</span></div>`;
-  }
-  const first = list[0];
-  const stageItem = (it, active) => {
-    if (it.type === 'video') {
-      return `<video class="rm-video" src="${esc(it.url)}"${it.poster ? ` poster="${esc(it.poster)}"` : ''} controls playsinline preload="metadata" ${active ? 'autoplay' : ''}></video>`;
-    }
-    return `<img src="${esc(it.url)}" alt="${esc(p.title)}" style="background:${colors[0]}" />`;
-  };
-  const main = `<div class="rm-stage" data-rm-stage>${stageItem(first, false)}</div>`;
-  if (list.length === 1) {
-    return `<div class="reader-media multi${first.type === 'video' ? ' is-video' : ''}" data-rm-count="${list.length}">${main}</div>`;
-  }
-  const thumbs = list.map((it, i) => `<button type="button" class="rm-thumb${i === 0 ? ' is-on' : ''}${it.type === 'video' ? ' is-video' : ''}" data-rm-to="${i}" aria-label="第 ${i + 1} 个画面${it.type === 'video' ? '（视频）' : ''}" aria-pressed="${i === 0}">
-      ${it.type === 'video'
-        ? `<video src="${esc(it.url)}"${it.poster ? ` poster="${esc(it.poster)}"` : ''} muted playsinline preload="metadata"></video><span class="rm-thumb-play" aria-hidden="true">▶</span>`
-        : `<img src="${esc(it.url)}" alt="" loading="lazy" />`}
-    </button>`).join('');
-  return `<div class="reader-media multi" data-rm-count="${list.length}">
-    ${main}
-    <div class="rm-thumbs" role="group" aria-label="切换画面">${thumbs}</div>
-  </div>`;
-}
+/* ------------------------------- 阅读页：多媒体 + 唱片播放器 -------------------------------
+ * v28：媒体渲染改由 openDetail 里的 renderReaderMedia() 负责（rd-* 命名），
+ *      这里保留一个空的占位说明，避免旧引用。 */
 function musicPlayerHTML(p, m, colors) {
   const mu = p.music;
   if (!mu || !mu.url) return '';
@@ -2201,32 +2279,6 @@ function wireVinylPlayer() {
     const t = $('#vpTitle'); if (t) t.textContent = '这首歌暂时加载不了';
   });
 }
-function wireReaderMedia() {
-  const host = $('#detailContent .reader-media.multi');
-  if (!host) return;
-  const stage = host.querySelector('[data-rm-stage]');
-  const list = postMediaList(allPosts().find((x) => x.id === currentDetailId) || {});
-  const show = (i) => {
-    const it = list[i];
-    if (!it || !stage) return;
-    $$('#detailContent video').forEach((v) => { try { v.pause(); } catch (e) { /* ignore */ } });
-    if (it.type === 'video') {
-      stage.innerHTML = `<video class="rm-video" src="${esc(it.url)}"${it.poster ? ` poster="${esc(it.poster)}"` : ''} controls playsinline preload="metadata" autoplay></video>`;
-    } else {
-      stage.innerHTML = `<img src="${esc(it.url)}" alt="" />`;
-    }
-    host.querySelectorAll('.rm-thumb').forEach((b, j) => {
-      b.classList.toggle('is-on', j === i);
-      b.setAttribute('aria-pressed', String(j === i));
-    });
-    host.dataset.rmCurrent = String(i);
-  };
-  host.querySelectorAll('.rm-thumb').forEach((b, j) => {
-    b.addEventListener('click', (e) => { e.stopPropagation(); show(j); });
-  });
-  host.dataset.rmCurrent = '0';
-}
-
 /* ==========================================================================
    v20 · 发布后追加 / 更换配乐（传文件自动解析直链，或者贴外链）
    ========================================================================== */
@@ -2403,6 +2455,164 @@ function wirePostMusicModal() {
   });
 }
 
+/* ==========================================================================
+ * v28 · 阅读页（#detailModal）—— 纸上杂志 / 手机纸卡 / 多图与视频
+ * --------------------------------------------------------------------------
+ * 结构与 class 全部 rd-* 前缀，样式见 style.css 末尾 v28 段。
+ * 数据：postMediaList(p) → [{url,type,poster,w,h}]
+ * 状态：rd-plate 上挂 is-tall / is-bright / is-multi / is-textonly
+ * ========================================================================== */
+
+/* 把主题里的颜色变体压进一个 palette 对象，供阅读页内联使用 */
+function readerPalette(m, colors) {
+  return {
+    accent: m.accent, soft: m.soft,
+    c1: colors[0], c2: colors[1], c3: colors[2],
+    sky1: m.sky[0], sky2: m.sky[1], sky3: m.sky[2],
+  };
+}
+
+/* 画布测平均亮度：判「亮图」（>178 走纸色柔化，避免微信截图那种荧光块刺眼）。
+   跨域图 getImageData 会抛异常 → 回退到上传时预算的 lum / 默认 120。 */
+function readerLumOf(it, done) {
+  if (it.type !== 'image') { done(120); return; }
+  if (Number.isFinite(it.lum)) { done(it.lum); return; }
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  let settled = false;
+  const finish = (v) => { if (settled) return; settled = true; done(v); };
+  const timer = setTimeout(() => finish(it.w ? 120 : 120), 2500);
+  img.onload = () => {
+    clearTimeout(timer);
+    try {
+      const c = document.createElement('canvas'); c.width = 24; c.height = 24;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0, 24, 24);
+      const dat = g.getImageData(0, 0, 24, 24).data;
+      let sum = 0;
+      for (let i = 0; i < dat.length; i += 4) sum += dat[i] * 0.2126 + dat[i + 1] * 0.7152 + dat[i + 2] * 0.0722;
+      finish(sum / (dat.length / 4));
+    } catch (e) { finish(120); }
+  };
+  img.onerror = () => { clearTimeout(timer); finish(120); };
+  img.src = it.url;
+}
+
+/* 媒体区：单图 / 多图 / 单视频 / 图+视频混合 / 纯文字 */
+function renderReaderMedia(host, post, state) {
+  const list = postMediaList(post);
+  const plate = host.querySelector('#rdPlate');
+  const box = host.querySelector('#rdMedia');
+  const cap = host.querySelector('#rdCap');
+  if (!plate || !box) return;
+  box.innerHTML = '';
+  plate.classList.remove('is-tall', 'is-bright', 'is-textonly', 'is-multi');
+  host.querySelectorAll('.rd-textonly').forEach((n) => n.remove());
+
+  if (!list.length) {
+    plate.classList.add('is-textonly');
+    box.hidden = true;
+    if (cap) cap.hidden = true;
+    const d = document.createElement('div');
+    d.className = 'rd-textonly';
+    const sub1 = document.createElement('span'); sub1.className = 'sub'; sub1.textContent = `NO.${state.no} · TODAY`;
+    const big = document.createElement('div'); big.className = 'big'; big.textContent = state.m.name;
+    const line = document.createElement('div'); line.className = 'line';
+    const sub2 = document.createElement('span'); sub2.className = 'sub'; sub2.textContent = `${state.date.y}.${state.date.md} · ${WEEKDAY_CN[state.date.wd] || ''}`;
+    d.append(sub1, big, line, sub2);
+    plate.insertBefore(d, plate.firstChild);
+    return;
+  }
+  box.hidden = false;
+  if (cap) cap.hidden = false;
+
+  const cur = Math.max(0, Math.min(list.length - 1, state.cur || 0));
+  state.cur = cur;
+  const it = list[cur];
+
+  if (list.length > 1) plate.classList.add('is-multi');
+  if (list.length === 1 && it.type === 'image') {
+    if ((it.w || 1) / (it.h || 1) < 0.92) plate.classList.add('is-tall');
+    const useLum = Number.isFinite(it.lum) ? it.lum : null;
+    if (useLum != null && useLum > 178) plate.classList.add('is-bright');
+    else if (useLum == null) readerLumOf(it, (avg) => { if (avg > 178) plate.classList.add('is-bright'); });
+  }
+
+  const shot = document.createElement('div');
+  shot.className = 'rd-shot';
+  const stage = document.createElement('div');
+  stage.className = 'rd-stage';
+  stage.setAttribute('data-rm-stage', '');
+  if (it.type === 'video') {
+    stage.innerHTML = `<video class="rm-video" src="${esc(it.url)}"${it.poster ? ` poster="${esc(it.poster)}"` : ''} controls playsinline preload="metadata"></video>`;
+  } else {
+    stage.innerHTML = `<img src="${esc(it.url)}" alt="${esc(post.title)}">`;
+  }
+  shot.appendChild(stage);
+
+  if (list.length > 1) {
+    const c = document.createElement('span');
+    c.className = 'rd-counter';
+    c.textContent = `${cur + 1} / ${list.length}`;
+    shot.appendChild(c);
+  }
+  if (it.type === 'video') {
+    const b = document.createElement('span');
+    b.className = 'rd-kindbadge';
+    b.textContent = '▶ 视频';
+    shot.appendChild(b);
+  }
+  box.appendChild(shot);
+
+  if (list.length > 1) {
+    const thumbs = document.createElement('div');
+    thumbs.className = 'rd-thumbs';
+    thumbs.setAttribute('role', 'group');
+    thumbs.setAttribute('aria-label', '切换画面');
+    list.forEach((m, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'rd-thumb' + (i === cur ? ' is-on' : '') + (m.type === 'video' ? ' is-video' : '');
+      b.setAttribute('data-rm-to', String(i));
+      b.setAttribute('aria-label', `第 ${i + 1} 个画面${m.type === 'video' ? '（视频）' : ''}`);
+      b.setAttribute('aria-pressed', String(i === cur));
+      if (m.type === 'video') {
+        b.innerHTML = `<img src="${esc(m.poster || m.url)}" alt=""><span class="rd-play" aria-hidden="true">▶</span>`;
+      } else {
+        b.innerHTML = `<img src="${esc(m.url)}" alt="" loading="lazy">`;
+      }
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (i === cur) return;
+        /* 切走前先暂停正在播放的视频，避免后台出声 */
+        box.querySelectorAll('video').forEach((v) => { try { v.pause(); } catch (err) { /* ignore */ } });
+        state.cur = i;
+        renderReaderMedia(host, post, state);
+      });
+      thumbs.appendChild(b);
+    });
+    box.appendChild(thumbs);
+  }
+  box.dataset.rmCount = String(list.length);
+  box.dataset.rmCurrent = String(cur);
+}
+
+/* 翻到相邻的一页：纸页轻轻一沉再换内容 */
+let flipTimer = 0;
+function flipTo(id) {
+  const wrap = $('.rd-wrap');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const modal = $('#detailModal');
+  const go = () => {
+    if (modal) modal.classList.remove('is-flipping');
+    openDetail(id);
+  };
+  if (!wrap || reduce) { go(); return; }
+  clearTimeout(flipTimer);
+  if (modal) modal.classList.add('is-flipping');
+  flipTimer = setTimeout(go, 200);
+}
+
 function openDetail(id) {
   const posts = allPosts();
   const idx = posts.findIndex((p) => p.id === id);
@@ -2426,143 +2636,151 @@ function openDetail(id) {
   const rel = relatedPost(p);
   const cCount = commentsFor(id).length;
   const canDelete = !cloudEnabled || isAdmin;
-  const media = readerMediaHTML(p, m, colors);
+  const pal = readerPalette(m, colors);
   const musicPlayer = musicPlayerHTML(p, m, colors);
-  /* Paper 风格阅读页：一本摊开的精装小书 —— 左页是封面/照片，右页是手记；
-     书页有厚度、书脊有凹槽、整体随光标轻轻倾斜（3D）。 */
-  const html = `<div class="book-scene" id="bookScene">
-    <div class="book" id="book" style="--mood-color:${m.accent};--mood-soft:${m.soft};--c1:${colors[0]};--c2:${colors[1]};--c3:${colors[2]};--sky-1:${m.sky[0]};--sky-2:${m.sky[1]};--sky-3:${m.sky[2]}">
-      <div class="book-cover-edge" aria-hidden="true"></div>
-      <section class="book-page book-page-left" aria-label="封面">
-        <div class="book-left-inner">
-          ${media}
-          ${musicPlayer}
-          <div class="book-cover-foot">
-            <span class="book-cover-no">No.${no}</span>
-            <span class="book-cover-mood"><i></i>${m.name} · ${m.en}</span>
+  const list = postMediaList(p);
+  const singleTall = list.length === 1 && list[0].type === 'image' && ((list[0].w || 1) / (list[0].h || 1) < 0.92);
+  const singleBright = list.length === 1 && list[0].type === 'image' && singleTall === false && Number.isFinite(list[0].lum) && list[0].lum > 178;
+
+  const html = `<div class="rd" id="bookScene" style="--c1:${pal.c1};--c2:${pal.c2};--c3:${pal.c3};--mood-c:${pal.accent};--mood-color:${pal.accent};--mood-soft:${pal.soft};--sky-1:${pal.sky1};--sky-2:${pal.sky2};--sky-3:${pal.sky3}">
+  <div class="rd-beam" aria-hidden="true"></div>
+  <div class="rd-grain" aria-hidden="true"></div>
+
+  <header class="rd-top" id="rdTop">
+    <div class="rd-brand"><i aria-hidden="true"></i><span><b>日长</b>&nbsp;· SOLARLOG</span></div>
+    <div class="rd-topr">
+      <span class="rd-pager" id="rdPager">${String(idx + 1).padStart(2, '0')} / ${String(posts.length).padStart(2, '0')}</span>
+      <button class="rd-x" id="rdClose" type="button" aria-label="合上这一页" data-close="detailModal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="rd-wrap" id="rdWrap">
+    <article class="rd-sheet" id="rdSheet">
+      <i class="rd-edge" aria-hidden="true"></i>
+      <i class="rd-fold fold-desk" aria-hidden="true"></i>
+
+      <div class="rd-spread">
+        <aside class="rd-plate${singleTall ? ' is-tall' : ''}${singleBright ? ' is-bright' : ''}" id="rdPlate">
+          <div class="rd-media" id="rdMedia"></div>
+          <div class="rd-cap" id="rdCap">
+            <span class="rd-no">NO.${no}</span>
+            <span class="rd-mood"><i></i><b>${esc(m.name)} · ${esc(m.en)}</b></span>
           </div>
-          <div class="book-cover-palette" aria-hidden="true"><i style="background:${colors[0]}"></i><i style="background:${colors[1]}"></i><i style="background:${colors[2]}"></i></div>
-        </div>
-      </section>
-      <div class="book-spine" aria-hidden="true"></div>
-      <section class="book-page book-page-right" aria-label="正文">
-        <div class="reader-text">
-          <div class="reader-kicker"><span>No.${no}</span><span>·</span><span>${esc(d.key)} ${WEEKDAY_CN[d.wd]}</span><span class="mood-tag" style="--mood-color:${m.accent}"><i></i>${m.name} · ${m.en}</span></div>
-          <h2 class="reader-title">${esc(p.title)}</h2>
-          <div class="reader-meta">
-            <span>${d.y}.${d.md} ${d.hm}</span>
+          ${musicPlayer}
+        </aside>
+
+        <div class="rd-text" id="rdText">
+          <i class="rd-fold-mob" aria-hidden="true"></i>
+          <div class="rd-kicker"><span class="dot"></span><span>NO.${no}</span><span class="sep">/</span><span>${d.key} ${WEEKDAY_CN[d.wd] || ''}</span><span class="sep">/</span><span>${d.hm}</span></div>
+          <h1 class="rd-title">${esc(p.title)}</h1>
+          <div class="rd-meta">
+            <span>${d.y}.${d.md} ${WEEKDAY_CN[d.wd] || ''} ${d.hm}</span>
             <span>${esc(p.place || '日常')}</span>
-            <span>约 ${readMin} 分钟读完</span>
+            <span>约 ${readMin} 分钟</span>
             <span>${p.sample ? '示例日常' : '我的日常'}</span>
           </div>
-          <div class="reader-body">${esc(p.body)}</div>
-          <div class="reader-palette-row">
-            <span class="palette" aria-hidden="true"><i style="background:${colors[0]}"></i><i style="background:${colors[1]}"></i><i style="background:${colors[2]}"></i></span>
-            <span class="mono-label">这一天留下的三种颜色 · ${colors.map((c) => c.toUpperCase()).join(' / ')}</span>
+          <div class="rd-prose" id="rdProse">${String(p.body || '').split(/\n+/).filter((t) => t.trim()).map((t) => `<p>${esc(t)}</p>`).join('')}</div>
+          <div class="rd-pal">
+            <span class="sw" aria-hidden="true"><i style="background:${pal.c1}"></i><i style="background:${pal.c2}"></i><i style="background:${pal.c3}"></i></span>
+            <span class="txt">这一天留下的三种颜色 · ${colors.map((c) => String(c).toUpperCase()).join(' / ')}</span>
           </div>
-          ${rel ? `<button type="button" class="reader-related" data-open="${esc(rel.id)}"><span>${rel.mood === p.mood ? '拾到同一种天气的另一天' : '再读一则别的日子'}<br /><strong>${esc(rel.title)}</strong></span><span>→</span></button>` : ''}
-          <div class="reader-actions">
-            <div class="reader-nav">
-              ${newer ? `<button type="button" class="text-link" data-open="${esc(newer.id)}">← 更新的一则</button>` : ''}
-              ${older ? `<button type="button" class="text-link" data-open="${esc(older.id)}">更早的一则 →</button>` : ''}
-            </div>
-            <div class="reader-tools">
-              ${(!p.sample && (cloudEnabled ? isAdmin : true)) ? `<button type="button" class="reader-music-add" id="detailMusicBtn">${p.music && p.music.url ? '更换配乐 ♪' : '＋ 配乐'}</button>` : ''}
-              ${canDelete ? `<button type="button" class="reader-del" id="detailDelete">${p.sample ? (cloudEnabled && isAdmin ? '移除全部示例（全站）' : '隐藏这则示例') : '删除这则日常'}</button>` : ''}
-            </div>
+          ${rel ? `<button type="button" class="rd-related" data-open="${esc(rel.id)}"><span>${rel.mood === p.mood ? '拾到同一种天气的另一天' : '再读一则别的日子'}<br /><strong>${esc(rel.title)}</strong></span><span class="ar">→</span></button>` : ''}
+
+          <div class="rd-nav">
+            <button class="rd-nbtn prev" id="bookPrev" type="button"${newer ? '' : ' disabled'}><span class="ar">←</span> 较新的一则</button>
+            <button class="rd-nbtn next" id="bookNext" type="button"${older ? '' : ' disabled'}>较早的一则 <span class="ar">→</span></button>
           </div>
-          <div class="reader-reactions" id="rxRow" role="group" aria-label="给这一则一点回应">${reactionsHTML(id)}</div>
-          <section class="reader-comments" id="readerComments" aria-label="评论">
-            <header class="comments-head">
+
+          <div class="rd-rx" id="rxRow" role="group" aria-label="给这一则一点回应">${reactionsHTML(id)}</div>
+
+          <section class="rd-cm" id="readerComments" aria-label="评论">
+            <div class="rd-cm-head">
               <h3>评论 <span id="commentCount">${cCount}</span></h3>
-              <span class="mono-label">${cloudEnabled ? '无需登录 · 任意昵称 · 实时同步' : '无需登录 · 任意昵称'}</span>
-            </header>
-            <div class="comment-list" id="commentList">${commentsHTML(id)}</div>
-            <form class="comment-form" id="commentForm" autocomplete="off">
-              <div class="comment-name-row">
+              <span class="rd-hint">${cloudEnabled ? '无需登录 · 任意昵称 · 实时同步' : '无需登录 · 任意昵称'}</span>
+            </div>
+            <div class="rd-cm-list" id="commentList">${commentsHTML(id)}</div>
+            <form class="rd-cmf" id="commentForm" autocomplete="off">
+              <div class="rd-name-row comment-name-row">
                 <input type="text" id="commentName" maxlength="24" placeholder="你的名字（随便写一个）" aria-label="你的名字" value="${esc(guestName)}" />
                 <span class="comment-name-label">${guestName ? '会记住这个名字，下次不用再填' : '留个名字吧，会被这台设备记住'}</span>
               </div>
               <div id="commentIdentityHost">${identityHTML()}</div>
               <textarea id="commentBody" rows="3" maxlength="300" placeholder="想对这一天说点什么……" aria-label="评论内容" required></textarea>
-              <div class="comment-foot">
-                <span class="comment-hint">${cloudEnabled ? '发表后所有人都会实时看到 · 最多 300 字' : '保存在本机浏览器'}</span>
-                <button type="submit" class="btn btn-ink btn-sm" id="commentSubmit">发表评论</button>
+              <div class="rd-cmf-foot comment-foot">
+                <span class="rd-note comment-hint">${cloudEnabled ? '发表后所有人都会实时看到 · 最多 300 字' : '保存在本机浏览器'}</span>
+                <button type="submit" class="rd-send" id="commentSubmit">发表评论</button>
               </div>
             </form>
           </section>
-          <div class="reader-the-end" aria-hidden="true"><i></i><span>THE END · 明天见</span><i></i></div>
+
+          <div class="rd-tools">
+            ${(!p.sample && (cloudEnabled ? isAdmin : true)) ? `<button type="button" class="rd-music-add" id="detailMusicBtn">${p.music && p.music.url ? '更换配乐 ♪' : '＋ 配乐'}</button>` : ''}
+            ${canDelete ? `<button type="button" class="rd-del" id="detailDelete">${p.sample ? (cloudEnabled && isAdmin ? '移除全部示例（全站）' : '隐藏这则示例') : '删除这则日常'}</button>` : ''}
+          </div>
+
+          <div class="rd-end" aria-hidden="true"><i></i><span>THE END · 明天见</span><i></i></div>
         </div>
-      </section>
-    </div>
-  </div>`;
+      </div>
+    </article>
+  </div>
+</div>`;
+
   const content = $('#detailContent');
   content.innerHTML = html;
   currentDetailId = id;
   openModal('detailModal');
-  // 底部翻页条
+
+  // 媒体 + 状态
+  const state = { cur: 0, no, date: d, m };
+  const rd = content.querySelector('#bookScene');
+  renderReaderMedia(rd, p, state);
+
+  // 底部翻页（隐藏的 #bookBar 不再使用，保留节点只是为了兼容旧样式/测试）
   const bar = $('#bookBar');
-  if (bar) {
-    bar.hidden = false;
-    const pageEl = $('#bookPage');
-    if (pageEl) pageEl.textContent = `${String(idx + 1).padStart(2, '0')} / ${String(posts.length).padStart(2, '0')}`;
-    const bp = $('#bookPrev'); const bn = $('#bookNext');
-    if (bp) { bp.disabled = !newer; bp.onclick = () => { if (newer) flipTo(newer.id); }; }
-    if (bn) { bn.disabled = !older; bn.onclick = () => { if (older) flipTo(older.id); }; }
-  }
-  const txt = $('.reader-text', content);
-  if (txt) txt.scrollTop = 0;
+  if (bar) bar.hidden = true;
+
+  // 翻页按钮
+  const bp = $('#bookPrev'); const bn = $('#bookNext');
+  if (bp) bp.onclick = () => { if (newer) flipTo(newer.id); };
+  if (bn) bn.onclick = () => { if (older) flipTo(older.id); };
+
+  // 阅读进度条（贴在弹窗顶部，跟着 .reader-sheet 的滚动）
+  const sheet = $('#detailModal .reader-sheet');
   const prog = $('#readerProgress');
   if (prog) {
     prog.style.width = '0%';
-    if (txt) {
-      const onScroll = () => {
-        const max = txt.scrollHeight - txt.clientHeight;
-        prog.style.width = `${max > 0 ? Math.min(100, Math.round((txt.scrollTop / max) * 100)) : 100}%`;
-      };
-      txt.onscroll = onScroll;
-      onScroll();
-    }
-  }
-  // 书页 3D 倾斜（跟随光标，轻微、不抢戏）
-  const scene = $('#bookScene'); const book = $('#book');
-  if (scene && book && matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const onMove = (e) => {
-      const r = scene.getBoundingClientRect();
-      const nx = clamp((e.clientX - r.left) / r.width - 0.5, -0.5, 0.5);
-      const ny = clamp((e.clientY - r.top) / r.height - 0.5, -0.5, 0.5);
-      book.style.setProperty('--ry', `${(nx * 7).toFixed(2)}deg`);
-      book.style.setProperty('--rx', `${(-ny * 4.5).toFixed(2)}deg`);
+    const onScroll = () => {
+      if (!sheet) return;
+      const max = sheet.scrollHeight - sheet.clientHeight;
+      prog.style.width = `${max > 0 ? Math.min(100, Math.round((sheet.scrollTop / max) * 100)) : 100}%`;
     };
-    scene.addEventListener('pointermove', onMove);
-    scene.addEventListener('pointerleave', () => { book.style.setProperty('--ry', '0deg'); book.style.setProperty('--rx', '0deg'); });
+    if (sheet) { sheet.onscroll = onScroll; sheet.scrollTop = 0; }
+    onScroll();
   }
+
+  // 关闭键：优先直接关弹窗（嵌在主站 iframe 里时也通知外层）
+  const closeBtn = $('#rdClose');
+  if (closeBtn) closeBtn.onclick = (e) => { e.preventDefault(); closeModal('detailModal'); };
+
   $('#detailDelete')?.addEventListener('click', () => deletePost(id));
   $('#detailMusicBtn')?.addEventListener('click', () => openPostMusicModal(id));
-  wireReaderMedia();
   wireVinylPlayer();
   $('#commentForm')?.addEventListener('submit', submitComment);
   $('#rxRow')?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-rx]');
     if (b) onLikeClick(b.dataset.rx, b);
   });
-}
-
-/* 翻到相邻的一页：右页像纸一样轻轻翻过去再换成新内容 */
-let flipTimer = 0;
-function flipTo(id) {
-  const sheet = $('.book-page-right');
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const go = () => {
-    const modal = $('#detailModal');
-    if (modal) { modal.classList.remove('is-flipping'); }
-    openDetail(id);
-  };
-  if (!sheet || reduce) { go(); return; }
-  const modal = $('#detailModal');
-  clearTimeout(flipTimer);
-  if (modal) modal.classList.add('is-flipping');
-  flipTimer = setTimeout(go, 260);
+  // 载入后若图片比例/亮度与预判不同，再校一次（无 lum 的旧数据）
+  const plateEl = rd.querySelector('#rdPlate');
+  const listNow = postMediaList(p);
+  if (listNow.length === 1 && listNow[0].type === 'image') {
+    const im = rd.querySelector('.rd-stage img');
+    if (im && im.complete && im.naturalWidth) {
+      if (im.naturalWidth / im.naturalHeight < 0.92) plateEl.classList.add('is-tall');
+    }
+  }
 }
 
 async function deletePost(id) {
@@ -3777,47 +3995,71 @@ function initEvents() {
   }
 
   // 拖拽翻页（鼠标 / 触屏通用 pointer 事件）
+  // v27: 拖动直接写 cfPos（连续位置），完全绕开 css transition —— 手指在哪书就在哪。
+  //      松手时把手指的瞬时速度换算成「格/秒」交给弹簧，由弹簧带着惯性吸附到整格。
   let cfDrag = null;
   if (cfStage) {
     cfStage.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      cfDrag = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, moved: false, lastX: e.clientX, lastT: Date.now(), v: 0, frac: 0 };
+      cfDrag = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, moved: false, lastX: e.clientX, lastT: performance.now(), v: 0, start: cfPos };
       cfDragged = false;
     });
     cfStage.addEventListener('pointermove', (e) => {
       if (!cfDrag || e.pointerId !== cfDrag.id) return;
       const dx = e.clientX - cfDrag.x, dy = e.clientY - cfDrag.y;
-      if (!cfDrag.moved && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+      // 方向判定：先横向滑动才接管，纵向滚动仍交给页面（比之前更宽松，斜着划也算横向）
+      if (!cfDrag.moved && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 0.9) {
         cfDrag.moved = true;
+        cfDragging = true;
+        cfSpringStop();          // 手指接管：弹簧立刻停下，不要跟手指抢
         try { cfStage.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
         cfStage.classList.add('is-dragging');
       }
       if (cfDrag.moved) {
-        // v25: 手指 / 鼠标跟手 —— 整条胶片按位移连续滑动，松手再吸附到最近的一格
         const card = $('#feed .cf-card');
         const W = card ? card.offsetWidth : 300;
-        const frac = clamp(-dx / (W * 0.62), -1.6, 1.6);
-        cfDrag.frac = frac;
-        const now = Date.now();
-        cfDrag.v = (e.clientX - cfDrag.lastX) / Math.max(1, now - cfDrag.lastT);
-        cfDrag.lastX = e.clientX; cfDrag.lastT = now;
-        layoutCoverFlow(false, frac);
+        // 拖动一格所需的像素：按当前档位取一个舒服的比例（不用拖满一本书宽）
+        const unit = W * (cfMetrics().tilt ? 0.42 : 0.5);
+        // 首尾带阻尼：越往外越拉不动，像胶片被片夹拉住
+        const max = Math.max(0, cfShown.length - 1);
+        let pos = cfDrag.start - dx / unit;
+        if (pos < 0) pos = pos * 0.35;
+        else if (pos > max) pos = max + (pos - max) * 0.35;
+        const now = performance.now();
+        const dt = Math.max(1, now - cfDrag.lastT);
+        const inst = (pos - cfPos) / (dt / 1000);           // 这一小段的瞬时速度（格/秒）
+        cfDrag.v = cfDrag.v * 0.62 + inst * 0.38;            // 平滑一下，单帧噪声不决定手感
+        cfDrag.lastT = now;
+        cfPos = pos;
+        cfVel = 0;
+        // v27: 拖过中线时，页码 / 铭牌 / 时间线跟着手指实时走，而不是等松手才变
+        const near = clamp(Math.round(cfPos), 0, max);
+        if (near !== cfIndex) { cfIndex = near; cfActiveId = cfShown[cfIndex] ? cfShown[cfIndex].id : null; }
+        layoutCoverFlow(false, cfPos);
         e.preventDefault();
       }
     });
     const endDrag = (e) => {
       if (!cfDrag || (e && e.pointerId !== cfDrag.id)) return;
       const moved = cfDrag.moved;
-      const frac = cfDrag.frac || 0;
-      const v = cfDrag.v || 0;
+      const v = clamp(cfDrag.v || 0, -7, 7);
       cfDrag = null;
       cfStage.classList.remove('is-dragging');
-      if (!moved) return;
+      if (!moved) { cfDragging = false; return; }
       cfDragged = true;
-      setTimeout(() => { cfDragged = false; }, 320);
-      let steps = Math.round(frac);
-      if (steps === 0 && Math.abs(v) > 0.35) steps = v < 0 ? 1 : -1; // 轻轻一划也翻一格
-      cfGo(clamp(cfIndex + steps, 0, Math.max(0, cfShown.length - 1)), { force: true });
+      setTimeout(() => { cfDragged = false; }, 360);
+      cfDragging = false;
+      // 松手：按「位置 + 速度」决定落点 —— 顺着惯性多走一格是人之常情
+      const max = Math.max(0, cfShown.length - 1);
+      const proj = cfPos + clamp(v * 0.16, -1.2, 1.2);
+      const next = clamp(Math.round(proj), 0, max);
+      const dir = next - cfIndex;
+      cfIndex = next;
+      cfActiveId = cfShown[cfIndex] ? cfShown[cfIndex].id : null;
+      cfSpringTo(next, v);
+      if (dir !== 0) cfTick();
+      layoutCoverFlow(false);
+      if (cfAutoOn) { clearInterval(cfAutoTimer); cfAutoTimer = setInterval(cfAutoTick, CF_AUTO_MS); cfAutoRestart(); }
     };
     cfStage.addEventListener('pointerup', endDrag);
     cfStage.addEventListener('pointercancel', endDrag);
@@ -3837,7 +4079,14 @@ function initEvents() {
       if (act) { act.style.removeProperty('--cf-tx'); act.style.removeProperty('--cf-ty'); }
     });
   }
-  window.addEventListener('resize', () => { clearTimeout(window.__cfResize); window.__cfResize = setTimeout(() => layoutCoverFlow(false), 140); });
+  window.addEventListener('resize', () => {
+    clearTimeout(window.__cfResize);
+    window.__cfResize = setTimeout(() => {
+      // v27: 视口变了（转屏 / 改窗口）→ 弹簧位置回到当前这一则，重新按新尺寸排一次
+      cfSpringStop(); cfPos = cfIndex; cfTarget = cfIndex; cfVel = 0;
+      layoutCoverFlow(false);
+    }, 140);
+  });
   $('#moodFilters')?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-filter]');
     if (!b) return;
