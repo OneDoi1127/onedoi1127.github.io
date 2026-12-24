@@ -2032,7 +2032,7 @@ function closeModal(id) {
     letterView = 'choices';
   }
   if (id === 'lightboxModal') stopLightboxMedia();
-  if (id === 'detailModal') { stopDetailMedia(); notifyParentSheet(false); }
+  if (id === 'detailModal') { stopDetailMedia(); notifyParentSheet(false); if (deepLinkId(location.hash)) clearDeepLink(); }
   if (id === 'composeModal') { const aud = $('#musicPreviewAudio'); if (aud) { try { aud.pause(); } catch (e) { /* ignore */ } } }
   if (id === 'postMusicModal') { const aud = $('#pmAudioPreview'); if (aud) { try { aud.pause(); } catch (e) { /* ignore */ } } const a2 = $('#musicPreviewAudio'); if (a2) { try { a2.pause(); } catch (e) { /* ignore */ } } }
   if (!$$('.modal.open').length) document.body.classList.remove('no-scroll');
@@ -2805,6 +2805,9 @@ function openDetail(id) {
     <div class="rd-brand"><i aria-hidden="true"></i><span><b>日长</b>&nbsp;· SOLARLOG</span></div>
     <div class="rd-topr">
       <span class="rd-pager" id="rdPager">${String(idx + 1).padStart(2, '0')} / ${String(posts.length).padStart(2, '0')}</span>
+      <button class="rd-share" id="rdShare" type="button" aria-label="复制这一则的链接" title="复制这一则的链接">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a4.2 4.2 0 0 0 6 0l3-3a4.2 4.2 0 0 0-6-6l-1.2 1.2"/><path d="M14 11a4.2 4.2 0 0 0-6 0l-3 3a4.2 4.2 0 0 0 6 6l1.2-1.2"/></svg>
+      </button>
       <button class="rd-x" id="rdClose" type="button" aria-label="合上这一页" data-close="detailModal">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
@@ -2896,6 +2899,8 @@ function openDetail(id) {
   paintPaperAges(rd);            /* v30：阅读页的纸也按日期做旧（今天新纸 → 越旧越黄） */
   renderReaderMedia(rd, p, state);
   wireTicket(p);                 /* v31：日子票根（可撕存根 → 票夹） */
+  wireShare(p);                  /* v34：复制这一则的链接（#d=id） */
+  wireReaderSwipe();             /* v34：触屏左右滑 → 上一则 / 下一则（每次重建 #rdWrap 后都要重绑） */
 
   // 底部翻页（隐藏的 #bookBar 不再使用，保留节点只是为了兼容旧样式/测试）
   const bar = $('#bookBar');
@@ -4956,6 +4961,7 @@ function boot() {
   initCloud();
   initJournalBridge();
   initV31();
+  setTimeout(() => { openFromDeepLink(); }, 260);   /* v34：地址栏带 #d= 时直接翻开那一则 */
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('ready')));
 
   // weather click toast (first time)
@@ -4989,6 +4995,113 @@ function boot() {
 }
 
 
+
+
+/* ==========================================================================
+ * v34 · 分享与深链，加一点「手掌翻页」
+ *   - #d=<id>：把这一则记进地址栏，刷新 / 转发都能直接回到这一则
+ *   - 阅读页里往左 / 往右滑一下（触屏）→ 下一则 / 上一则
+ *   - 顶栏「复制链接」：复制 https://onedoi1127.github.io/#d=<id>
+ * ========================================================================== */
+const DEEPLINK_PREFIX = '#d=';
+function postDeepLink(id) {
+  const base = `${location.origin}${location.pathname}`;
+  return `${base}${DEEPLINK_PREFIX}${encodeURIComponent(id)}`;
+}
+function setDeepLink(id) {
+  if (!id) return;
+  try {
+    const next = `${DEEPLINK_PREFIX}${encodeURIComponent(id)}`;
+    if (location.hash !== next) history.replaceState(null, '', next);
+    /* 若在 iframe 里，把外层地址栏也带上（同源） */
+    if (window.parent && window.parent !== window && window.parent.location) {
+      try {
+        const p = window.parent;
+        if (p.location.hash !== next) p.history.replaceState(null, '', `${p.location.pathname}${p.location.search}${next}`);
+      } catch (e) { /* 跨域忽略 */ }
+    }
+  } catch (e) { /* ignore */ }
+}
+function clearDeepLink() {
+  try {
+    if (location.hash && location.hash.indexOf(DEEPLINK_PREFIX) === 0) history.replaceState(null, '', location.pathname + location.search);
+    if (window.parent && window.parent !== window) {
+      try {
+        const p = window.parent;
+        if (p.location.hash && p.location.hash.indexOf(DEEPLINK_PREFIX) === 0) p.history.replaceState(null, '', p.location.pathname + p.location.search);
+      } catch (e) { /* ignore */ }
+    }
+  } catch (e) { /* ignore */ }
+}
+function deepLinkId(hash) {
+  const h = String(hash || '');
+  if (h.indexOf(DEEPLINK_PREFIX) !== 0) return '';
+  try { return decodeURIComponent(h.slice(DEEPLINK_PREFIX.length)); } catch (e) { return h.slice(DEEPLINK_PREFIX.length); }
+}
+/* 启动时 / 收到外层通知时：如果地址里带了 #d=<id>，直接翻开那一则 */
+function openFromDeepLink() {
+  const id = deepLinkId(location.hash) || (window.parent && window.parent !== window ? deepLinkId(window.parent.location.hash) : '');
+  if (!id) return false;
+  const p = allPosts().find((x) => x.id === id);
+  if (!p) return false;
+  openDetail(p.id);
+  return true;
+}
+function wireShare(p) {
+  const btn = $('#rdShare');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    const url = postDeepLink(p.id);
+    let ok = false;
+    /* 先直接复制（最可靠、无弹窗、不发散）；copy 不可用时才退到系统分享面板 */
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(url); ok = true; }
+    } catch (e) { ok = false; }
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url; ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.focus(); ta.select();
+        ok = document.execCommand('copy');
+        ta.remove();
+      } catch (e) { ok = false; }
+    }
+    if (!ok && navigator.share) {
+      try { await navigator.share({ title: p.title || '日长', text: `日长 · ${p.title || ''}`, url }); ok = true; } catch (e) { ok = false; }
+    }
+    toast(ok ? '链接已复制 · 发给朋友就能直接翻到这一则' : '复制没成功，地址是：' + url);
+    if (ok) { btn.classList.add('is-done'); setTimeout(() => btn.classList.remove('is-done'), 1600); }
+  });
+}
+
+/* 触屏：在阅读页左右滑 → 上一则 / 下一则（避开横向滚动区 / 输入框 / 缩略图） */
+function wireReaderSwipe() {
+  const wrap = $('#rdWrap');
+  if (!wrap || wrap.__swipeWired) return;
+  wrap.__swipeWired = true;
+  let sx = 0, sy = 0, active = false, ignored = false;
+  wrap.addEventListener('touchstart', (e) => {
+    if (!e.touches || e.touches.length !== 1) return;
+    const t = e.target;
+    /* 只忽略真正「自己在处理触摸」的控件：输入框、缩略条、评论/反应区、票根（可拖）、按钮/链接。
+       正文里的图片、段落不算 —— 它们只是滑动的起点。 */
+    ignored = !!(t.closest('input, textarea, .rd-thumbs, .rd-cm, .rd-ticket, .rd-rx, button, a, [contenteditable]'));
+    const p = e.touches[0];
+    sx = p.clientX; sy = p.clientY; active = !ignored;
+  }, { passive: true });
+  wrap.addEventListener('touchend', (e) => {
+    if (!active || ignored) { active = false; return; }
+    active = false;
+    const t = (e.changedTouches && e.changedTouches[0]) || null;
+    if (!t) return;
+    const dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+    const posts = allPosts();
+    const i = posts.findIndex((x) => x.id === currentDetailId);
+    const nx = posts[i + (dx < 0 ? 1 : -1)];
+    if (nx) flipTo(nx.id);
+  }, { passive: true });
+}
 
 /* ==========================================================================
  * v32 · 票夹：把撕下来的票根收进一个小面板（只读本机 richang:ticket-stubs:v1）
@@ -5425,9 +5538,15 @@ function initJournalBridge() {
       try { window.parent.postMessage({ type: 'solarlog:ready' }, '*'); } catch (e) { /* ignore */ }
     }
   };
+  window.addEventListener('hashchange', () => { if (deepLinkId(location.hash)) openFromDeepLink(); });
   window.addEventListener('message', (e) => {
     const data = e && e.data;
     if (!data) return;
+    if (data.type === 'solarlog:deep' && data.id) {
+      const p = allPosts().find((x) => x.id === data.id);
+      if (p) openDetail(p.id);
+      return;
+    }
     if (data.type === 'solarlog:jump' && data.target) {
       // 等页面完成首屏布局再滚，避免被 boot 幕布或懒加载打断
       const run = () => { jumpToSection(String(data.target)); };

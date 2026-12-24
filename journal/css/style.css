@@ -5055,3 +5055,22 @@ html[data-mode="night"] .rd-cm .mini-rx.is-on { color: #e07a5a; }
   .js-field { max-width: none; width: 100%; flex-basis: 100%; height: 44px; }
   .js-read { margin-left: auto; }
 }
+
+/* ==========================================================================
+   v34 · 阅读页分享按钮（复制 #d=id 深链）
+   ========================================================================== */
+.rd-share {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; height: 38px; border-radius: 50%; cursor: pointer;
+  border: 1px solid rgba(96, 66, 34, .28); background: rgba(255, 252, 244, .55); color: #3a2c1c;
+  transition: background .2s ease, color .2s ease, border-color .2s ease, transform .14s var(--ease);
+}
+.rd-share:hover { background: #efe5d2; border-color: rgba(96, 66, 34, .5); }
+.rd-share:active { transform: translateY(1px) scale(.96); }
+.rd-share svg { width: 16px; height: 16px; display: block; }
+.rd-share.is-done { background: var(--ink, #1c1a16); color: #f2ede3; border-color: var(--ink, #1c1a16); }
+@media (max-width: 719px) {
+  .rd-share { width: 34px; height: 34px; border-color: rgba(255, 246, 232, .3); background: rgba(14, 10, 7, .42); color: #fff8ec; }
+  .rd-share:hover { background: rgba(14, 10, 7, .6); }
+  .rd-share svg { width: 15px; height: 15px; }
+}

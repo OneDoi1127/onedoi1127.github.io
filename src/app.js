@@ -1568,6 +1568,27 @@ function initJournal() {
       if (loaded) setTimeout(() => { if (pendingJump) { sendJump(pendingJump); pendingJump = null; } }, 900);
     }
   };
+  // v34：深链 —— 主站地址带 #d=<id>（阅读页「复制链接」得到的）→ 打开日长并直接翻开那一则
+  const openPost = (id) => {
+    if (!id || !layer) return;
+    const go = () => {
+      try { if (frame.contentWindow) frame.contentWindow.postMessage({ type: 'solarlog:deep', id }, '*'); } catch (e) { /* ignore */ }
+    };
+    const wasOpen = open;
+    setJournal(true);
+    if (!wasOpen) { frame.addEventListener('load', () => setTimeout(go, 700), { once: true }); }
+    setTimeout(go, wasOpen ? 200 : 1600);
+    setTimeout(go, wasOpen ? 600 : 2600);
+  };
+  const hashDeep = () => {
+    const h = String(location.hash || '');
+    if (h.indexOf('#d=') !== 0) return '';
+    try { return decodeURIComponent(h.slice(3)); } catch (e) { return h.slice(3); }
+  };
+  const bootDeep = hashDeep();
+  if (bootDeep) setTimeout(() => openPost(bootDeep), 600);
+  window.addEventListener('hashchange', () => { const id = hashDeep(); if (id) openPost(id); });
+
   window.addEventListener('message', (e) => {
     const d = e && e.data;
     if (d && d.type === 'solarlog:ready' && pendingJump) { sendJump(pendingJump); pendingJump = null; }
