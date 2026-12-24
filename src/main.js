@@ -1980,6 +1980,7 @@ function renderPostsUI(animate = true) {
   renderFilters();
   renderFeed(animate);
   renderSpectrum();
+  renderYearGrid();          /* v31：这一年的颜色（365 格）跟着数据一起刷 */
   updateHeroStats();
   renderTicker();
   renderWhispers();
@@ -2864,6 +2865,8 @@ function openDetail(id) {
             ${canDelete ? `<button type="button" class="rd-del" id="detailDelete">${p.sample ? (cloudEnabled && isAdmin ? '移除全部示例（全站）' : '隐藏这则示例') : '删除这则日常'}</button>` : ''}
           </div>
 
+          ${ticketHTML(p, no, d, m)}
+
           <div class="rd-end" aria-hidden="true"><i></i><span>THE END · 明天见</span><i></i></div>
         </div>
       </div>
@@ -2881,6 +2884,7 @@ function openDetail(id) {
   const rd = content.querySelector('#bookScene');
   paintPaperAges(rd);            /* v30：阅读页的纸也按日期做旧（今天新纸 → 越旧越黄） */
   renderReaderMedia(rd, p, state);
+  wireTicket(p);                 /* v31：日子票根（可撕存根 → 票夹） */
 
   // 底部翻页（隐藏的 #bookBar 不再使用，保留节点只是为了兼容旧样式/测试）
   const bar = $('#bookBar');
@@ -4940,6 +4944,7 @@ function boot() {
   startPointerLoop();
   initCloud();
   initJournalBridge();
+  initV31();
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('ready')));
 
   // weather click toast (first time)
@@ -4970,6 +4975,282 @@ function boot() {
       };
     },
   };
+}
+
+
+/* ==========================================================================
+ * v31 · 可上手的小事
+ *   01 今日签：封条可撕（按住往下拽 → 沿虚线撕开 → 宜/忌露出）
+ *   02 日子票根：阅读页底部可撕存根（撕下的日子记进「票夹」，只存本机）
+ *   03 这一年的颜色：365 个格子，写过的日子按心情色填；点一下读回那一天
+ * ========================================================================== */
+
+/* ── 01 · 今日签封条 ──────────────────────────────────────────────── */
+const ALM_SEAL_KEY = 'richang:almanac-seal:v2';
+function almanacSealState() {
+  try { return JSON.parse(localStorage.getItem(ALM_SEAL_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+function almanacTodayKey() {
+  const b = bjNow();
+  return `${b.y}-${pad2(b.m)}-${pad2(b.d)}`;
+}
+function almanacSealIsTorn() {
+  const st = almanacSealState();
+  return st.date === almanacTodayKey() && st.torn === true;
+}
+function paintAlmanacSeal(torn) {
+  const box = $('#almanacBox');
+  if (!box) return;
+  box.classList.toggle('is-torn', torn === true);
+  const seal = $('#almanacSeal');
+  if (seal) { seal.style.transition = ''; seal.style.transform = ''; seal.style.opacity = ''; }
+}
+function initAlmanacSeal() {
+  const box = $('#almanacBox');
+  const seal = $('#almanacSeal');
+  const again = $('#almanacSealAgain');
+  if (!box || !seal) return;
+  paintAlmanacSeal(almanacSealIsTorn());
+
+  let drag = null;
+  const H = () => seal.offsetHeight || 120;
+  const setT = (dy) => {
+    seal.style.transform = `translate3d(0, ${dy}px, 0) rotate(${(dy * 0.05).toFixed(2)}deg)`;
+    seal.style.opacity = String(Math.max(0, 1 - dy / (H() * 2.4)));
+  };
+  seal.addEventListener('pointerdown', (e) => {
+    if (box.classList.contains('is-torn')) return;
+    drag = { y: e.clientY, dy: 0 };
+    try { seal.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    seal.style.transition = 'none';
+    seal.style.cursor = 'grabbing';
+    e.preventDefault();
+  });
+  seal.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    drag.dy = Math.max(0, e.clientY - drag.y);
+    setT(drag.dy);
+  });
+  const end = () => {
+    if (!drag) return;
+    const dy = drag.dy;
+    drag = null;
+    seal.style.cursor = 'grab';
+    if (dy > H() * 0.42) {
+      seal.style.transition = 'transform .36s cubic-bezier(.22,1,.36,1), opacity .28s ease .06s';
+      setT(dy + 240);
+      try { localStorage.setItem(ALM_SEAL_KEY, JSON.stringify({ date: almanacTodayKey(), torn: true })); } catch (e) { /* ignore */ }
+      setTimeout(() => { box.classList.add('is-torn'); seal.style.transition = ''; seal.style.transform = ''; seal.style.opacity = ''; }, 320);
+      const yi = $('#almanacYi') ? $('#almanacYi').textContent : '';
+      setTimeout(() => toast(yi ? `今日签 · 宜 ${yi}` : '今日签撕开了'), 340);
+    } else {
+      seal.style.transition = 'transform .4s cubic-bezier(.22,1,.36,1), opacity .3s';
+      seal.style.transform = 'translate3d(0,0,0)';
+      seal.style.opacity = '';
+    }
+  };
+  seal.addEventListener('pointerup', end);
+  seal.addEventListener('pointercancel', end);
+  again?.addEventListener('click', () => {
+    box.classList.remove('is-torn');
+    seal.style.transition = '';
+    seal.style.transform = '';
+    seal.style.opacity = '';
+    try { localStorage.setItem(ALM_SEAL_KEY, JSON.stringify({ date: almanacTodayKey(), torn: false })); } catch (e) { /* ignore */ }
+  });
+  /* 键盘可达：封条上按 Enter / 空格也能撕 */
+  seal.tabIndex = 0;
+  seal.setAttribute('role', 'button');
+  seal.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    if (box.classList.contains('is-torn')) return;
+    box.classList.add('is-torn');
+    try { localStorage.setItem(ALM_SEAL_KEY, JSON.stringify({ date: almanacTodayKey(), torn: true })); } catch (err) { /* ignore */ }
+  });
+}
+
+/* ── 02 · 票夹（阅读页票根，只存本机） ───────────────────────────── */
+const TK_STUBS_KEY = 'richang:ticket-stubs:v1';
+function ticketStubs() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(TK_STUBS_KEY) || '[]');
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+function ticketHasStub(id) {
+  return ticketStubs().some((s) => s.id === id);
+}
+function ticketAddStub(p) {
+  const arr = ticketStubs().filter((s) => s.id !== p.id);
+  arr.unshift({ id: p.id, date: p.date || '', title: p.title || '', mood: p.mood || 'sunny', at: Date.now() });
+  try { localStorage.setItem(TK_STUBS_KEY, JSON.stringify(arr.slice(0, 300))); } catch (e) { /* ignore */ }
+  return arr.length;
+}
+function ticketRemoveStub(id) {
+  const arr = ticketStubs().filter((s) => s.id !== id);
+  try { localStorage.setItem(TK_STUBS_KEY, JSON.stringify(arr)); } catch (e) { /* ignore */ }
+  return arr.length;
+}
+function ticketHTML(p, no, d, m) {
+  const kept = ticketHasStub(p.id);
+  const exc = String(p.body || '').replace(/\s+/g, ' ').trim().slice(0, 44);
+  return `<div class="rd-ticket${kept ? ' is-torn' : ''}" id="rdTicket" data-rd-id="${esc(p.id)}">
+    <div class="rd-ticket-main">
+      <div class="rd-tk-top"><span><b>NO.${no}</b> · ${d.y}.${d.md}</span><span>${d.hm}</span></div>
+      <h3 class="rd-tk-title">${esc(p.title)}</h3>
+      <p class="rd-tk-sub">${esc(exc)}${exc.length >= 44 ? '…' : ''}</p>
+      <div class="rd-tk-meta">
+        <span class="rd-tk-chip"><i></i>${esc(m.name)} · ${esc(m.en)}</span>
+        <span>${esc(p.place || '日常')}</span>
+        <span class="rd-tk-kept"><b id="rdTkCount">${ticketStubs().length}</b> 张票根已收进票夹</span>
+      </div>
+    </div>
+    <div class="rd-ticket-stub" id="rdTicketStub" role="button" tabindex="0" aria-label="撕下这一则的票根存根">
+      <span class="rts1">ADMIT ONE</span>
+      <b>${d.md}</b>
+      <em>存 根</em>
+      <span class="rts2">撕下 →</span>
+    </div>
+  </div>`;
+}
+function wireTicket(p) {
+  const tk = $('#rdTicket');
+  const stub = $('#rdTicketStub');
+  if (!tk || !stub) return;
+  const cnt = $('#rdTkCount');
+  const W = () => stub.offsetWidth || 88;
+  const setT = (dx) => {
+    stub.style.transform = `translate3d(${dx}px, ${Math.min(dx * 0.12, 16)}px, 0) rotate(${(dx * 0.05).toFixed(2)}deg)`;
+  };
+  const tear = () => {
+    if (tk.classList.contains('is-torn')) return;
+    const n = ticketAddStub(p);
+    if (cnt) cnt.textContent = String(n);
+    stub.style.transition = 'transform .42s cubic-bezier(.22,1,.36,1), opacity .3s ease .1s';
+    setT((stub.offsetWidth || 88) + 180);
+    stub.style.opacity = '0';
+    tk.classList.add('is-torn');
+    requestAnimationFrame(() => { stub.style.flexBasis = '0px'; stub.style.padding = '0'; stub.style.borderWidth = '0'; });
+    toast(`票根收好了 · 票夹里 ${n} 张`);
+    if (typeof renderYearGrid === 'function') { /* 年度色格不依赖票根 */ }
+  };
+  let drag = null;
+  stub.addEventListener('pointerdown', (e) => {
+    if (tk.classList.contains('is-torn')) return;
+    drag = { x: e.clientX, dx: 0 };
+    try { stub.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    stub.style.transition = 'none';
+    stub.style.cursor = 'grabbing';
+    e.preventDefault();
+  });
+  stub.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    drag.dx = Math.max(0, e.clientX - drag.x);
+    setT(drag.dx);
+  });
+  const end = () => {
+    if (!drag) return;
+    const dx = drag.dx;
+    drag = null;
+    stub.style.cursor = 'grab';
+    if (dx > W() * 0.5) { tear(); }
+    else {
+      stub.style.transition = 'transform .4s cubic-bezier(.22,1,.36,1)';
+      stub.style.transform = 'translate3d(0,0,0)';
+    }
+  };
+  stub.addEventListener('pointerup', end);
+  stub.addEventListener('pointercancel', end);
+  stub.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    tear();
+  });
+}
+
+/* ── 03 · 这一年的颜色 ───────────────────────────────────────────── */
+function renderYearGrid() {
+  const grid = $('#yearGrid');
+  if (!grid) return;
+  const b = bjNow();
+  const year = b.y;
+  const posts = allPosts();
+  const byDay = new Map();
+  posts.forEach((p) => {
+    const d = postDateInfo(p.date);
+    if (d && d.key) {
+      const k = `${Number(d.y)}-${Number(d.m)}-${Number(d.d)}`;
+      const cur = byDay.get(k);
+      if (!cur || new Date(p.date) > new Date(cur.date)) byDay.set(k, { p, d });
+    }
+  });
+  const yt = $('#yearTitle');
+  if (yt) yt.textContent = `${year} · ${gridYearName(year)}`;
+  const frag = document.createDocumentFragment();
+  for (let m = 1; m <= 12; m++) {
+    const days = new Date(year, m, 0).getDate();
+    const lab = document.createElement('span');
+    lab.className = 'ym';
+    lab.textContent = String(m).padStart(2, '0') + ' 月';
+    const row = document.createElement('div');
+    row.className = 'yrow';
+    for (let d = 1; d <= 31; d++) {
+      const cell = document.createElement('span');
+      cell.className = 'ycell';
+      if (d <= days) {
+        const item = byDay.get(`${year}-${m}-${d}`);
+        cell.dataset.date = `${m}-${d}`;
+        if (item) {
+          const mm = moodOf(item.p);
+          cell.classList.add('has');
+          cell.style.background = mm.accent;
+          cell.dataset.id = item.p.id;
+          cell.dataset.title = `${m} 月 ${d} 日 · ${mm.name}`;
+          cell.dataset.text = String(item.p.title || '').slice(0, 30);
+          cell.title = `${m}.${d} · ${mm.name} · ${item.p.title || ''}`;
+        }
+        if (m === b.m && d === b.d) cell.classList.add('is-today');
+      } else {
+        cell.style.visibility = 'hidden';
+      }
+      row.appendChild(cell);
+    }
+    frag.appendChild(lab); frag.appendChild(row);
+  }
+  grid.replaceChildren(frag);
+  const read = $('#yearRead');
+  if (read) {
+    const n = grid.querySelectorAll('.ycell.has').length;
+    read.innerHTML = n
+      ? `<span>这一年已经留下 <b>${n}</b> 天。点一个上色的格子，读回那一天。</span>`
+      : '<span>这一年还没有上色的日子。写一则日常，这里就会亮起第一格。</span>';
+  }
+}
+function gridYearName(y) {
+  /* 只给近几年的干支：2024 甲辰 · 2025 乙巳 · 2026 丙午 · 2027 丁未 · 2028 戊申 */
+  const map = { 2024: '甲辰年', 2025: '乙巳年', 2026: '丙午年', 2027: '丁未年', 2028: '戊申年', 2029: '己酉年', 2030: '庚戌年' };
+  return map[y] || '一年';
+}
+
+/* ── 启动：把 01 / 03 的事件绑好（02 在 openDetail 里按页绑） ───── */
+function initV31() {
+  initAlmanacSeal();
+  renderYearGrid();
+  const grid = $('#yearGrid');
+  grid?.addEventListener('click', (e) => {
+    const c = e.target.closest('.ycell.has');
+    if (!c) return;
+    const read = $('#yearRead');
+    if (read) {
+      read.innerHTML = `<span class="sw" style="background:${c.style.background}"></span><b>${esc(c.dataset.title || '')}</b> · 这天的日常：「${esc(c.dataset.text || '')}」`;
+    }
+    if (c.dataset.id) setTimeout(() => { /* 只读回，不跳转；双击/再点这个格子才打开 */ }, 0);
+  });
+  grid?.addEventListener('dblclick', (e) => {
+    const c = e.target.closest('.ycell.has');
+    if (c && c.dataset.id) openDetail(c.dataset.id);
+  });
 }
 
 /* 与主站 / 外层的桥：接收「跳到某个区块」的消息（主站预览卡点击后发来） */

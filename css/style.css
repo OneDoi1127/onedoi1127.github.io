@@ -4756,3 +4756,187 @@ html[data-mode="night"] .rd-cm .mini-rx.is-on { color: #e07a5a; }
   }
   .modal#detailModal .rd-text::before { opacity: calc(0.24 + var(--page-age, 0) * 0.24); }
 }
+
+/* ==========================================================================
+   v31 · 可上手的小事：今日签封条 / 日子票根 / 年度色格 / 按钮手感
+   （三个模块全部是「叠加层」，不推翻 v30 的纸张与放映厅）
+   ========================================================================== */
+
+/* ── 01 · 今日签封条（首页 almanac） ───────────────────────────────── */
+.almanac { position: relative; overflow: hidden; }
+.almanac-track { position: relative; min-height: 104px; display: flex; align-items: center; }
+.almanac-seal {
+  position: absolute; inset: 8px 10px; z-index: 3; cursor: grab; touch-action: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 34%),
+    repeating-linear-gradient(135deg, rgba(28, 26, 22, 0.028) 0 8px, transparent 8px 16px),
+    #efe8da;
+  box-shadow: 0 0 0 1px rgba(28, 26, 22, 0.1), 0 12px 18px -14px rgba(28, 26, 22, 0.42);
+  will-change: transform, opacity;
+}
+.almanac-seal::before {
+  content: ""; position: absolute; left: 14px; right: 14px; top: 6px;
+  border-top: 1.5px dashed rgba(28, 26, 22, 0.32); opacity: 0.8;
+}
+.almanac-seal .as1 { font-family: var(--font-cn); font-size: 14.5px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink); }
+.almanac-seal .as2 { font-family: var(--font-pix); font-size: 9.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-2); }
+.almanac-seal i {
+  display: inline-flex; width: 30px; height: 30px; align-items: center; justify-content: center;
+  border-radius: 50%; border: 1px solid var(--line-strong); background: rgba(255, 255, 255, 0.5);
+  font-style: normal; font-family: var(--font-mono); font-size: 14px; color: var(--ink);
+}
+.almanac.is-torn .almanac-seal { pointer-events: none; opacity: 0; visibility: hidden; transition: none; }
+.almanac-seal-again {
+  position: absolute; right: 14px; bottom: 10px; z-index: 4;
+  display: none; align-items: center; gap: 5px; padding: 4px 11px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--card); color: var(--ink);
+  font-family: var(--font-cn); font-size: 12px; cursor: pointer;
+  transition: background 0.2s, color 0.2s, transform 0.14s var(--ease);
+}
+.almanac.is-torn .almanac-seal-again { display: inline-flex; }
+.almanac-seal-again:hover { background: var(--ink); color: var(--paper); }
+.almanac-seal-again:active { transform: translateY(1px); }
+.almanac-body {
+  width: 100%;
+  opacity: 0.08; filter: blur(1.6px); transition: opacity 0.5s ease, filter 0.5s ease;
+  pointer-events: none;
+}
+.almanac.is-torn .almanac-body { opacity: 1; filter: none; pointer-events: auto; }
+
+/* ── 02 · 日子票根（阅读页底部） ─────────────────────────────────── */
+.rd-ticket {
+  position: relative; display: flex; align-items: stretch; margin-top: 26px;
+  border-radius: 14px; filter: drop-shadow(0 12px 18px rgba(60, 40, 16, 0.16));
+  user-select: none; --tk-main-h: 92px;
+}
+.rd-ticket-main {
+  flex: 1 1 auto; min-width: 0; padding: 14px 18px 13px;
+  background: linear-gradient(180deg, rgba(255, 252, 244, 0.72) 0%, rgba(246, 238, 222, 0.6) 100%);
+  border: 1px solid rgba(96, 66, 34, 0.26); border-right: 0; border-radius: 14px 0 0 14px;
+  clip-path: polygon(0 0, calc(100% - 4px) 0, 100% 4px, calc(100% - 4px) 8px, 100% 12px, calc(100% - 4px) 16px, 100% 20px,
+    calc(100% - 4px) 24px, 100% 28px, calc(100% - 4px) 32px, 100% 36px, calc(100% - 4px) 40px, 100% 44px, calc(100% - 4px) 48px,
+    100% 52px, calc(100% - 4px) 56px, 100% 60px, calc(100% - 4px) 64px, 100% 68px, calc(100% - 4px) 72px, 100% 76px, calc(100% - 4px) 80px,
+    100% 84px, calc(100% - 4px) 88px, 100% 92px, calc(100% - 4px) 96px, 100% 100px, calc(100% - 4px) 104px, 100% 108px, calc(100% - 4px) 112px,
+    100% 116px, calc(100% - 4px) 120px, 100% 124px, calc(100% - 4px) 128px, 100% 132px, calc(100% - 4px) 136px, 100% 140px, calc(100% - 4px) 144px,
+    100% 148px, calc(100% - 4px) 152px, 100% 156px, calc(100% - 4px) 160px, 100% 164px, calc(100% - 4px) 168px, 100% 172px, calc(100% - 4px) 176px,
+    100% 180px, calc(100% - 4px) 184px, 100% 188px, 100% 188px, 0 188px);
+  transition: border-radius 0.3s ease;
+}
+.rd-ticket.is-minimal .rd-ticket-main { padding-bottom: 8px; }
+.rd-tk-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.13em; text-transform: uppercase;
+  color: var(--page-sub-a, #5b4933);
+}
+.rd-tk-top b { font-weight: 500; letter-spacing: 0.1em; }
+.rd-tk-title {
+  margin: 7px 0 4px; font-family: var(--font-serif), var(--font-cn); font-size: 17px; font-weight: 700;
+  line-height: 1.35; color: var(--page-ink-a, #241b12); letter-spacing: 0.005em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rd-tk-sub {
+  margin: 0; font-family: var(--font-cn); font-size: 12.5px; line-height: 1.6;
+  color: var(--page-sub-a, #5b4933); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rd-tk-meta {
+  display: flex; align-items: center; gap: 8px; margin-top: 9px;
+  font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--page-sub-a, #5b4933);
+}
+.rd-tk-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid rgba(96, 66, 34, 0.3); background: rgba(255, 252, 244, 0.4);
+  font-family: var(--font-cn); font-size: 11px; letter-spacing: 0; text-transform: none; color: #3a2c1c;
+}
+.rd-tk-chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); display: inline-block; }
+
+.rd-ticket-stub {
+  position: relative; flex: 0 0 88px; cursor: grab; touch-action: none; will-change: transform;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  background: linear-gradient(180deg, #f3ebd9 0%, #e7dcc4 100%);
+  border: 1px solid rgba(96, 66, 34, 0.26); border-left: 0; border-radius: 0 14px 14px 0;
+  color: #3a2c1c; overflow: hidden;
+  clip-path: polygon(4px 0, 100% 0, 100% 100%, 4px 100%, 0 calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 12px), 4px calc(100% - 16px),
+    0 calc(100% - 20px), 4px calc(100% - 24px), 0 calc(100% - 28px), 4px calc(100% - 32px), 0 calc(100% - 36px), 4px calc(100% - 40px),
+    0 calc(100% - 44px), 4px calc(100% - 48px), 0 calc(100% - 52px), 4px calc(100% - 56px), 0 calc(100% - 60px), 4px calc(100% - 64px),
+    0 calc(100% - 68px), 4px calc(100% - 72px), 0 calc(100% - 76px), 4px calc(100% - 80px), 0 calc(100% - 84px), 4px calc(100% - 88px),
+    0 calc(100% - 92px), 4px calc(100% - 96px), 0 calc(100% - 100px), 4px calc(100% - 104px), 0 calc(100% - 108px), 4px calc(100% - 112px),
+    0 calc(100% - 116px), 4px calc(100% - 120px), 0 calc(100% - 124px), 4px calc(100% - 128px), 0 calc(100% - 132px), 4px calc(100% - 136px),
+    0 calc(100% - 140px), 4px calc(100% - 144px), 0 calc(100% - 148px), 4px calc(100% - 152px), 0 calc(100% - 156px), 4px calc(100% - 160px),
+    0 calc(100% - 164px), 4px calc(100% - 168px), 0 calc(100% - 172px), 4px calc(100% - 176px), 4px 180px, 4px 0);
+  transition: flex-basis 0.42s cubic-bezier(0.22, 1, 0.36, 1), padding 0.3s, border-width 0.3s;
+}
+.rd-ticket-stub .rts1 { font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.16em; text-transform: uppercase; color: #6b5537; }
+.rd-ticket-stub b { font-family: var(--font-serif), var(--font-cn); font-size: 20px; font-weight: 600; letter-spacing: 0.01em; }
+.rd-ticket-stub em { font-style: normal; font-family: var(--font-cn); font-size: 10px; color: #6b5537; letter-spacing: 0.16em; writing-mode: vertical-rl; }
+.rd-ticket-stub .rts2 {
+  display: inline-flex; align-items: center; gap: 3px; font-family: var(--font-cn); font-size: 10.5px; color: #6b5537;
+}
+.rd-ticket.is-torn .rd-ticket-stub { pointer-events: none; }
+.rd-ticket.is-torn .rd-ticket-main { border-radius: 14px; border-right: 1px solid rgba(96, 66, 34, 0.26); }
+.rd-ticket.is-torn .rd-ticket-main { clip-path: none; }
+.rd-tk-kept {
+  display: none; align-items: center; gap: 6px;
+  font-family: var(--font-cn); font-size: 11.5px; color: #6b5537; letter-spacing: 0.02em;
+}
+.rd-ticket.is-torn .rd-tk-kept { display: inline-flex; }
+.rd-tk-kept b {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 21px; height: 21px; padding: 0 6px;
+  border-radius: 999px; background: var(--ink, #1c1a16); color: var(--paper, #f2ede3);
+  font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0;
+}
+
+/* ── 03 · 这一年的颜色（光谱区下方） ─────────────────────────────── */
+.year-wrap { margin-top: 26px; }
+.year-card {
+  padding: 16px 18px 14px; border: 1px solid rgba(255, 240, 220, 0.16); border-radius: 18px;
+  background: rgba(255, 244, 228, 0.045);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 220, 0.06), 0 20px 36px -28px rgba(0, 0, 0, 0.6);
+}
+.year-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 11px; }
+.year-top .yt { font-family: var(--font-cn); font-weight: 700; font-size: 14.5px; color: #f3e9d8; letter-spacing: 0.02em; }
+.year-top .ys { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: #b5a189; }
+.year-grid { display: grid; grid-template-columns: 30px 1fr; gap: 5px 12px; align-items: center; max-width: 860px; margin: 0 auto; }
+.ym { font-family: var(--font-pix); font-size: 9.5px; color: #b5a189; letter-spacing: 0.04em; }
+.yrow { display: grid; grid-template-columns: repeat(31, 1fr); gap: 3px; }
+.ycell { aspect-ratio: 1 / 1; min-height: 9px; border-radius: 2px; background: rgba(255, 240, 220, 0.045); }
+.ycell.has { cursor: pointer; transition: transform 0.14s var(--ease); }
+.ycell.has:hover { transform: scale(1.55); z-index: 2; box-shadow: 0 0 0 1.5px #f3e9d8; }
+.ycell.is-today { box-shadow: 0 0 0 1.5px #f3e9d8; }
+.year-read {
+  display: flex; align-items: center; gap: 9px; margin-top: 12px; padding-top: 11px;
+  border-top: 1px solid rgba(255, 240, 220, 0.12);
+  font-family: var(--font-cn); font-size: 12.5px; color: #d8cbb4; min-height: 22px; line-height: 1.6;
+}
+.year-read b { color: #f3e9d8; font-weight: 700; }
+.year-read .sw { width: 11px; height: 11px; border-radius: 3px; display: inline-block; border: 1px solid rgba(255, 240, 220, 0.3); flex: 0 0 auto; }
+
+/* ── 04 · 按下手感（纸按钮贴桌面） ─────────────────────────────── */
+.btn-ink, .btn-primary, .btn-outline, .chip-btn, .shuffle-btn, .rd-nbtn, .rd-send, .cf-open, .cf-arrow {
+  transition: transform 0.14s var(--ease), box-shadow 0.14s var(--ease), background 0.22s, color 0.22s, border-color 0.22s;
+}
+.btn-ink:active, .btn-primary:active, .btn-outline:active, .chip-btn:active, .rd-nbtn:active:not(:disabled),
+.rd-send:active, .cf-open:active, .cf-arrow:active:not(:disabled) {
+  transform: translateY(2px) scale(0.985);
+  box-shadow: none;
+}
+.cf-arrow:active:not(:disabled) { transform: translateY(3px); }
+@media (prefers-reduced-motion: reduce) {
+  .btn-ink, .btn-primary, .btn-outline, .chip-btn, .rd-nbtn, .rd-send, .cf-open, .cf-arrow { transition: none; }
+}
+
+@media (max-width: 719px) {
+  .rd-ticket { --tk-main-h: 84px; }
+  .rd-ticket-stub { flex-basis: 76px; }
+  .rd-ticket-stub b { font-size: 17px; }
+  .rd-tk-title { font-size: 15.5px; }
+  .year-grid { grid-template-columns: 26px 1fr; gap: 4px 6px; }
+  .yrow { gap: 2px; }
+  .ycell { min-height: 7px; }
+  .year-card { padding: 13px 12px 12px; border-radius: 16px; }
+  .year-read { font-size: 12px; }
+  .almanac-track { min-height: 96px; }
+  .almanac-seal .as1 { font-size: 13.5px; }
+}
