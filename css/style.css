@@ -5005,3 +5005,53 @@ html[data-mode="night"] .rd-cm .mini-rx.is-on { color: #e07a5a; }
   .wallet-item-title { font-size: 15px; }
   .wallet-item-del { opacity: 1; width: 28px; height: 28px; right: 58px; }
 }
+
+/* ==========================================================================
+   v33 · 找一找（搜索框）+ 已读
+   ========================================================================== */
+.journal-search {
+  display: flex; align-items: center; gap: 14px; margin: 0 0 18px;
+}
+.js-field {
+  flex: 1 1 auto; min-width: 0; max-width: 460px; position: relative; display: flex; align-items: center; gap: 9px;
+  padding: 0 14px; height: 44px; border-radius: 999px;
+  background: var(--card); border: 1px solid var(--line);
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+}
+.js-field:focus-within { border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.js-field svg { width: 17px; height: 17px; flex: 0 0 auto; color: var(--ink-2); }
+.js-field input {
+  flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none;
+  font-family: var(--font-cn); font-size: 14px; color: var(--ink);
+  -webkit-appearance: none; appearance: none;
+}
+.js-field input::placeholder { color: var(--ink-2); opacity: 0.85; }
+.js-field input::-webkit-search-cancel-button { display: none; }
+.js-clear {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: 0 0 auto;
+  border-radius: 50%; border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink);
+  font-size: 13px; line-height: 1; cursor: pointer; transition: background 0.18s, color 0.18s;
+}
+.js-clear:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.js-clear[hidden] { display: none; }
+.js-read {
+  font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--ink-2); white-space: nowrap;
+}
+
+/* 卡片已读：右下角一个很轻的圆点 ✓（不压标题，不挡点击） */
+.cf-card.is-read .cf-paper::after {
+  content: "✓"; position: absolute; right: 10px; bottom: 10px; z-index: 6;
+  width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(24, 20, 14, 0.55); color: #f6efe2;
+  font-family: var(--font-mono); font-size: 10px; line-height: 1;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+.cf-card.is-read .cf-ticket { padding-right: 34px; }
+
+@media (max-width: 719px) {
+  .journal-search { flex-wrap: wrap; gap: 8px 12px; margin-bottom: 14px; }
+  .js-field { max-width: none; width: 100%; flex-basis: 100%; height: 44px; }
+  .js-read { margin-left: auto; }
+}
