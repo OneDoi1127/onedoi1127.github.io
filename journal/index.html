@@ -7,7 +7,7 @@
   <meta name="description" content="OneDoi的日长 SOLARLOG：一个把日常过成天气的个人气象站。记录生活、照片、心情与那些容易被忘记的小事。" />
   <meta name="theme-color" content="#F2EDE3" />
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/style.css?v=30" />
+  <link rel="stylesheet" href="css/style.css?v=31" />
 </head>
 <body class="booting">
 
@@ -147,7 +147,7 @@
             </div>
           </div>
 
-          <div class="almanac">
+          <div class="almanac" id="almanacBox">
             <div class="almanac-head">
               <span class="mono-label">今日签 · DAILY NOTE</span>
               <span class="almanac-tools">
@@ -155,10 +155,18 @@
                 <button class="almanac-draw" id="drawAlmanac" type="button">换一支签 ↻</button>
               </span>
             </div>
-            <div class="almanac-body">
-              <div class="almanac-row"><span class="seal seal-yi">宜</span><p id="almanacYi">晒被子、走远一点的路</p></div>
-              <div class="almanac-row"><span class="seal seal-ji">忌</span><p id="almanacJi">反复刷新消息</p></div>
+            <div class="almanac-track">
+              <div class="almanac-body">
+                <div class="almanac-row"><span class="seal seal-yi">宜</span><p id="almanacYi">晒被子、走远一点的路</p></div>
+                <div class="almanac-row"><span class="seal seal-ji">忌</span><p id="almanacJi">反复刷新消息</p></div>
+              </div>
+              <div class="almanac-seal" id="almanacSeal" aria-label="沿虚线撕开今日签">
+                <span class="as2">OPEN ALONG THE DOTTED LINE</span>
+                <span class="as1">按住往下撕</span>
+                <i aria-hidden="true">↓</i>
+              </div>
             </div>
+            <button class="almanac-seal-again" id="almanacSealAgain" type="button">再封回去 ↻</button>
           </div>
         </aside>
       </div>
@@ -463,6 +471,18 @@
             </div>
             <div class="mood-stats" id="moodStats"></div>
           </aside>
+        </div>
+
+        <!-- v31 · 这一年的颜色：365 个格子，一个写过的日子一种颜色 -->
+        <div class="year-wrap reveal" id="yearWrap">
+          <div class="year-card">
+            <div class="year-top">
+              <span class="yt" id="yearTitle">2026 · 这一年</span>
+              <span class="ys">YEAR IN COLOUR · 365 CELLS</span>
+            </div>
+            <div class="year-grid" id="yearGrid"></div>
+            <div class="year-read" id="yearRead"><span>点一个上色的格子，读回那一天。</span></div>
+          </div>
         </div>
       </div>
     </section>
@@ -1135,7 +1155,7 @@
     }, true);
   })();
   </script>
-  <script src="js/app.js?v=30"></script>
+  <script src="js/app.js?v=31"></script>
 <script>
 /* v18: 注册 Service Worker（日长独立入口；嵌套在主站 /journal/ 时由主站 sw.js 统一接管） */
 (function () {
@@ -1143,7 +1163,7 @@
   if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
   if (location.pathname.indexOf('/journal/') !== -1) return;
   window.addEventListener("load", function () {
-    navigator.serviceWorker.register("sw.js?v=30").catch(function () {});
+    navigator.serviceWorker.register("sw.js?v=31").catch(function () {});
   });
 })();
 </script>
