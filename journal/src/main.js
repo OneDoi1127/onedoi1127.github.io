@@ -4978,6 +4978,86 @@ function boot() {
 }
 
 
+
+/* ==========================================================================
+ * v32 · 票夹：把撕下来的票根收进一个小面板（只读本机 richang:ticket-stubs:v1）
+ * ========================================================================== */
+const WALLET_MONTH = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
+function walletItems() {
+  const arr = ticketStubs();
+  /* 按撕下的时间倒序（新的在上） */
+  return arr.slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+}
+function updateWalletBadge() {
+  const n = ticketStubs().length;
+  const badge = $('#walletCount');
+  if (badge) { badge.textContent = String(n); badge.hidden = n <= 0; }
+  const total = $('#walletTotal');
+  if (total) total.textContent = String(n);
+}
+function renderWallet() {
+  const list = $('#walletList');
+  const empty = $('#walletEmpty');
+  if (!list) return;
+  const items = walletItems();
+  updateWalletBadge();
+  if (!items.length) {
+    list.innerHTML = '';
+    if (empty) empty.hidden = false;
+    return;
+  }
+  if (empty) empty.hidden = true;
+  list.innerHTML = items.map((it, i) => {
+    const m = MOODS[it.mood] || MOODS.sunny;
+    const d = postDateInfo(it.date);
+    const mm = d && d.m ? pad2(d.m) : (d && d.month ? pad2(d.month) : '--');
+    const dd = d && d.d ? pad2(d.d) : (d && d.day ? pad2(d.day) : '--');
+    const yy = d && d.y ? String(d.y).slice(2) : '';
+    return `<div class="wallet-item" data-wallet-id="${esc(it.id)}" style="--mood-c:${m.accent}">
+      <button type="button" class="wallet-item-main" data-wallet-open="${esc(it.id)}" aria-label="重读：${esc(it.title)}">
+        <div class="wallet-item-top">
+          <span class="wm"><i style="background:${m.accent}"></i>${esc(m.name)}</span>
+          <span>NO.${String(items.length - i).padStart(2, '0')}</span>
+        </div>
+        <p class="wallet-item-title">${esc(it.title || '（未命名的一则）')}</p>
+        <div class="wallet-item-date">${yy}${yy ? '.' : ''}${mm}.${dd}</div>
+      </button>
+      <div class="wallet-item-stub"><span>ADMIT</span><b>${mm}.${dd}</b><span>存根</span></div>
+      <button type="button" class="wallet-item-del" data-wallet-del="${esc(it.id)}" aria-label="从票夹里拿掉这张" title="拿掉">×</button>
+    </div>`;
+  }).join('');
+}
+function openWallet() {
+  renderWallet();
+  openModal('walletModal');
+}
+function initWallet() {
+  const btn = $('#walletBtn');
+  if (btn) btn.addEventListener('click', openWallet);
+  updateWalletBadge();
+  const list = $('#walletList');
+  if (list) {
+    list.addEventListener('click', (e) => {
+      const del = e.target.closest('[data-wallet-del]');
+      if (del) {
+        e.stopPropagation();
+        const id = del.dataset.walletDel;
+        ticketRemoveStub(id);
+        renderWallet();
+        if (typeof toast === 'function') toast('从票夹里拿掉了一张');
+        return;
+      }
+      const open = e.target.closest('[data-wallet-open]');
+      if (open) {
+        const id = open.dataset.walletOpen;
+        closeModal('walletModal');
+        setTimeout(() => { if (typeof openDetail === 'function') openDetail(id); }, 180);
+      }
+    });
+  }
+  /* 票夹打开时按 Esc 也能合上（全局 Esc 处理里会走 closeModal，这里只补抽屉里的删除刷新） */
+}
+
 /* ==========================================================================
  * v31 · 可上手的小事
  *   01 今日签：封条可撕（按住往下拽 → 沿虚线撕开 → 宜/忌露出）
@@ -5132,6 +5212,8 @@ function wireTicket(p) {
     stub.style.opacity = '0';
     tk.classList.add('is-torn');
     requestAnimationFrame(() => { stub.style.flexBasis = '0px'; stub.style.padding = '0'; stub.style.borderWidth = '0'; });
+    if (typeof updateWalletBadge === 'function') updateWalletBadge();
+    if (typeof renderWallet === 'function' && $('#walletModal')?.classList.contains('open')) renderWallet();
     toast(`票根收好了 · 票夹里 ${n} 张`);
     if (typeof renderYearGrid === 'function') { /* 年度色格不依赖票根 */ }
   };
@@ -5236,6 +5318,7 @@ function gridYearName(y) {
 /* ── 启动：把 01 / 03 的事件绑好（02 在 openDetail 里按页绑） ───── */
 function initV31() {
   initAlmanacSeal();
+  initWallet();
   renderYearGrid();
   const grid = $('#yearGrid');
   grid?.addEventListener('click', (e) => {

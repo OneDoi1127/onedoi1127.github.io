@@ -4940,3 +4940,68 @@ html[data-mode="night"] .rd-cm .mini-rx.is-on { color: #e07a5a; }
   .almanac-track { min-height: 96px; }
   .almanac-seal .as1 { font-size: 13.5px; }
 }
+
+/* ==========================================================================
+   v32 · 票夹（撕下来的票根收在这里）
+   ========================================================================== */
+.wallet-btn { position: relative; }
+.wallet-n {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 2px;
+  border-radius: 999px; background: var(--accent); color: #fff; font-family: var(--font-mono); font-size: 10px; font-weight: 500; letter-spacing: 0;
+}
+.wallet-n[hidden] { display: none; }
+
+.modal#walletModal { padding: 20px; }
+.wallet-sheet {
+  position: relative; width: min(520px, 100%); max-height: min(78vh, 620px); overflow-y: auto;
+  background: var(--paper); border: 1px solid var(--line-strong); border-radius: 18px;
+  padding: 26px 26px 22px; box-shadow: 0 30px 60px -30px rgba(20, 14, 8, 0.5);
+}
+.wallet-sheet .sheet-head { align-items: flex-start; }
+.wallet-total {
+  font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2);
+  padding-top: 6px; white-space: nowrap; flex: 0 0 auto; padding-right: 44px;
+}
+.wallet-total b { font-family: var(--font-serif); font-size: 22px; font-weight: 500; letter-spacing: 0; color: var(--ink); margin-right: 2px; }
+.wallet-sub { margin: -6px 0 16px; color: var(--ink-2); font-size: 13px; line-height: 1.7; }
+
+.wallet-list { display: flex; flex-direction: column; gap: 10px; }
+.wallet-item {
+  position: relative; display: flex; align-items: stretch; gap: 0; border-radius: 12px;
+  background: var(--card); border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(28, 26, 22, 0.04), 0 10px 18px -14px rgba(28, 26, 22, 0.35);
+  transition: transform 0.16s var(--ease), box-shadow 0.16s var(--ease);
+}
+.wallet-item:hover { transform: translateY(-1px); box-shadow: 0 1px 2px rgba(28, 26, 22, 0.05), 0 16px 24px -16px rgba(28, 26, 22, 0.45); }
+.wallet-item-main {
+  flex: 1; min-width: 0; padding: 12px 14px 11px 15px; text-align: left; background: none; border: 0; cursor: pointer; color: var(--ink);
+}
+.wallet-item-main:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 12px 0 0 12px; }
+.wallet-item-top { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); }
+.wallet-item-top .wm { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-cn); font-size: 11px; letter-spacing: 0; text-transform: none; color: var(--ink); }
+.wallet-item-top .wm i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.wallet-item-title {
+  margin: 5px 0 0; font-family: var(--font-serif), var(--font-cn); font-size: 16px; font-weight: 700; line-height: 1.35;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.wallet-item-date { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em; color: var(--ink-2); margin-top: 4px; }
+.wallet-item-stub {
+  flex: 0 0 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border-left: 1px dashed var(--line-2); background: rgba(239, 232, 218, 0.55); border-radius: 0 12px 12px 0;
+  font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2);
+}
+.wallet-item-stub b { font-family: var(--font-serif); font-size: 15px; font-weight: 600; color: var(--ink); letter-spacing: 0; }
+.wallet-item-del {
+  position: absolute; right: 62px; top: 8px; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line);
+  background: var(--paper); color: var(--ink-2); font-size: 12px; line-height: 1; cursor: pointer; opacity: 0;
+  transition: opacity 0.18s ease, background 0.18s, color 0.18s;
+}
+.wallet-item:hover .wallet-item-del, .wallet-item-del:focus-visible { opacity: 1; }
+.wallet-item-del:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.wallet-empty { margin: 18px 0 6px; text-align: center; color: var(--ink-2); font-family: var(--font-cn); font-size: 14px; line-height: 1.8; }
+
+@media (max-width: 719px) {
+  .wallet-sheet { padding: 22px 16px 18px; border-radius: 16px; }
+  .wallet-item-title { font-size: 15px; }
+  .wallet-item-del { opacity: 1; width: 28px; height: 28px; right: 58px; }
+}
