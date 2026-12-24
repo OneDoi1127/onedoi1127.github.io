@@ -57,6 +57,7 @@ let notes = load(LS.notes, null);
 if (!Array.isArray(notes)) notes = SAMPLE_NOTES.map((n) => ({ ...n }));
 let filterMood = 'all';
 let visibleLimit = 8;
+let searchQuery = '';          /* v33 · 找一找的关键字（空 = 不搜） */
 let lastNewId = null;
 let almanacOffset = 0;
 let mode = load(LS.mode, 'day') === 'night' ? 'night' : 'day';
@@ -961,8 +962,10 @@ function renderFeed(animate = true) {
   const cf = $('#coverflow');
   if (!feed) return;
   const all = allPosts();
-  const list = filterMood === 'all' ? all : all.filter((p) => p.mood === filterMood);
+  const found = searchQuery ? (searchPosts(searchQuery) || []) : all;   /* v33 · 找一找 */
+  const list = filterMood === 'all' ? found : found.filter((p) => p.mood === filterMood);
   const shown = list.slice(0, visibleLimit);
+  const readIds = readSet();
   // 尽量保持当前正在看的那一则不变（实时刷新 / 评论 / 回应时不会跳回第一则）
   const keepId = cfActiveId && shown.some((p) => p.id === cfActiveId) ? cfActiveId : null;
   cfShown = shown;
@@ -973,8 +976,15 @@ function renderFeed(animate = true) {
   cfSpringStop();
   cfPos = cfIndex; cfTarget = cfIndex; cfVel = 0;
   feed.innerHTML = shown.map((p) => cardHTML(p, all.indexOf(p), all.length)).join('');
+  /* v33 · 已读的卡片带一个很轻的 ✓（只影响观感，不挡点击） */
+  $$('.cf-card', feed).forEach((c) => { if (readIds.has(c.dataset.id)) c.classList.add('is-read'); });
   if (cf) cf.hidden = shown.length === 0;
-  if (empty) empty.hidden = list.length !== 0;
+  if (empty) {
+    empty.hidden = list.length !== 0;
+    if (list.length === 0) empty.textContent = searchQuery
+      ? `没有找到和「${searchQuery}」有关的日子，换个词试试。`
+      : (filterMood !== 'all' ? '这一种天气里，还没有故事。' : '还没有日常。写下第一则吧。');
+  }
   if (countEl) countEl.textContent = list.length > shown.length ? `显示 ${shown.length} / ${list.length} 则日常` : `共 ${list.length} 则日常`;
   if (moreBtn) {
     moreBtn.hidden = list.length <= visibleLimit;
@@ -2877,6 +2887,7 @@ function openDetail(id) {
   const content = $('#detailContent');
   content.innerHTML = html;
   currentDetailId = id;
+  markRead(id);                  /* v33：读过这一则 */
   openModal('detailModal');
 
   // 媒体 + 状态
@@ -5058,6 +5069,51 @@ function initWallet() {
   /* 票夹打开时按 Esc 也能合上（全局 Esc 处理里会走 closeModal，这里只补抽屉里的删除刷新） */
 }
 
+
+/* ==========================================================================
+ * v33 · 找一找 + 已读
+ *   - 搜索：标题 / 正文 / 地点里包含关键字即可（不区分大小写），和心情筛选叠加
+ *   - 已读：翻到过的日子记在本机（richang:read:v1），卡片角上一个很轻的 ✓，
+ *           筛选栏右侧显示「读过 x / 共 y」
+ * ========================================================================== */
+const READ_KEY = 'richang:read:v1';
+function readSet() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(READ_KEY) || '[]');
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch (e) { return new Set(); }
+}
+function readSave(set) {
+  try { localStorage.setItem(READ_KEY, JSON.stringify([...set].slice(-400))); } catch (e) { /* ignore */ }
+}
+function markRead(id) {
+  if (!id) return;
+  const set = readSet();
+  if (set.has(id)) return;
+  set.add(id);
+  readSave(set);
+  const card = document.querySelector(`.cf-card[data-id="${CSS.escape(id)}"]`);
+  if (card) card.classList.add('is-read');
+  updateReadHint();
+}
+function updateReadHint() {
+  const el = $('#journalReadHint');
+  if (!el) return;
+  const all = allPosts();
+  const set = readSet();
+  const got = all.filter((p) => set.has(p.id)).length;
+  el.textContent = all.length ? `读过 ${got} / ${all.length}` : '';
+  el.hidden = !all.length;
+}
+function searchPosts(query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return null;
+  return allPosts().filter((p) => {
+    const hay = `${p.title || ''} ${p.body || ''} ${p.place || ''}`.toLowerCase();
+    return hay.includes(q);
+  });
+}
+
 /* ==========================================================================
  * v31 · 可上手的小事
  *   01 今日签：封条可撕（按住往下拽 → 沿虚线撕开 → 宜/忌露出）
@@ -5334,6 +5390,32 @@ function initV31() {
     const c = e.target.closest('.ycell.has');
     if (c && c.dataset.id) openDetail(c.dataset.id);
   });
+  initJournalSearch();
+  updateReadHint();
+}
+
+/* v33 · 搜索框：输入即筛（防抖 160ms），Esc / 清空按钮回到全部 */
+function initJournalSearch() {
+  const input = $('#journalSearchInput');
+  const clear = $('#journalSearchClear');
+  if (!input) return;
+  let timer = 0;
+  const apply = (v) => {
+    searchQuery = String(v || '').trim();
+    if (clear) clear.hidden = !searchQuery;
+    visibleLimit = Math.max(8, visibleLimit);
+    renderFeed(false);
+    renderFilters();
+  };
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => apply(input.value), 160);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { input.value = ''; apply(''); input.blur(); }
+    if (e.key === 'Enter') { clearTimeout(timer); apply(input.value); }
+  });
+  clear?.addEventListener('click', () => { input.value = ''; apply(''); input.focus(); });
 }
 
 /* 与主站 / 外层的桥：接收「跳到某个区块」的消息（主站预览卡点击后发来） */

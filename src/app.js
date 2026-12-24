@@ -745,7 +745,8 @@ function jsonpGet(url, cbParam, timeoutMs = 3800) {
     let done = false;
     const fin = (v) => {
       if (done) return; done = true;
-      try { window[cb] = undefined; } catch (e) { /* ignore */ }
+      /* 迟到回包不能再抛错：留一个空函数兜住（置 undefined 会让晚到的 script 直接 TypeError） */
+      try { window[cb] = () => {}; } catch (e) { /* ignore */ }
       try { if (s && s.parentNode) s.parentNode.removeChild(s); } catch (e) { /* ignore */ }
       resolve(v);
     };

@@ -6,7 +6,7 @@
   <title>OneDoi's Vivid Circle — Project</title>
   <meta name="description" content="Project notes — OneDoi's Vivid Circle" />
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/style.css?v=32" />
+  <link rel="stylesheet" href="css/style.css?v=33" />
   <link rel="stylesheet" href="css/project.css" />
 </head>
 <body data-zone="paper" class="loaded">
@@ -57,14 +57,14 @@
     <!-- rendered by js/project.js -->
   </main>
 
-  <script src="js/project.js?v=32"></script>
+  <script src="js/project.js?v=33"></script>
 <script>
 /* v18: 注册 Service Worker（访问一次后静态资源秒开；失败不影响页面） */
 (function () {
   if (!('serviceWorker' in navigator)) return;
   if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
   window.addEventListener("load", function () {
-    navigator.serviceWorker.register("sw.js?v=32").catch(function () {});
+    navigator.serviceWorker.register("sw.js?v=33").catch(function () {});
   });
 })();
 </script>

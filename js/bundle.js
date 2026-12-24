@@ -1686,7 +1686,8 @@
         if (done) return;
         done = true;
         try {
-          window[cb] = void 0;
+          window[cb] = () => {
+          };
         } catch (e) {
         }
         try {
